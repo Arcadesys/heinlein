@@ -223,6 +223,7 @@ impl ReviewRequest {
             question: "Review selected saved prose".into(),
             context: String::new(),
             history: vec![],
+            notes_only: false,
         })
     }
 }
@@ -666,7 +667,10 @@ mod tests {
             ("fox {>>wait", "fox"),
             ("what<<}", "why<<}"),
         ] {
-            assert!(attempt(original, replacement).is_err(), "{original} -> {replacement}");
+            assert!(
+                attempt(original, replacement).is_err(),
+                "{original} -> {replacement}"
+            );
         }
     }
     fn request() -> ReviewRequest {

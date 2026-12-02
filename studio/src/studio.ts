@@ -44,7 +44,7 @@ import { captureSelectionQuestion, createSelectionQuestionPanel, selectionQuesti
 import { createQuestionPanel, questionBytes, QUESTION_LIMITS } from './questionPanel';
 import { createSelectionAskAction } from './selectionAsk';
 import { openNoteDialog } from './noteDialog';
-import { insertNote, noteTarget } from './authorComments';
+import { findAuthorComments, insertNote, noteScope, noteTarget } from './authorComments';
 import { createDraftingPanel, REPOSITORY_DRAG_TYPE } from './draftingPanel';
 import { openLibraryReviewPicker } from './libraryReviewPicker';
 import { writingEntries } from './writingEntries';
@@ -1274,7 +1274,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   }
   /** Insert an author note after the selection (or at the cursor) once the author writes it. */
   function addNote() {
-    const writer = editor; if (!writer || document.querySelector('dialog.note-dialog[open]')) return;
+    const writer = editor ?? chapterEditor; if (!writer || document.querySelector('dialog.note-dialog[open]')) return;
     const view = writer.view;
     if (view.state.readOnly) { status.textContent = 'This document is read-only. Notes can be added once it is editable.'; return; }
     showSourceView();
@@ -1282,13 +1282,48 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     openNoteDialog(root, {
       quote: target.doc.sliceString(target.from, target.to),
       add: note => {
-        if (disposed || editor !== writer) return 'This document is no longer open. Cancel and try again.';
+        if (disposed || (editor ?? chapterEditor) !== writer) return 'This document is no longer open. Cancel and try again.';
         const refused = insertNote(view, target, note); if (refused) return refused;
         status.textContent = 'Note added. Heinlein reads it when you ask for edits; exports leave it out.';
         return null;
       },
-      closed: () => { if (editor === writer) view.focus(); },
+      closed: () => { if ((editor ?? chapterEditor) === writer) view.focus(); },
     });
+  }
+  /** "Address notes" with a live note count; text only, so the manuscript never reflows. */
+  function addressNotesButton(view: EditorView) {
+    const action = button('Address notes', () => { void addressNotes(); }, 'source-only address-notes-action');
+    action.title = 'Have Heinlein address notes: revise only what your notes ask for. Nothing is sent until you send it, and you review the change before it replaces your text.';
+    const refresh = () => { const count = findAuthorComments(view.state.doc.toString()).length; action.textContent = count ? `Address ${count} note${count === 1 ? '' : 's'}` : 'Address notes'; action.setAttribute('aria-label', `Have Heinlein address notes. ${count} note${count === 1 ? '' : 's'} in this ${view === chapterEditor?.view ? 'chapter' : 'scene'}.`); };
+    view.dispatch({effects: StateEffect.appendConfig.of(EditorView.updateListener.of(update => { if (update.docChanged) refresh(); }))});
+    refresh(); return action;
+  }
+  /** Set by an open assembled chapter: address notes in one of its source scenes. */
+  let chapterAddressNotes: (() => Promise<void>) | null = null;
+  /**
+   * "Have Heinlein address notes": select the annotated paragraphs of the open
+   * scene and prepare a notes-only revision. Nothing is sent until the author
+   * sends it, and the proposal is applied only when they accept it.
+   */
+  async function addressNotes() {
+    if (refuseReferenceAction() || refuseReadingAction()) return;
+    if (chapterEditor && !editor) { await chapterAddressNotes?.(); return; }
+    const writer = editor;
+    if (!writer || standalone?.active) { status.textContent = 'Open a project scene with notes to have Heinlein address them.'; return; }
+    const unavailable = revisionUnavailable();
+    if (unavailable) { status.textContent = unavailable; status.classList.add('error'); return; }
+    const text = writer.view.state.doc.toString(); const range = writer.view.state.selection.main;
+    const scope = noteScope(text, {from: range.from, to: range.to});
+    if (typeof scope === 'string') { status.textContent = scope; status.classList.add('error'); return; }
+    if (questionBytes(text.slice(scope.from, scope.to)) > QUESTION_LIMITS.context) {
+      status.textContent = `These notes span more than ${QUESTION_LIMITS.context.toLocaleString()} bytes of text. Highlight a shorter passage that holds the notes you want addressed, then try again. Nothing was sent.`;
+      status.classList.add('error'); return;
+    }
+    showSourceView();
+    writer.view.dispatch({selection: {anchor: scope.from, head: scope.to}, scrollIntoView: true});
+    await askDraftingSelection();
+    if (disposed || editor !== writer || !draftingQuestions?.presetAddressNotes()) return;
+    status.textContent = `${scope.notes} note${scope.notes === 1 ? '' : 's'} ready for Heinlein${scope.whole ? ' (a scene-wide note covers the whole scene)' : ''}. Send when ready; you review every change before it replaces your text.`;
   }
   function draftingSelectionState(): SelectionQuestionState | null {
     const current = selectionQuestionState();
@@ -1876,7 +1911,8 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       Boolean(repository&&!standalone?.active&&core.revealRepository) && {key: 'reveal-source-folder', label: 'Open source folder in Finder', sub: 'Show this project\'s Markdown files on your Mac', run: () => { void revealSourceFolder(); }},
       Boolean(searchScope()) && {key: 'find-manuscript', label: 'Find in manuscript', sub: 'Search scene text locally, including the open buffer', right: formatKeys('⌘⇧F'), run: openManuscriptSearch},
       Boolean(activeWriter()) && {key: 'ask', label: 'Ask Heinlein about selection', sub: 'Opens Questions with the highlighted passage', right: formatKeys('⌘J'), run: () => askShortcut()},
-      Boolean(editor) && {key: 'add-note', label: 'Add note…', sub: 'A note for Heinlein about the highlighted passage, left out of exports', right: formatKeys('⌘⌥M'), run: () => addNote()},
+      Boolean(editor || chapterEditor) && {key: 'add-note', label: 'Add note…', sub: 'A note for Heinlein about the highlighted passage, left out of exports', right: formatKeys('⌘⌥M'), run: () => addNote()},
+      Boolean(editor || chapterEditor) && !standalone?.active && {key: 'address-notes', label: 'Have Heinlein address notes', sub: 'Revise only what your notes ask for. You review the change first', right: formatKeys('⌘⌥⇧M'), run: () => { void addressNotes(); }},
       Boolean(editor) && {key: 'split', label: 'Split scene at cursor', sub: 'Previews before anything moves', right: formatKeys('⌘⇧B'), run: splitAtCursor},
       Boolean(repository && !standalone?.active) && {key: 'new-scene', label: 'New scene', sub: 'Opens Add scene or manuscript setup', run: () => { void newWriting(); }},
       proposals.supported && Boolean(repository||standalone?.active) && {key: 'proposals', label: 'Revisions', sub: 'All external and in-app revisions with before/after diffs', run: () => { void openRevisions(); }},
@@ -2448,7 +2484,8 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       if (/\.(md|markdown)$/i.test(doc.path)) {
         const target = editor.view;
         toolbar.append(button('Add note…', () => addNote(), 'source-only'));
-        target.dispatch({effects: StateEffect.appendConfig.of(keymap.of([{key: 'Mod-Alt-m', run: () => { addNote(); return true; }}]))});
+        if (repository && !standalone?.active && !doc.generatedCompatibility) toolbar.append(addressNotesButton(target));
+        target.dispatch({effects: StateEffect.appendConfig.of(keymap.of([{key: 'Mod-Alt-m', run: () => { addNote(); return true; }}, {key: 'Mod-Alt-Shift-m', run: () => { void addressNotes(); return true; }}]))});
         if (core.images && repository && !standalone?.active && !doc.generatedCompatibility) {
           const session=repository.id, writer=editor;
           toolbar.append(button('Insert image…', () => {
@@ -2502,6 +2539,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     const reviewChapter = button('Review chapter', () => writerAction(() => { void reviewPanel?.reviewChapter(); }), 'primary review-chapter-action');
     reviewChapter.title = 'Runs mechanical, story/clarity, and all saved custom agents, then consolidation. Sends this chapter to your selected ChatGPT account and model.';
     toolbar.append(reviewChapter, button('Heinlein', () => writerAction(()=>openHeinlein('scene'))), revise);
+    const chapterNote = button('Add note…', () => addNote(), 'source-only');
     text.replaceWith(explanation, toolbar, host, sources);
     writing.openChapter(repository?.projectKey ?? '', assembled.chapter.source, assembled.parts.map(part => part.document));
     const countProjectKey = repository?.projectKey ?? '';
@@ -2509,6 +2547,23 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     chapterWriter=writer;
     const reader = createEditor(host, assembled.text, () => {}, () => {void saveCurrent();});
     chapterEditor = reader; reader.setEditable(Boolean(writer));
+    if (writer) {
+      revise.after(chapterNote, addressNotesButton(reader.view));
+      reader.view.dispatch({effects: StateEffect.appendConfig.of(keymap.of([{key: 'Mod-Alt-m', run: () => { addNote(); return true; }}, {key: 'Mod-Alt-Shift-m', run: () => { void addressNotes(); return true; }}]))});
+    }
+    chapterAddressNotes = async () => {
+      if (chapterEditor !== reader || disposed || selecting || repositoryDetached || structuralBusy || proposalBusy) return;
+      if (dirty) { status.textContent = 'Save the chapter before asking Heinlein to address its notes.'; return; }
+      const chapter = currentChapter ?? assembled; const head = reader.view.state.selection.main.head;
+      const noted = chapter.parts.filter(part => findAuthorComments(chapter.text.slice(part.from, part.to)).length);
+      if (!noted.length) { status.textContent = 'This chapter has no notes to address. Highlight a passage and add one first (Cmd/Ctrl+Option+M).'; status.classList.add('error'); return; }
+      const part = noted.find(item => head >= item.from && head <= item.to) ?? noted[0];
+      const later = noted.length - 1;
+      if (!await showDocument(part.document.path, false, () => chapterEditor === reader && !disposed)) return;
+      if (!editor || opened?.path !== part.document.path) return;
+      await addressNotes();
+      if (later && editor && opened?.path === part.document.path) status.textContent += ` ${later} more scene${later === 1 ? '' : 's'} in this chapter ${later === 1 ? 'has' : 'have'} notes. Return to the chapter and choose Address notes again for ${later === 1 ? 'it' : 'them'}.`;
+    };
     saveButton=button('Save chapter',()=>{void saveCurrent();},'primary');dirtyBadge=el('span','Saved on this Mac','badge');dirtyBadge.setAttribute('role','status');toolbar.append(saveButton,dirtyBadge);
     if(writer)reader.view.dispatch({effects:StateEffect.appendConfig.of(chapterEditExtension(assembled,next=>{
       writer.changed(next);currentChapter=writer.view();writing.changedChapter(currentChapter.parts.map(part => part.document));edits++;noteEditing();setDirty(true);

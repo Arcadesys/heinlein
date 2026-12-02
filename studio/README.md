@@ -633,6 +633,31 @@ synthetic prose. That fixture has no credentials, native filesystem or paid call
 and is not part of the production build. It is not evidence of live agent answers,
 native WebKit persistence, screen-reader acceptance or resolution of issue #22.
 
+## Notes and "Have Heinlein address notes"
+
+**Annotate fast.** In a scene or an assembled chapter, highlight a passage and
+press **Cmd/Ctrl+Option+M** (or choose **Add note** in the selection toolbar or
+the document toolbar). Type the note and press **Cmd/Ctrl+Enter**. Studio inserts
+it after the passage as `{>>note<<}`. With nothing highlighted, the note goes at
+the cursor. A note on a line of its own, as its own paragraph, speaks to the
+whole scene. Notes stay in your source and are left out of every export.
+
+**Have Heinlein address notes.** Save the scene, then choose **Address notes**
+(the button shows how many notes the scene has), the command palette entry, or
+**Cmd/Ctrl+Option+Shift+M**. Studio selects the annotated paragraphs (or your
+highlighted passage, if it holds a note) and fills in a fixed request in
+Suggest revision mode. Nothing is sent until you send it.
+
+The revision is notes-only. Heinlein is told to change only what each note asks
+for and to fix nothing else. Studio also checks the answer: if any change touches
+a paragraph without a note, the whole answer is refused and nothing is recorded.
+Each note Heinlein addresses is deleted inside the same change, so accepting the
+change resolves it; a note it could not address stays in place. You review the
+diff in the usual proposal flow and choose **Accept** or **Reject**. The status
+line says how many notes were addressed. In an assembled chapter, **Address
+notes** opens the source scene under the cursor (or the first scene with notes)
+and tells you how many other scenes still have notes.
+
 ## Heinlein Review
 
 Choose **Heinlein Review** in a source scene or mapped assembled chapter. Choose

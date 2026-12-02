@@ -58,3 +58,70 @@ export function insertNote(view: EditorView, target: NoteTarget, note: string): 
   view.dispatch({changes: {from: target.to, insert: noteInsertion(note)}, selection: {anchor: target.from, head: target.to}, userEvent: 'input.note', scrollIntoView: true});
   return null;
 }
+
+/**
+ * The fixed request for "Have Heinlein address notes". Sent with `notesOnly`,
+ * so the native host also rejects any edit outside the annotated paragraphs.
+ */
+export const ADDRESS_NOTES_QUESTION = 'Address my notes in this passage. Change only what each note asks for, and nothing else. Delete each note you address; leave any note you cannot address.';
+
+/** Offset after a leading `---` frontmatter block (0 when none, -1 when unclosed). */
+function bodyStart(text: string): number {
+  let offset = text.startsWith('\uFEFF') ? 1 : 0; let first = true;
+  while (offset < text.length) {
+    const line = /^[^\r\n]*(\r\n|\r|\n|$)/.exec(text.slice(offset))![0];
+    const content = line.replace(/\r?\n$|\r$/, '');
+    offset += line.length;
+    if (first) { if (content !== '---') return 0; first = false; continue; }
+    if (content === '---') return offset;
+    if (!line.length) break;
+  }
+  return first ? 0 : -1;
+}
+
+/** Paragraphs as [from, to) offsets: runs of non-blank lines. */
+export function paragraphs(text: string, from = 0, to = text.length): {from: number; to: number}[] {
+  const out: {from: number; to: number}[] = [];
+  let start = -1, end = from, offset = from;
+  for (const line of text.slice(from, to).split(/(?<=\n)/)) {
+    const content = line.replace(/\r?\n$/, '');
+    if (!content.trim()) { if (start >= 0) out.push({from: start, to: end}); start = -1; }
+    else { if (start < 0) start = offset; end = offset + content.length; }
+    offset += line.length;
+  }
+  if (start >= 0) out.push({from: start, to: end});
+  return out;
+}
+
+export interface NoteScope { from: number; to: number; notes: number; whole: boolean }
+/**
+ * The passage Heinlein revises to address notes: the highlighted text when it
+ * holds a note, otherwise every paragraph from the first note to the last. A
+ * note that is a paragraph of its own speaks to the whole scene body.
+ * Returns a plain-language refusal when there is nothing to address.
+ */
+export function noteScope(text: string, selection?: {from: number; to: number}): NoteScope | string {
+  const start = bodyStart(text);
+  if (start < 0) return 'Close this scene’s frontmatter (---) before asking Heinlein to address notes.';
+  const inSelection = selection && selection.to > selection.from
+    ? findAuthorComments(text).filter(n => n.from >= Math.max(selection.from, start) && n.to <= selection.to) : [];
+  const from0 = inSelection.length ? Math.max(selection!.from, start) : start;
+  const to0 = inSelection.length ? selection!.to : text.length;
+  const notes = findAuthorComments(text).filter(n => n.from >= from0 && n.to <= to0);
+  if (!notes.length) return 'There are no notes to address here. Highlight a passage and add a note first (Cmd/Ctrl+Option+M).';
+  const blocks = paragraphs(text, from0, to0);
+  const noted = blocks.filter(block => notes.some(n => n.from >= block.from && n.to <= block.to));
+  const whole = noted.some(block => {
+    let rest = text.slice(block.from, block.to);
+    for (const n of [...notes].reverse()) if (n.from >= block.from && n.to <= block.to) rest = rest.slice(0, n.from - block.from) + rest.slice(n.to - block.from);
+    return !rest.trim();
+  });
+  if (inSelection.length) return {from: from0, to: to0, notes: notes.length, whole};
+  const first = whole ? blocks[0] : noted[0], last = whole ? blocks[blocks.length - 1] : noted[noted.length - 1];
+  return {from: first.from, to: last.to, notes: notes.length, whole};
+}
+
+/** How many notes a revision kept, for "addressed N of M" feedback. */
+export function notesRemaining(before: string, after: string) {
+  return {before: findAuthorComments(before).length, after: findAuthorComments(after).length};
+}
