@@ -4,6 +4,7 @@ export const PREFERENCE_KEYS = [
   'heinlein-studio-appearance-v1', 'heinlein-studio-fonts-v1', 'heinlein-studio-zoom-v1',
   'heinlein-studio-navigation-v1', 'heinlein-studio-collapsed-v1',
   'heinlein-studio-custom-theme-v1', 'heinlein-studio-writing-v1', 'heinlein-studio-sound-v1',
+  'heinlein-studio-updates-v1',
 ] as const;
 export type PreferenceStorage = Pick<Storage, 'getItem' | 'setItem'>;
 export interface PreferenceSnapshot {schemaVersion:1; revision:number; migrated:boolean; values:Record<string,string>; legacy:Record<string,string>}

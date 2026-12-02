@@ -17,6 +17,7 @@ pub const KEYS: &[&str] = &[
     "heinlein-studio-custom-theme-v1",
     "heinlein-studio-writing-v1",
     "heinlein-studio-sound-v1",
+    "heinlein-studio-updates-v1",
 ];
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]

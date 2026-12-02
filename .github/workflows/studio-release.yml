@@ -1,0 +1,152 @@
+# Publishes Heinlein Studio for the in-app updater.
+#
+# Canary: every push to main rebuilds the rolling `canary` prerelease. Its version is
+#   the next patch after studio/package.json plus `-canary.<run number>`, for example
+#   1.11.1-canary.42, so it always sorts after the stable release it builds on.
+# Stable: run this workflow by hand with a version (for example 1.11.0). It must match
+#   studio/package.json and have notes at docs/releases/<version>.md. The run creates
+#   the v<version> tag on the commit it built and publishes the release.
+# Pull requests that touch this file build the app without publishing anything.
+name: Studio release builds
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: ['.github/workflows/studio-release.yml']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Stable version to tag and publish, for example 1.11.0. Leave empty for a canary build.'
+        required: false
+        default: ''
+      commit:
+        description: 'Commit to release (defaults to the selected branch head).'
+        required: false
+        default: ''
+concurrency:
+  group: studio-release-${{ github.event_name == 'workflow_dispatch' && inputs.version != '' && 'stable' || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || inputs.version == '' }}
+permissions:
+  contents: read
+jobs:
+  build:
+    name: Build Heinlein Studio (macOS arm64)
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/studio/target
+      OPENSSL_STATIC: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+      - name: Choose channel and version
+        id: plan
+        env:
+          REQUESTED: ${{ inputs.version }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          base=$(node -p "require('./studio/package.json').version")
+          sha=$(git rev-parse HEAD)
+          if [ -n "$REQUESTED" ]; then
+            if [ "$REQUESTED" != "$base" ]; then
+              echo "::error::Requested $REQUESTED but studio/package.json says $base"; exit 1
+            fi
+            if [ ! -f "docs/releases/$REQUESTED.md" ]; then
+              echo "::error::Missing docs/releases/$REQUESTED.md"; exit 1
+            fi
+            channel=stable; version=$REQUESTED
+          else
+            IFS=. read -r major minor patch <<< "$base"
+            channel=canary; version="$major.$minor.$((patch + 1))-canary.$GITHUB_RUN_NUMBER"
+          fi
+          publish=false
+          if [ "$EVENT" = push ] || [ "$EVENT" = workflow_dispatch ]; then publish=true; fi
+          {
+            echo "channel=$channel"; echo "version=$version"; echo "sha=$sha"; echo "publish=$publish"
+          } >> "$GITHUB_OUTPUT"
+          echo "Building $channel $version from $sha (publish: $publish)"
+      - name: Stamp canary version
+        if: steps.plan.outputs.channel == 'canary'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          # The app reports CARGO_PKG_VERSION; the bundle's short version stays numeric.
+          numeric=${VERSION%%-*}
+          node -e '
+            const fs=require("fs");
+            const pkg=JSON.parse(fs.readFileSync("studio/package.json"));pkg.version=process.env.VERSION;
+            fs.writeFileSync("studio/package.json",JSON.stringify(pkg,null,2)+"\n");
+            const conf=JSON.parse(fs.readFileSync("studio/src-tauri/tauri.conf.json"));conf.version=process.argv[1];
+            fs.writeFileSync("studio/src-tauri/tauri.conf.json",JSON.stringify(conf,null,2)+"\n");
+          ' "$numeric"
+          sed -i '' -E '1,/^version = /s/^version = ".*"/version = "'"$VERSION"'"/' studio/src-tauri/Cargo.toml
+          grep -m1 '^version = ' studio/src-tauri/Cargo.toml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: studio/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build the app
+        working-directory: studio
+        run: |
+          npm ci
+          npm run tauri build -- --config src-tauri/tauri.release.conf.json --bundles app --ci
+      - name: Package ZIP, DMG and checksums
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          app="studio/target/release/bundle/macos/Heinlein Studio.app"
+          /usr/bin/codesign --verify --deep --strict "$app"
+          reported=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")
+          echo "Bundle short version: $reported"
+          mkdir -p dist dmg
+          name="Heinlein-Studio-$VERSION-macos-arm64"
+          ditto -c -k --keepParent "$app" "dist/$name.zip"
+          cp -R "$app" dmg/
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname "Heinlein Studio" -srcfolder dmg -ov -format UDZO "dist/$name.dmg"
+          (cd dist && shasum -a 256 * > SHA256SUMS && cat SHA256SUMS)
+      - name: Keep the build with this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: heinlein-studio-${{ steps.plan.outputs.version }}
+          path: dist/
+          retention-days: 14
+      - name: Publish canary prerelease
+        if: steps.plan.outputs.publish == 'true' && steps.plan.outputs.channel == 'canary'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          SHA: ${{ steps.plan.outputs.sha }}
+        run: |
+          cat > canary-notes.md <<EOF
+          Canary build **$VERSION** from main at \`${SHA:0:12}\`.
+
+          Canary builds are published after every change to main. They have passed automated checks but no release review, so expect rough edges and keep a backup of your writing. For tested releases, choose **Stable** under **Updates…** in Heinlein Studio and use the [latest release](https://github.com/${GITHUB_REPOSITORY}/releases/latest).
+
+          The app is ad-hoc signed, not Developer ID signed or notarized. Verify downloads against \`SHA256SUMS\`.
+          EOF
+          # One rolling prerelease: replace the previous canary and move its tag.
+          gh release delete canary --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create canary dist/* --repo "$GITHUB_REPOSITORY" --target "$SHA" \
+            --prerelease --latest=false --title "Heinlein Studio Canary $VERSION" --notes-file canary-notes.md
+      - name: Tag and publish stable release
+        if: steps.plan.outputs.publish == 'true' && steps.plan.outputs.channel == 'stable'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          SHA: ${{ steps.plan.outputs.sha }}
+        run: |
+          if gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release v$VERSION already exists; nothing was changed."; exit 1
+          fi
+          # A tag made earlier by hand is fine only if it names this same commit.
+          tagged=$(git ls-remote origin "refs/tags/v$VERSION*" | awk -v t="refs/tags/v$VERSION" '$2==t"^{}"{p=$1} $2==t{l=$1} END{print (p?p:l)}')
+          if [ -n "$tagged" ] && [ "$tagged" != "$SHA" ]; then
+            echo "::error::Tag v$VERSION already points at $tagged, not $SHA."; exit 1
+          fi
+          gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$SHA" \
+            --title "Heinlein Studio $VERSION" --notes-file "docs/releases/$VERSION.md" --latest
