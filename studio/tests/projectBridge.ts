@@ -5,7 +5,7 @@ import type {Project,ProjectRequest,ProjectResponse} from '../src/projects';
 import type {StandaloneDraft} from '../src/standaloneDrafts';
 import {syntheticDraftBridge} from './standaloneBridge';
 export type ProjectSeed={projects:Project[];documents:Record<string,Record<string,string>>;drafts:StandaloneDraft[];unknownWorkspaces?:string[];manuscripts?:Record<string,DraftingState>;lastOpenedProjectId?:string|null};
-export function syntheticProjects(seed?:ProjectSeed,persist?:(state:ProjectSeed)=>void){
+export function syntheticProjects(seed?:ProjectSeed,persist?:(state:ProjectSeed)=>void,options?:{hash?:(text:string)=>string}){
  const copy=<T>(v:T):T=>structuredClone(v);
  const projects:Project[]=copy(seed?.projects??[
   {id:'local-a',name:'Novel A',revision:1,kind:'local',workspaceId:null,resume:null,unavailable:null,github:null},
@@ -30,7 +30,7 @@ export function syntheticProjects(seed?:ProjectSeed,persist?:(state:ProjectSeed)
  function save(){persist?.(state());}
  function project(id:string){const p=projects.find(p=>p.id===id);if(!p)throw Error('Unknown synthetic project');return p;}
  function selected(id:string){if(id!==active)throw Error('Synthetic project session changed');return project(sessions.get(id)!);}
- const hash=(text:string)=>{let h=2166136261;for(const c of text)h=Math.imul(h^c.codePointAt(0)!,16777619);return `synthetic-hash-${(h>>>0).toString(16)}-${text.length}`;};
+ const hash=options?.hash??((text:string)=>{let h=2166136261;for(const c of text)h=Math.imul(h^c.codePointAt(0)!,16777619);return `synthetic-hash-${(h>>>0).toString(16)}-${text.length}`;});
  function doc(p:Project,path:string):Document{const text=documents[p.id]?.[path];if(text===undefined)throw Error('Synthetic document missing');return{path,text,contentHash:hash(text),sizeBytes:new TextEncoder().encode(text).length,frontmatter:null,generatedCompatibility:false};}
  function session(p:Project):RepositorySession{const id=`project-session-${++serial}`;sessions.set(id,p.id);active=id;const h=p.resume;const resume=h&&documents[p.id]?.[h.path]!==undefined&&hash(documents[p.id][h.path])===h.sourceHash?h:null;return{id,name:p.name,projectKey:`source-key-${p.id}`,projectId:p.id,projectRevision:p.revision,githubWorkspaceId:p.workspaceId,manifests:[],resume:copy(resume),warning:h&&!resume?'The last document changed. Open it from Writing.':null};}
  let fullscreen=false;const fullscreenListeners=new Set<()=>void>();

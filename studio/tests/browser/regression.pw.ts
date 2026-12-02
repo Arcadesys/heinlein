@@ -1,0 +1,289 @@
+import {test,expect,type Page} from '@playwright/test';
+/**
+ * Core-flow regression suite (@regression). One synthetic project ("Novel A") with
+ * chapters and scenes that persist in sessionStorage, so a reload is a real reopen.
+ * The AI provider is a recording mock in regression.fixture.ts, and every test fails
+ * if the page tries to reach any host other than the local dev server.
+ *
+ * Covers: the project model (chapters, scenes, reading order, reopen), editing and
+ * saving, the highlight box, author notes and "Have Heinlein address notes", Ask,
+ * Revise with Accept / Keep mine, and the shortcut sheet.
+ */
+const scene='ms/arrival.md';
+const opening='The ferry came in late, as it always did.\n\nMarlo counted the crates twice.\n';
+type Call={kind:'ask'|'revise';question:string;notesOnly:boolean;target?:{selectedText:string}};
+
+const stored=(page:Page,path=scene)=>page.evaluate(path=>(window as any).regression.fixture.documents['local-a'][path] as string|undefined,path);
+const providerCalls=(page:Page)=>page.evaluate(()=>(window as any).regression.providerCalls as Call[]);
+const select=(page:Page,text:string)=>page.evaluate(text=>(window as any).regression.select(text),text);
+const editor=(page:Page)=>page.locator('.cm-content');
+const saveState=(page:Page)=>page.locator('.pill-save');
+const drawer=(page:Page)=>page.locator('#navigation-drawer');
+
+async function openProject(page:Page){
+ await page.locator('.project-switcher').click();
+ await page.getByRole('button',{name:'Open Novel A',exact:true}).click();
+ await expect(page.locator('.project-library')).not.toBeVisible();
+ await expect(drawer(page).getByRole('button',{name:'Opening',exact:true})).toBeVisible();
+}
+async function openScene(page:Page,title:string){
+ await drawer(page).getByText(title,{exact:true}).click();
+ await expect(page.getByRole('button',{name:`Close scene ${title}`,exact:true})).toBeVisible();
+ await expect(editor(page)).toBeVisible();
+}
+async function typeAtEnd(page:Page,text:string){
+ await editor(page).focus();await page.keyboard.press('ControlOrMeta+End');await page.keyboard.insertText(text);
+}
+async function save(page:Page){
+ await page.keyboard.press('ControlOrMeta+S');
+ await expect(saveState(page)).toHaveAttribute('aria-label','Saved on this Mac');
+}
+
+test.describe('core regression',{tag:'@regression'},()=>{
+ test.skip(({viewport})=>(viewport?.width??0)<600,'Core flows run at desktop width; narrow layout has its own specs.');
+ let errors:string[]=[],offline:string[]=[];
+ test.beforeEach(async({page,baseURL})=>{
+  errors=[];offline=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  const local=new URL(baseURL!).host;
+  await page.route('**/*',route=>{const url=new URL(route.request().url());if(url.protocol==='data:'||url.protocol==='blob:'||url.host===local)return route.continue();offline.push(url.href);return route.abort();});
+  if(process.env.HEINLEIN_CPU_THROTTLE){const cdp=await page.context().newCDPSession(page);await cdp.send('Emulation.setCPUThrottlingRate',{rate:Number(process.env.HEINLEIN_CPU_THROTTLE)});}
+  await page.goto('/tests/browser/regression.html');
+  await expect(page.locator('.project-switcher')).toBeVisible();
+ });
+ test.afterEach(async({page},info)=>{
+  // CI artifacts can be hard to reach: print what the writer would see when a test fails.
+  if(info.status!==info.expectedStatus)console.log(`[regression diagnostics] ${info.title}\n`+await page.evaluate(()=>JSON.stringify({
+   project:document.querySelector('.project-switcher')?.textContent,status:[...document.querySelectorAll('.status')].map(e=>e.textContent).filter(Boolean),
+   drawer:(document.querySelector('#navigation-drawer') as HTMLElement|null)?.innerText.slice(0,800),
+   buttons:[...document.querySelectorAll('button')].filter(e=>(e as HTMLElement).offsetParent).map(e=>e.getAttribute('aria-label')||e.textContent?.trim()).slice(0,80),
+  },null,1)).catch(error=>String(error)));
+  expect(offline,'no request may leave the local dev server').toEqual([]);
+  expect(errors,'no uncaught page errors').toEqual([]);
+ });
+
+ test('project model: chapters and scenes appear in reading order and open their exact text',async({page})=>{
+  await openProject(page);
+  const groups=drawer(page).locator('.tree-toggle[data-group-id]');
+  await expect(groups).toHaveText(['Opening','Middle','Empty chapter','Ending']);
+  const manuscript=await page.evaluate(()=>(window as any).regression.fixture.manuscripts['local-a']);
+  expect(manuscript.scenes.map((s:{title:string})=>s.title)).toEqual(['Prelude','Arrival','Meeting','Bridge','Finale','Afterword']);
+  for(const title of ['Prelude','Arrival','Meeting','Bridge','Finale','Afterword'])await expect(drawer(page).getByText(title,{exact:true})).toBeVisible();
+  await openScene(page,'Arrival');
+  await expect(editor(page)).toContainText('The ferry came in late, as it always did.');
+  await expect(saveState(page)).toHaveAttribute('aria-label','Saved on this Mac');
+  await openScene(page,'Bridge');
+  // Decomposed é (e + combining accent) must reach the editor byte-for-byte.
+  await expect(editor(page)).toContainText('Bridge — e\u0301 🦊');
+  expect(await page.evaluate(()=>document.querySelector('.cm-content')!.textContent)).toContain('e\u0301');
+ });
+
+ test('editing: typed words save to the scene file and survive reopening the app',async({page})=>{
+  await openProject(page);await openScene(page,'Arrival');
+  await typeAtEnd(page,'Rain fell on the pier — 🦊.');
+  await expect(saveState(page)).toHaveAttribute('aria-label','Unsaved changes');
+  expect(await stored(page)).toBe(opening);
+  await save(page);
+  expect(await stored(page)).toBe(`${opening}Rain fell on the pier — 🦊.`);
+  await page.reload();
+  await expect(page.locator('.project-switcher')).toContainText('Novel A');
+  await openScene(page,'Arrival');
+  await expect(editor(page)).toContainText('Rain fell on the pier — 🦊.');
+  await expect(saveState(page)).toHaveAttribute('aria-label','Saved on this Mac');
+ });
+
+ test('editing: undo and redo restore exact text',async({page})=>{
+  await openProject(page);await openScene(page,'Arrival');
+  await typeAtEnd(page,'Undo me.');
+  await expect(editor(page)).toContainText('Undo me.');
+  await page.keyboard.press('ControlOrMeta+Z');
+  await expect(editor(page)).not.toContainText('Undo me.');
+  await page.keyboard.press('ControlOrMeta+Shift+Z');
+  await expect(editor(page)).toContainText('Undo me.');
+ });
+
+ test('saving: a failed save keeps the writing on screen and leaves the file untouched',async({page})=>{
+  await page.goto('/tests/browser/regression.html?save-failure');
+  await openProject(page);await openScene(page,'Arrival');
+  await typeAtEnd(page,'Do not lose this.');
+  await page.keyboard.press('ControlOrMeta+S');
+  await expect(saveState(page)).not.toHaveAttribute('aria-label','Saved on this Mac');
+  await expect(editor(page)).toContainText('Do not lose this.');
+  expect(await stored(page)).toBe(opening);
+ });
+
+ test('project model: a new chapter and a new scene are written to the manuscript and persist',async({page})=>{
+  await openProject(page);
+  await drawer(page).getByRole('button',{name:'New chapter',exact:true}).click();
+  await page.locator(':focus').fill('Storm');
+  await page.getByRole('button',{name:'Create chapter',exact:true}).click();
+  await expect(drawer(page).locator('.tree-toggle[data-group-id]').last()).toHaveText('Storm');
+  await drawer(page).getByRole('button',{name:'New scene',exact:true}).first().click();
+  await page.locator(':focus').fill('Lightning');
+  await page.getByRole('button',{name:'Create scene',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Close scene Lightning',exact:true})).toBeVisible();
+  await typeAtEnd(page,'A white flash over the harbor.');
+  await save(page);
+  const manuscript=await page.evaluate(()=>(window as any).regression.fixture.manuscripts['local-a']);
+  expect(manuscript.groups.map((g:{title:string})=>g.title)).toContain('Storm');
+  const created=manuscript.scenes.find((s:{title:string})=>s.title==='Lightning');
+  expect(created?.path).toMatch(/^ms\/.+\.md$/);
+  expect(await stored(page,created.path)).toBe('A white flash over the harbor.');
+  await page.reload();
+  await expect(drawer(page).getByRole('button',{name:'Storm',exact:true})).toBeVisible();
+  await openScene(page,'Lightning');
+  await expect(editor(page)).toHaveText('A white flash over the harbor.');
+ });
+
+ test('highlight box: shows each action with its shortcut and hides on Escape',async({page})=>{
+  await openProject(page);await openScene(page,'Arrival');
+  const box=page.getByRole('toolbar',{name:'Actions for the highlighted text'});
+  await expect(box).toBeHidden();
+  await select(page,'Marlo counted the crates twice.');
+  await expect(box).toBeVisible();
+  const rows=box.locator('button:visible');
+  await expect(rows.locator('.selection-hint-label')).toHaveText(['Ask Heinlein','Revise','Add note']);
+  await expect(rows.locator('kbd')).toHaveText([/^(⌘J|Ctrl\+J)$/,/^(⌘⇧J|Ctrl\+Shift\+J)$/,/^(⌘⌥M|Ctrl\+Alt\+M)$/]);
+  for(const row of await rows.all())expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.keyboard.press('Escape');
+  await expect(box).toBeHidden();
+  await expect(editor(page)).toBeFocused();
+  expect(await stored(page)).toBe(opening);
+ });
+
+ test('notes: Add note writes a CriticMarkup note, and Address notes sends a notes-only revision that resolves it on Accept',async({page})=>{
+  await openProject(page);await openScene(page,'Arrival');
+  await select(page,'Marlo counted the crates twice.');
+  await page.keyboard.press('ControlOrMeta+Alt+KeyM');
+  const dialog=page.getByRole('dialog',{name:'Add note'});
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('blockquote')).toHaveText('Marlo counted the crates twice.');
+  await dialog.getByRole('textbox').fill('make this tenser');
+  await dialog.getByRole('button',{name:'Add note',exact:true}).click();
+  await expect(dialog).toBeHidden();
+  await expect(editor(page)).toContainText('Marlo counted the crates twice. {>>make this tenser<<}');
+  await expect(page.locator('.address-notes-action')).toHaveAttribute('aria-label','Have Heinlein address notes. 1 note in this scene.');
+  await save(page);
+  expect(await stored(page)).toContain('{>>make this tenser<<}');
+  // A highlight that holds a note offers Address notes in the highlight box.
+  await select(page,'Marlo counted the crates twice. {>>make this tenser<<}');
+  await expect(page.getByRole('toolbar',{name:'Actions for the highlighted text'}).locator('.selection-hint-label:visible')).toHaveText(['Ask Heinlein','Revise','Add note','Address notes']);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('ControlOrMeta+Alt+Shift+KeyM');
+  await expect(page.getByLabel('Your drafting question')).toHaveValue(/^Address my notes in this passage\./);
+  expect(await providerCalls(page)).toEqual([]);
+  await page.getByRole('button',{name:'Revise',exact:true}).click();
+  await expect.poll(async()=>(await providerCalls(page)).length).toBe(1);
+  const [call]=await providerCalls(page);
+  expect(call.kind).toBe('revise');expect(call.notesOnly).toBe(true);
+  expect(call.target?.selectedText).toContain('{>>make this tenser<<}');
+  expect(await stored(page),'nothing changes before Accept').toContain('{>>make this tenser<<}');
+  await page.getByRole('button',{name:'Review changes…',exact:true}).click();
+  await page.getByRole('button',{name:'Accept revision',exact:true}).click();
+  await expect.poll(()=>stored(page)).toBe('The ferry came in late, as it always did.\n\nMARLO COUNTED THE CRATES TWICE.\n');
+  await expect(editor(page)).toContainText('MARLO COUNTED THE CRATES TWICE.');
+  await expect(editor(page)).not.toContainText('{>>');
+ });
+
+ test('Ask Heinlein: the mocked provider answers and the scene does not change',async({page})=>{
+  await openProject(page);await openScene(page,'Arrival');
+  await select(page,'Marlo counted the crates twice.');
+  await page.keyboard.press('ControlOrMeta+KeyJ');
+  const question=page.getByLabel('Your drafting question');
+  await expect(question).toBeFocused();
+  await expect(page.locator('.question-panel').getByRole('button',{name:/Ready · mock-model/})).toBeVisible();
+  await question.fill('Is this clear?');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(page.getByText('MOCK ANSWER: the passage reads clearly.').first()).toBeVisible();
+  const calls=await providerCalls(page);
+  expect(calls.map(c=>[c.kind,c.question,c.notesOnly])).toEqual([['ask','Is this clear?',false]]);
+  expect(await stored(page)).toBe(opening);
+  await expect(saveState(page)).toHaveAttribute('aria-label','Saved on this Mac');
+ });
+
+ test('Revise: Keep mine leaves the scene alone; Accept applies exactly the reviewed change',async({page})=>{
+  await openProject(page);await openScene(page,'Arrival');
+  for(const accept of [false,true]){
+   await select(page,'Marlo counted the crates twice.');
+   await page.keyboard.press('ControlOrMeta+Shift+KeyJ');
+   const question=page.getByLabel('Your drafting question');
+   if(!accept)await expect(question).toBeFocused();
+   await expect(page.locator('.question-panel')).toContainText('Marlo counted the crates twice.');
+   await question.fill('Make it louder');
+   await page.getByRole('button',{name:'Revise',exact:true}).click();
+   const review=page.locator('button:not([disabled])',{hasText:'Review changes…'});
+   await expect(review).toBeVisible();
+   expect(await stored(page),'a suggestion alone never edits the file').toBe(opening);
+   if(!accept){
+    await page.getByRole('button',{name:'Keep mine',exact:true}).click();
+    await expect(review).toHaveCount(0);
+    expect(await stored(page)).toBe(opening);
+    await expect(editor(page)).toContainText('Marlo counted the crates twice.');
+    continue;
+   }
+   await review.click();
+   await expect(page.getByText('Review whole-scene revision')).toBeVisible();
+   await page.getByRole('button',{name:'Accept revision',exact:true}).click();
+   await expect.poll(()=>stored(page)).toBe('The ferry came in late, as it always did.\n\nMARLO COUNTED THE CRATES TWICE.\n');
+  }
+  const calls=await providerCalls(page);
+  expect(calls.map(c=>[c.kind,c.notesOnly,c.target?.selectedText])).toEqual([['revise',false,'Marlo counted the crates twice.'],['revise',false,'Marlo counted the crates twice.']]);
+ });
+
+ test('shortcut sheet lists the writing, Ask and notes shortcuts, and search narrows it',async({page})=>{
+  await openProject(page);await openScene(page,'Arrival');
+  await editor(page).focus();
+  await page.keyboard.press('ControlOrMeta+Slash');
+  const sheet=page.locator('.help-sheet');
+  await expect(sheet).toBeVisible();
+  for(const name of ['Save now','Undo / redo','Ask Heinlein about selection','Revise selection','Add note to selection','Have Heinlein address notes'])await expect(sheet).toContainText(name);
+  const search=sheet.getByRole('searchbox',{name:'Find a shortcut'});
+  await search.fill('note');
+  await expect(sheet.locator('.shortcut-row:visible dt')).toHaveText(['Add note to selection','Have Heinlein address notes']);
+  await search.fill('zzzz');
+  await expect(sheet.locator('.shortcut-row:visible')).toHaveCount(0);
+  await expect(sheet.getByText(/^No shortcut matches\./)).toBeVisible();
+  await search.fill('');
+  await expect(sheet.locator('.shortcut-row:visible dt').filter({hasText:'Save now'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+ });
+
+ test('highlight box: with no AI account connected, only Add note is offered and notes still work',async({page})=>{
+  await page.goto('/tests/browser/regression.html?no-ai');
+  await openProject(page);await openScene(page,'Arrival');
+  await select(page,'Marlo counted the crates twice.');
+  const box=page.getByRole('toolbar',{name:'Actions for the highlighted text'});
+  await expect(box).toBeVisible();
+  await expect(box.locator('.selection-hint-label:visible')).toHaveText(['Add note']);
+  await box.getByRole('button',{name:/^Add note\./}).click();
+  const dialog=page.getByRole('dialog',{name:'Add note'});
+  await dialog.getByRole('textbox').fill('check the count');
+  await dialog.getByRole('button',{name:'Add note',exact:true}).click();
+  await expect(editor(page)).toContainText('{>>check the count<<}');
+  expect(await providerCalls(page)).toEqual([]);
+ });
+
+ test('tooltips: a control hint shows on hover and keyboard focus, readably, and Escape dismisses it',async({page})=>{
+  await openProject(page);
+  const control=drawer(page).locator('summary[aria-label="Actions for Arrival"]');
+  const tip=page.getByRole('tooltip');
+  await control.hover();
+  await expect(tip).toHaveText('Actions for Arrival');
+  expect(await control.getAttribute('title'),'the small native tooltip never doubles ours').toBeNull();
+  expect(await tip.evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(14);
+  await page.mouse.move(1000,880);
+  await expect(tip).toBeHidden();
+  // Keyboard focus shows the same tip.
+  await control.focus();await page.keyboard.press('Shift+Tab');await page.keyboard.press('Tab');
+  await expect(control).toBeFocused();
+  await expect(tip).toHaveText('Actions for Arrival');
+  // Escape dismisses a tip (here on the navigation toggle, once the drawer is closed).
+  await page.keyboard.press('Escape');
+  await expect(drawer(page)).toHaveAttribute('aria-hidden','true');
+  await page.locator('.navigation-toggle').hover();
+  await expect(tip).toHaveText(/^Open navigation/);
+  await page.keyboard.press('Escape');
+  await expect(tip).toBeHidden();
+ });
+});

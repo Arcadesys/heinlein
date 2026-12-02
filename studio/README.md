@@ -605,9 +605,21 @@ and explicit preview/apply flow. No raw agent CSS is executed.
 npm ci
 npx playwright install --with-deps chromium
 npm run test:browser:smoke
+# Core-flow regression (runs on every Studio pull request, Linux, about a minute):
+npm run test:browser:regression
 # Full acceptance before merging a pull request (also available on demand):
 npm run test:browser:full
 ```
+
+The core regression suite (`tests/browser/regression.pw.ts`, tagged `@regression`)
+guards the flows writers depend on most: chapters and scenes in reading order,
+typing and saving (including reopening the app and a failed save), new chapters
+and scenes, the highlight box, author notes and "Have Heinlein address notes",
+Ask, Revise with Accept and Keep mine, the shortcut sheet and tooltips.
+Its project lives in `sessionStorage` and the AI provider is a recording mock, so
+it never touches real files, accounts or models, and any request beyond the local
+dev server fails the test. If your Chromium build differs from Playwright's,
+set `HEINLEIN_CHROMIUM_PATH` to it.
 
 Local validation is the default for renderer tests, builds, native lint, and
 publishing. From the repository root, run `python3 tools/validate.py quick` for

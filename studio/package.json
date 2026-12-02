@@ -10,6 +10,7 @@
     "tauri": "tauri",
     "test:browser:smoke": "playwright test --grep @smoke --max-failures=1",
     "test:browser:full": "playwright test",
+    "test:browser:regression": "playwright test --grep @regression",
     "test:theme:browser": "npm run test:browser:full"
   },
   "dependencies": {
