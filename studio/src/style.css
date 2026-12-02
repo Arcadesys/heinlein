@@ -191,6 +191,10 @@ summary { min-height: 2.75rem; padding: .6rem 0; font-weight: 500; }
 .recovery-notice > button { justify-self: start; }
 
 /* Selection mini-toolbar: Ask Heinlein ⌘J · Suggest revision · word count. */
+/* Readable tooltips (tooltip.ts): rem-sized so they follow text size, inverted colours for the
+   strongest contrast in every theme, never over the control they describe. */
+.heinlein-tooltip { position: fixed; z-index: 1000; max-width: min(28rem, calc(100vw - 16px)); padding: .6rem .85rem; background: var(--fg); color: var(--bg); border: 2px solid var(--accent); border-radius: var(--radius-sm); box-shadow: var(--shadow); font: 500 1rem/1.45 var(--font-ui, var(--ui-fallback)); pointer-events: none; white-space: normal; overflow-wrap: anywhere; }
+.heinlein-tooltip[hidden] { display: none; }
 .selection-ask-action { position: fixed; z-index: 100; min-height: 44px; min-width: 140px; max-width: calc(100vw - 16px); padding: .45rem .8rem; color: var(--fg); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); font: 500 .875rem/1.4 var(--font-ui, var(--ui-fallback)); text-align: center; }
 .selection-ask-action::after { content: attr(data-keys); margin-left: .5rem; font: 400 .75rem var(--font-mono); color: var(--fg-muted); }
 .selection-ask-action.with-extras { border-right: 0; border-radius: var(--radius-sm) 0 0 var(--radius-sm); box-shadow: none; }
@@ -257,10 +261,14 @@ summary { min-height: 2.75rem; padding: .6rem 0; font-weight: 500; }
 .help-sheet .card-head h2 { font-size: 1rem; }
 .shortcut-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: 1.6rem 2.5rem; padding: 1.4rem; }
 .shortcut-group dl { margin: .4rem 0 0; display: grid; gap: .5rem; }
-.shortcut-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .75rem; font-size: .9rem; }
+.shortcut-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .75rem; font-size: 1rem; }
+.shortcut-row[hidden], .shortcut-group[hidden] { display: none; }
+.shortcut-search { display: block; width: calc(100% - 2.8rem); margin: 1.4rem 1.4rem 0; font-size: 1rem; }
+.shortcut-none { padding: .8rem 1.4rem 0; }
+.settings-section .shortcut-search { width: 100%; margin: 0 0 1rem; }
 .shortcut-row dt { min-width: 0; }
 .shortcut-row dd { margin: 0; flex: none; max-width: 100%; }
-.shortcut-row kbd { font-size: .8125rem; white-space: normal; overflow-wrap: anywhere; }
+.shortcut-row kbd { font-size: .9375rem; color: var(--fg); white-space: normal; overflow-wrap: anywhere; }
 .help-foot { padding: .9rem 1.4rem; border-top: 1px solid var(--border); color: var(--fg-muted); font-size: .8125rem; }
 
 /* ---------- Dialogs (drafting, proposals, unsaved changes) ---------- */

@@ -5,7 +5,7 @@ import {createSelectionHint} from './selectionHint';
 import {findAuthorComments} from './authorComments';
 let editor: ReturnType<typeof createEditor> | undefined;
 let hint: ReturnType<typeof createSelectionHint> | undefined;
-const ask = vi.fn(); const revise = vi.fn(); const note = vi.fn(); const address = vi.fn(); let available = true;
+const ask = vi.fn(); const revise = vi.fn(); const note = vi.fn(); const address = vi.fn(); let available = true; let aiReady = true;
 const source = 'Rain fell. {>>colder<<}\n\nShe waited.';
 function start() {
   const host = document.createElement('div'); document.body.append(host);
@@ -13,8 +13,8 @@ function start() {
   vi.spyOn(editor.view.dom, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, window.innerWidth, window.innerHeight));
   vi.spyOn(editor.view, 'coordsAtPos').mockReturnValue({top: 300, bottom: 320, left: 300, right: 301});
   hint = createSelectionHint(editor.view, {available: () => available, actions: [
-    {label: 'Ask Heinlein', keys: '⌘J', description: 'Get advice on this passage. Nothing changes.', run: ask},
-    {label: 'Suggest revision', keys: '⌘⇧J', description: 'Heinlein proposes an edit. You accept or reject it.', run: revise},
+    {label: 'Ask Heinlein', keys: '⌘J', description: 'Get advice on this passage. Nothing changes.', run: ask, when: () => aiReady},
+    {label: 'Suggest revision', keys: '⌘⇧J', description: 'Heinlein proposes an edit. You accept or reject it.', run: revise, when: () => aiReady},
     {label: 'Add note', keys: '⌘⌥M', description: 'Leave a note for Heinlein. Never exported.', run: note},
     {label: 'Address notes', keys: '⌘⌥⇧M', description: 'Revise only what your notes here ask for.', run: address, shows: text => findAuthorComments(text).length > 0},
   ]});
@@ -23,7 +23,7 @@ function start() {
 const buttons = () => [...hint!.element.querySelectorAll('button')];
 const visible = () => buttons().filter(b => !b.hidden).map(b => b.querySelector('.selection-hint-label')!.textContent);
 beforeEach(() => {
-  document.body.replaceChildren(); [ask, revise, note, address].forEach(f => f.mockReset()); available = true;
+  document.body.replaceChildren(); [ask, revise, note, address].forEach(f => f.mockReset()); available = true; aiReady = true;
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList; Range.prototype.getBoundingClientRect = () => new DOMRect();
 });
 afterEach(() => {hint?.destroy(); hint = undefined; editor?.destroy(); editor = undefined; vi.restoreAllMocks();});
@@ -37,6 +37,11 @@ describe('action box on highlighted text', () => {
     expect(buttons()[1].getAttribute('aria-label')).toBe('Suggest revision. Heinlein proposes an edit. You accept or reject it.');
     expect(editor!.text()).toBe(source); expect(ask).not.toHaveBeenCalled(); expect(revise).not.toHaveBeenCalled();
     buttons()[0].click(); expect(ask).toHaveBeenCalledOnce(); expect(hint!.element.hidden).toBe(true);
+  });
+  it('offers only the note actions until an AI account is connected', async () => {
+    aiReady = false; start(); editor!.view.dispatch({selection: {anchor: source.indexOf('She'), head: source.length}});
+    await vi.waitFor(() => expect(hint!.element.hidden).toBe(false));
+    expect(visible()).toEqual(['Add note']);
   });
   it('offers Address notes only when the highlight holds a note', async () => {
     start(); editor!.view.dispatch({selection: {anchor: 0, head: source.indexOf('\n')}});
