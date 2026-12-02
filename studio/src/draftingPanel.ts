@@ -691,7 +691,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
       return;
     }
     if (!state.revision) {
-      element.append(el('p', 'Set up a library. Existing legacy sheets remain available in the file browser and their existing manuscripts.', 'empty'), button('Set up library', initialize, 'primary')); return;
+      element.append(el('p', 'Your scenes will be listed here, in reading order. Set up the library to start. Markdown files already in this folder stay where they are.', 'empty'), button('Set up library', initialize, 'primary')); return;
     }
     const entries = state.library ? libraryEntries() : manuscriptOrderEntries();
     const current = activeBuffer?.path ?? hooks.selectedPath?.();
@@ -790,7 +790,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
     }
     draw(null, tree, 0);
     if (tree.childElementCount) element.append(tree);
-    else element.append(el('p', 'No scenes yet. Create a scene or import Markdown files.', 'empty'));
+    else element.append(el('p', 'No scenes yet. A scene is one piece of your story, saved as its own file. Choose New scene below to write your first one.', 'empty'));
     if (state.groupMoveIssue) { const issue = el('p', state.groupMoveIssue, 'muted'); issue.id = 'manuscript-group-move-issue'; element.append(issue); }
     const footer = el('div', '', 'tree-footer');
     footer.append(button('New scene', () => { selectedGroup = null; newSheet(); }, 'tree-add'), button('New group', () => { selectedGroup = null; createLibraryGroup(); }, 'tree-add'));

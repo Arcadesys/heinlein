@@ -197,7 +197,7 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
           footer.append(bar, el('span', `${done.length} of ${revisions.length} decided`));
         }
         content.replaceChildren();
-        if (!shown.length) content.append(el('p', query ? 'No revisions match your search.' : tab === 'decide' ? (revisions.length ? 'Nothing left to decide.' : 'No saved revisions for this project.') : 'Nothing decided yet.', 'muted'));
+        if (!shown.length) content.append(el('p', query ? 'No revisions match your search.' : tab === 'decide' ? (revisions.length ? 'Nothing left to decide.' : 'No revisions yet. When Heinlein suggests an edit to your writing, it waits here until you accept or reject it. Nothing changes without you.') : 'Nothing decided yet. Edits you accept or reject are listed here.', 'muted'));
         if (tab === 'decide') {
           shown.sort((a, b) => a.path.localeCompare(b.path));
           if (!openId || !shown.some(r => r.id === openId)) openId = shown[0]?.id ?? null;

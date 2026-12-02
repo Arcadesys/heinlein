@@ -2115,7 +2115,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     if(!repository&&standalone?.supported){queueMicrotask(()=>{if(!repository&&!disposed)void startInitialSession();});return;}
     const welcome = el('div', '', 'welcome');
     welcome.append(el('p', repository ? repository.name : 'Heinlein Studio', 'eyebrow'), el('h2', repository ? 'A quiet place to write' : 'A quiet place to write'),
-      el('p', repository ? 'Pick a scene to start writing. Markdown source is preserved exactly. Document details are tucked away above the writing area.' : 'Choose a GitHub repository to work on your writing. Local folders and standalone Drafts are also available.', 'empty'));
+      el('p', repository ? 'Pick a scene from the list to start writing, or add a new scene. Your words are saved as plain text files you can open in any app.' : 'Open a folder on this Mac to keep your writing in, or start a new draft. GitHub is optional, for sharing and backup.', 'empty'));
     if(repository)welcome.append(button('New scene',()=>{void newWriting();}));
     if(!repository&&projectLibrary.supported)welcome.append(button('Open Projects',()=>void projectLibrary.open()));
     if (!repository && core.available()&&!projectLibrary.supported) welcome.append(button('Choose a GitHub repository…', () => {void github.open(true);}, 'primary github-welcome-entry'),button('Open a local folder…',()=>{void selectRepository(()=>core.pickRepository());}));
