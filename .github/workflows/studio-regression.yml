@@ -1,0 +1,42 @@
+name: Studio core regression
+# Core-flow browser tests (tests/browser/regression.pw.ts) on every Studio pull request.
+# Synthetic project and a mocked AI provider: no files, accounts or network beyond the local dev server.
+on:
+  merge_group:
+  workflow_dispatch:
+  pull_request:
+    paths: ['studio/**', '.github/workflows/studio-regression.yml']
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  regression:
+    name: Core regression (desktop browser)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: studio
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: studio/package-lock.json
+      - run: npm ci
+      - name: Install browser
+        run: npx playwright install --with-deps chromium
+      - name: Core regression (project model, editing, saving, notes, Ask, revisions)
+        run: npm run test:browser:regression -- --project=desktop
+        env:
+          TMPDIR: ${{ runner.temp }}
+      - name: Keep browser diagnostics when regression fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-regression
+          path: ${{ runner.temp }}/heinlein-theme-browser-results
+          if-no-files-found: ignore
