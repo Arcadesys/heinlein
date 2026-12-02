@@ -642,6 +642,12 @@ dialog { color: var(--fg); }
 .update-panel { box-sizing:border-box; width:min(48rem,calc(100vw - 1rem)); max-width:calc(100vw - 1rem); max-height:calc(100dvh - 1rem); overflow:auto; overflow-wrap:anywhere; color:var(--fg); background:var(--bg); border:2px solid var(--fg); padding:1rem; font-size:1rem; }
 .update-panel button { min-height:48px; max-width:100%; padding:.7rem; margin:.4rem; font:inherit; white-space:normal; }
 .update-panel :focus-visible { outline:3px solid var(--fg); outline-offset:3px; }
+.update-channel { margin:.75rem .4rem; padding:.75rem 1rem 1rem; border:2px solid var(--fg); }
+.update-channel[hidden] { display:none; }
+.update-channel legend { padding:0 .4rem; font-weight:700; font-size:1.125rem; }
+.update-channel label { display:flex; gap:.9rem; align-items:flex-start; min-height:48px; padding:.6rem .4rem; cursor:pointer; font-size:1.125rem; line-height:1.4; }
+.update-channel label span { display:flex; flex-direction:column; gap:.2rem; }
+.update-channel input { flex:none; width:1.6rem; height:1.6rem; margin:.1rem 0 0; accent-color:var(--fg); }
 
 /* Standalone text is readable before choosing any permanent destination. */
 .standalone-page { min-width: 0; width: 100%; }

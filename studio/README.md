@@ -150,6 +150,27 @@ builds leave the running app untouched. Release downloads are installed manually
 after saving and quitting; unpublished source changes are not release updates. Managed
 source installations retain their separate source check and next-launch updater.
 
+### Update channels
+
+**Updates…** has an **Update channel** choice. **Stable** is the default and
+offers only published version tags (`vX.Y.Z`). **Canary** offers the newest build
+from `main`, or a newer stable release if one overtakes it. The choice is saved with
+the other app settings as `heinlein-studio-updates-v1` and is read natively before
+every check, including the one shortly after launch. Canary builds are downloaded
+from their release page; **Download and build release** stays stable-only.
+
+The **Studio release builds** workflow (`.github/workflows/studio-release.yml`)
+publishes both channels on a macOS runner:
+
+- Every push to `main` replaces the rolling `canary` prerelease. Its version is the
+  next patch plus the run number, for example `1.11.1-canary.42`, and its DMG is
+  named `Heinlein-Studio-1.11.1-canary.42-macos-arm64.dmg`. The app reads the
+  version from that name.
+- To ship a stable release, bump the version, add `docs/releases/<version>.md`,
+  merge, then run the workflow by hand with that version. It builds, creates the
+  `v<version>` tag on the built commit and publishes the release with the ZIP, DMG
+  and `SHA256SUMS`.
+
 The build is ARM64 for Apple Silicon, ad-hoc signed, and not notarized or signed
 with a Developer ID certificate. The declared packaging minimum is macOS 11;
 older macOS runtime compatibility is not verified. No Intel, Linux or Windows

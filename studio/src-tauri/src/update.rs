@@ -53,6 +53,53 @@ pub(crate) struct Status {
     current_version: Option<String>,
     #[serde(default)]
     available_version: Option<String>,
+    /// The author's chosen release track: "stable" or "canary".
+    #[serde(default)]
+    update_channel: Option<String>,
+    /// The published tag that holds `available_version` ("canary" or "vX.Y.Z").
+    #[serde(default)]
+    available_tag: Option<String>,
+}
+/// Which published builds the release channel offers. Stable is the default.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Channel {
+    #[default]
+    Stable,
+    Canary,
+}
+impl Channel {
+    fn label(self) -> &'static str {
+        match self {
+            Channel::Stable => "stable",
+            Channel::Canary => "canary",
+        }
+    }
+}
+pub(crate) const CHANNEL_PREFERENCE: &str = "heinlein-studio-updates-v1";
+/// Reads `{"version":1,"channel":"canary"}`. Anything else, or nothing, is Stable.
+fn parse_channel(raw: &str) -> Channel {
+    #[derive(Deserialize)]
+    struct Saved {
+        channel: String,
+    }
+    match serde_json::from_str::<Saved>(raw) {
+        Ok(saved) if saved.channel == "canary" => Channel::Canary,
+        _ => Channel::Stable,
+    }
+}
+fn selected_channel(app: &tauri::AppHandle) -> Channel {
+    let Ok(root) = app.path().app_config_dir() else {
+        return Channel::Stable;
+    };
+    super::preferences_store::request(&root, super::preferences_store::Request::Load)
+        .ok()
+        .and_then(|snapshot| {
+            snapshot
+                .values
+                .get(CHANNEL_PREFERENCE)
+                .map(|raw| parse_channel(raw))
+        })
+        .unwrap_or_default()
 }
 fn unavailable() -> Status {
     Status {
@@ -66,6 +113,8 @@ fn unavailable() -> Status {
         channel: None,
         current_version: None,
         available_version: None,
+        update_channel: None,
+        available_tag: None,
     }
 }
 fn parse_status(bytes: &[u8]) -> Result<Status, String> {
@@ -271,7 +320,11 @@ impl Runtime {
             ..Self::default()
         }
     }
+    #[cfg(test)]
     fn execute(&self, action: Action) -> Result<Status, String> {
+        self.execute_on(action, Channel::Stable)
+    }
+    fn execute_on(&self, action: Action, channel: Channel) -> Result<Status, String> {
         if self.bundle.is_none() && !self.release_enabled && self.direct_download.is_none() {
             #[cfg(all(feature = "update-native-acceptance", target_os = "macos"))]
             let synthetic = self.synthetic.is_some();
@@ -307,11 +360,13 @@ impl Runtime {
                     .lock()
                     .map_err(|_| "Update status unavailable")?
                     .clone()
-                    .unwrap_or_else(release_not_checked)),
+                    // A cached result from the other channel would describe the wrong track.
+                    .filter(|status| status.update_channel.as_deref() == Some(channel.label()))
+                    .unwrap_or_else(|| release_not_checked_on(channel))),
                 Action::Check => {
-                    let status = check_release().unwrap_or_else(|_| Status {
+                    let status = check_release(channel).unwrap_or_else(|_| Status {
                         state: "release-check-failed".into(),
-                        ..release_not_checked()
+                        ..release_not_checked_on(channel)
                     });
                     *self
                         .release_status
@@ -448,11 +503,18 @@ fn direct_status(valid: bool) -> Status {
     }
 }
 const RELEASE_PAGE: &str = "https://github.com/Arcadesys/heinlein/releases/latest";
+const CANARY_PAGE: &str = "https://github.com/Arcadesys/heinlein/releases/tag/canary";
+/// The rolling prerelease that CI republishes from every push to main.
+const CANARY_TAG: &str = "canary";
 fn release_not_checked() -> Status {
+    release_not_checked_on(Channel::Stable)
+}
+fn release_not_checked_on(channel: Channel) -> Status {
     Status {
         state: "release-not-checked".into(),
         channel: Some("release".into()),
         current_version: Some(env!("CARGO_PKG_VERSION").into()),
+        update_channel: Some(channel.label().into()),
         ..unavailable()
     }
 }
@@ -494,17 +556,80 @@ fn release_status(release: Release, installed: &str) -> Result<Status, String> {
         .into(),
         current_version: Some(installed.into()),
         available_version: Some(latest.to_string()),
+        available_tag: Some(release.tag_name.clone()),
         ..release_not_checked()
     })
 }
-fn check_release() -> Result<Status, String> {
+/// The canary prerelease carries its version only in the DMG name, for example
+/// `Heinlein-Studio-1.11.1-canary.42-macos-arm64.dmg`, because its tag never changes.
+fn canary_status(release: Release, installed: &str) -> Result<Status, String> {
+    if release.tag_name != CANARY_TAG || release.draft || !release.prerelease {
+        return Err("No canary build available".into());
+    }
+    let mut versions = release.assets.iter().filter_map(|asset| {
+        let version = asset
+            .name
+            .strip_prefix("Heinlein-Studio-")?
+            .strip_suffix("-macos-arm64.dmg")?;
+        let parsed = semver::Version::parse(version).ok()?;
+        (parsed.pre.as_str().starts_with("canary.") && parsed.build.is_empty()).then_some(parsed)
+    });
+    let latest = versions.next().ok_or("No canary build available")?;
+    if versions.next().is_some() {
+        return Err("Ambiguous canary build".into());
+    }
+    let current = semver::Version::parse(installed).map_err(|_| "Invalid installed version")?;
+    Ok(Status {
+        state: if latest > current {
+            "release-available"
+        } else {
+            "release-current"
+        }
+        .into(),
+        current_version: Some(installed.into()),
+        available_version: Some(latest.to_string()),
+        available_tag: Some(CANARY_TAG.into()),
+        ..release_not_checked_on(Channel::Canary)
+    })
+}
+/// Canary offers whichever published build is newest, so a stable release
+/// that overtakes the last canary is never hidden from canary users.
+fn newest(
+    stable: Result<Status, String>,
+    canary: Result<Status, String>,
+) -> Result<Status, String> {
+    let version = |status: &Status| {
+        status
+            .available_version
+            .as_deref()
+            .and_then(|v| semver::Version::parse(v).ok())
+    };
+    let pick = match (stable, canary) {
+        (Ok(stable), Ok(canary)) => {
+            if version(&stable) > version(&canary) {
+                stable
+            } else {
+                canary
+            }
+        }
+        (Ok(only), Err(_)) | (Err(_), Ok(only)) => only,
+        (Err(error), Err(_)) => return Err(error),
+    };
+    Ok(Status {
+        update_channel: Some(Channel::Canary.label().into()),
+        ..pick
+    })
+}
+fn fetch_release(path: &str) -> Result<Release, String> {
     use std::io::Read;
     let response = reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(15))
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|_| "Release check unavailable")?
-        .get("https://api.github.com/repos/Arcadesys/heinlein/releases/latest")
+        .get(format!(
+            "https://api.github.com/repos/Arcadesys/heinlein/releases/{path}"
+        ))
         .header(reqwest::header::USER_AGENT, "Heinlein-Studio-update-check")
         .send()
         .and_then(|r| r.error_for_status())
@@ -517,8 +642,19 @@ fn check_release() -> Result<Status, String> {
     if bytes.len() > 1_048_576 {
         return Err("Release response too large".into());
     }
-    let release = serde_json::from_slice(&bytes).map_err(|_| "Release metadata unavailable")?;
-    release_status(release, env!("CARGO_PKG_VERSION"))
+    serde_json::from_slice(&bytes).map_err(|_| "Release metadata unavailable".into())
+}
+fn check_release(channel: Channel) -> Result<Status, String> {
+    let installed = env!("CARGO_PKG_VERSION");
+    let stable = fetch_release("latest").and_then(|release| release_status(release, installed));
+    match channel {
+        Channel::Stable => stable,
+        Channel::Canary => newest(
+            stable,
+            fetch_release(&format!("tags/{CANARY_TAG}"))
+                .and_then(|release| canary_status(release, installed)),
+        ),
+    }
 }
 fn build_release(version: &str) -> Result<PathBuf, String> {
     let parsed = semver::Version::parse(version).map_err(|_| "Invalid release version")?;
@@ -609,6 +745,14 @@ pub(crate) fn guard_repository(root: &Path, home: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn release_page(status: &Status, channel: Channel) -> &'static str {
+    match status.available_tag.as_deref() {
+        Some(CANARY_TAG) => CANARY_PAGE,
+        Some(_) => RELEASE_PAGE,
+        None if channel == Channel::Canary => CANARY_PAGE,
+        None => RELEASE_PAGE,
+    }
+}
 #[tauri::command]
 pub(crate) async fn update_request(
     app: tauri::AppHandle,
@@ -622,6 +766,7 @@ pub(crate) async fn update_request(
             return Err("Heinlein is quitting".into());
         }
         state.mutation_gate.note_activity();
+        let channel = selected_channel(&app);
         if matches!(action, Action::BuildRelease) {
             let runtime = app.state::<Runtime>();
             let _gate = runtime.idle()?;
@@ -634,7 +779,11 @@ pub(crate) async fn update_request(
                 .lock()
                 .map_err(|_| "Update status unavailable")?
                 .clone()
+                .filter(|status| status.update_channel.as_deref() == Some(channel.label()))
                 .ok_or("Check for a newer release first")?;
+            if previous.available_tag.as_deref() == Some(CANARY_TAG) {
+                return Err("Download canary builds from the canary release page".into());
+            }
             if !matches!(
                 previous.state.as_str(),
                 "release-available" | "release-build-failed"
@@ -686,18 +835,20 @@ pub(crate) async fn update_request(
             {
                 return Err("Release downloads unavailable".into());
             }
-            use tauri_plugin_opener::OpenerExt;
-            app.opener()
-                .open_url(RELEASE_PAGE, None::<&str>)
-                .map_err(|_| "Release page unavailable")?;
-            return Ok(runtime
+            let current = runtime
                 .release_status
                 .lock()
                 .map_err(|_| "Update status unavailable")?
                 .clone()
-                .unwrap_or_else(release_not_checked));
+                .filter(|status| status.update_channel.as_deref() == Some(channel.label()))
+                .unwrap_or_else(|| release_not_checked_on(channel));
+            use tauri_plugin_opener::OpenerExt;
+            app.opener()
+                .open_url(release_page(&current, channel), None::<&str>)
+                .map_err(|_| "Release page unavailable")?;
+            return Ok(current);
         }
-        app.state::<Runtime>().execute(action)
+        app.state::<Runtime>().execute_on(action, channel)
     })
     .await
     .map_err(|_| String::from("Update check interrupted"))?
@@ -822,6 +973,141 @@ mod tests {
         let mut value = release("1.8.0");
         value.tag_name = "invalid".into();
         assert!(release_status(value, "1.7.0").is_err());
+    }
+    fn canary(version: &str) -> Release {
+        Release {
+            tag_name: "canary".into(),
+            draft: false,
+            prerelease: true,
+            assets: vec![
+                ReleaseAsset {
+                    name: format!("Heinlein-Studio-{version}-macos-arm64.dmg"),
+                },
+                ReleaseAsset {
+                    name: format!("Heinlein-Studio-{version}-macos-arm64.zip"),
+                },
+                ReleaseAsset {
+                    name: "SHA256SUMS".into(),
+                },
+            ],
+        }
+    }
+    #[test]
+    fn channel_preference_defaults_to_stable() {
+        assert!(super::super::preferences_store::KEYS.contains(&CHANNEL_PREFERENCE));
+        assert_eq!(
+            parse_channel(r#"{"version":1,"channel":"canary"}"#),
+            Channel::Canary
+        );
+        assert_eq!(
+            parse_channel(r#"{"version":1,"channel":"stable"}"#),
+            Channel::Stable
+        );
+        for raw in [
+            "",
+            "canary",
+            "{}",
+            r#"{"channel":"nightly"}"#,
+            r#"{"channel":1}"#,
+        ] {
+            assert_eq!(parse_channel(raw), Channel::Stable);
+        }
+    }
+    #[test]
+    fn canary_version_comes_from_its_dmg_and_compares_by_semver() {
+        let status = canary_status(canary("1.11.1-canary.42"), "1.11.0").unwrap();
+        assert_eq!(status.state, "release-available");
+        assert_eq!(
+            status.available_version.as_deref(),
+            Some("1.11.1-canary.42")
+        );
+        assert_eq!(status.available_tag.as_deref(), Some("canary"));
+        assert_eq!(status.update_channel.as_deref(), Some("canary"));
+        assert_eq!(
+            canary_status(canary("1.11.1-canary.42"), "1.11.1-canary.42")
+                .unwrap()
+                .state,
+            "release-current"
+        );
+        assert_eq!(
+            canary_status(canary("1.11.1-canary.43"), "1.11.1-canary.42")
+                .unwrap()
+                .state,
+            "release-available"
+        );
+        // semver orders numeric prerelease parts numerically, not as text.
+        assert_eq!(
+            canary_status(canary("1.11.1-canary.100"), "1.11.1-canary.99")
+                .unwrap()
+                .state,
+            "release-available"
+        );
+    }
+    #[test]
+    fn canary_rejects_drafts_stable_tags_and_unexpected_assets() {
+        let mut value = canary("1.11.1-canary.1");
+        value.draft = true;
+        assert!(canary_status(value, "1.11.0").is_err());
+        let mut value = canary("1.11.1-canary.1");
+        value.prerelease = false;
+        assert!(canary_status(value, "1.11.0").is_err());
+        let mut value = canary("1.11.1-canary.1");
+        value.tag_name = "v1.11.1".into();
+        assert!(canary_status(value, "1.11.0").is_err());
+        assert!(canary_status(canary("1.11.1"), "1.11.0").is_err());
+        assert!(canary_status(canary("1.11.1-beta.1"), "1.11.0").is_err());
+        let mut value = canary("1.11.1-canary.1");
+        value.assets.push(ReleaseAsset {
+            name: "Heinlein-Studio-1.11.1-canary.2-macos-arm64.dmg".into(),
+        });
+        assert!(canary_status(value, "1.11.0").is_err());
+        // The stable check still refuses the canary prerelease.
+        assert!(release_status(canary("1.11.1-canary.1"), "1.11.0").is_err());
+    }
+    #[test]
+    fn canary_channel_offers_the_newest_published_build() {
+        let installed = "1.11.0";
+        let picked = newest(
+            release_status(release("1.12.0"), installed),
+            canary_status(canary("1.11.1-canary.9"), installed),
+        )
+        .unwrap();
+        assert_eq!(picked.available_version.as_deref(), Some("1.12.0"));
+        assert_eq!(picked.update_channel.as_deref(), Some("canary"));
+        assert_eq!(release_page(&picked, Channel::Canary), RELEASE_PAGE);
+        let picked = newest(
+            release_status(release("1.11.0"), installed),
+            canary_status(canary("1.11.1-canary.9"), installed),
+        )
+        .unwrap();
+        assert_eq!(picked.available_tag.as_deref(), Some("canary"));
+        assert_eq!(release_page(&picked, Channel::Canary), CANARY_PAGE);
+        let picked = newest(
+            Err("offline".into()),
+            canary_status(canary("1.11.1-canary.9"), installed),
+        )
+        .unwrap();
+        assert_eq!(picked.state, "release-available");
+        assert!(newest(Err("offline".into()), Err("offline".into())).is_err());
+    }
+    #[test]
+    fn cached_status_is_per_channel() {
+        let runtime = Runtime {
+            release_enabled: true,
+            ..Runtime::default()
+        };
+        *runtime.release_status.lock().unwrap() =
+            Some(canary_status(canary("1.11.1-canary.9"), "1.11.0").unwrap());
+        assert_eq!(
+            runtime
+                .execute_on(Action::Status, Channel::Canary)
+                .unwrap()
+                .state,
+            "release-available"
+        );
+        let stable = runtime.execute_on(Action::Status, Channel::Stable).unwrap();
+        assert_eq!(stable.state, "release-not-checked");
+        assert_eq!(stable.update_channel.as_deref(), Some("stable"));
     }
     #[cfg(all(feature = "update-native-acceptance", target_os = "macos"))]
     #[test]

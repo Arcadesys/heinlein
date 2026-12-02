@@ -72,3 +72,34 @@ it('exposes build progress while controls are busy and keeps the finished result
  expect(f.panel.notice.textContent).toContain('Update ready');
  f.panel.destroy();
 });
+
+it('the release channel defaults to Stable and switching saves the choice before checking',async()=>{
+ const values=new Map<string,string>();const storage={getItem:(k:string)=>values.get(k)??null,setItem:(k:string,v:string)=>{values.set(k,v)}};const flush=vi.fn(async()=>{});
+ const request=vi.fn(async():Promise<UpdateStatus>=>({state:'release-current',channel:'release',updateChannel:'stable',currentVersion:'1.11.0',availableVersion:'1.11.0'}));
+ const panel=createUpdatePanel({updateRequest:request}as unknown as LocalCore,{quit:async()=>{},storage:()=>storage,flush});document.body.append(panel.element);
+ await panel.open();
+ const radios=[...panel.element.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+ expect(panel.element.querySelector('fieldset')!.hidden).toBe(false);
+ expect(radios.map(r=>[r.value,r.checked])).toEqual([['stable',true],['canary',false]]);
+ expect(panel.element.textContent).toContain('Stable channel');
+ request.mockResolvedValue({state:'release-available',channel:'release',updateChannel:'canary',currentVersion:'1.11.0',availableVersion:'1.11.1-canary.4',availableTag:'canary'});
+ radios[1].checked=true;radios[1].dispatchEvent(new Event('change'));await tick();await tick();
+ expect(JSON.parse(values.get('heinlein-studio-updates-v1')!)).toEqual({version:1,channel:'canary'});
+ expect(flush).toHaveBeenCalledOnce();expect(request).toHaveBeenLastCalledWith('check');
+ expect(panel.element.textContent).toContain('canary build is available');
+ expect([...panel.element.querySelectorAll('button')].find(b=>b.textContent==='Download and build release')!.hidden).toBe(true);
+ expect([...panel.element.querySelectorAll('button')].some(b=>b.textContent==='Open canary download page'&&!b.hidden)).toBe(true);
+ panel.destroy();
+});
+it('a channel that cannot be saved keeps the previous choice and does not check',async()=>{
+ const storage={getItem:()=>null,setItem:()=>{throw Error('not loaded')}};
+ const request=vi.fn(async():Promise<UpdateStatus>=>({state:'release-not-checked',channel:'release',updateChannel:'stable'}));
+ const panel=createUpdatePanel({updateRequest:request}as unknown as LocalCore,{quit:async()=>{},storage:()=>storage,flush:async()=>{}});document.body.append(panel.element);
+ await panel.open();const canary=panel.element.querySelector<HTMLInputElement>('input[value="canary"]')!;
+ canary.checked=true;canary.dispatchEvent(new Event('change'));await tick();
+ expect(canary.checked).toBe(false);expect(panel.element.textContent).toContain('could not be saved');expect(request.mock.calls).toEqual([['status']]);
+ panel.destroy();
+});
+it('source-managed installs do not show the release channel choice',async()=>{
+ const f=fixture();await f.panel.open();expect(f.panel.element.querySelector('fieldset')!.hidden).toBe(true);f.panel.destroy();
+});
