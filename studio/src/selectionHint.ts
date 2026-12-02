@@ -1,41 +1,42 @@
 import {StateEffect} from '@codemirror/state';
 import {EditorView} from '@codemirror/view';
-import {findAuthorComments} from './authorComments';
 
-export interface SelectionNoteHintHooks {
-  /** Open Add note for the current selection. */
-  note(): void;
-  /** Have Heinlein address the notes inside the current selection. */
-  address?(): void;
-  /** False while the editor can't take a note (read-only, Reading view, busy). */
+export interface SelectionHintAction {
+  label: string;
+  /** Display shortcut, already formatted for this platform, e.g. "⌘J" or "Ctrl+J". */
+  keys: string;
+  /** One plain line saying what the action does. */
+  description: string;
+  run(): void;
+  /** Show this action only for some highlights (for example, ones holding a note). */
+  shows?(selected: string): boolean;
+}
+export interface SelectionHintHooks {
+  actions: SelectionHintAction[];
+  /** False while the editor can't act on a highlight (read-only, Reading view, busy). */
   available(): boolean;
-  /** Display shortcuts, e.g. "⌘⌥M" and "⌘⌥⇧M" (or Ctrl+Alt+M). */
-  noteKeys: string;
-  addressKeys?: string;
 }
 
 /**
- * A small tooltip beside highlighted text that teaches the note shortcuts:
- * "Add note ⌘⌥M", plus "Address notes ⌘⌥⇧M" when the highlight holds a note.
- * It edits nothing itself and never takes focus from the editor.
+ * A large, high-contrast box beside highlighted text that teaches what you can
+ * do with it: each action shows its name, its shortcut and one plain line of
+ * explanation. It edits nothing itself and never takes focus from the editor.
  */
-export function createSelectionNoteHint(view: EditorView, hooks: SelectionNoteHintHooks) {
-  const element = document.createElement('div'); element.className = 'selection-note-hint'; element.hidden = true;
-  element.setAttribute('role', 'toolbar'); element.setAttribute('aria-label', 'Notes for the highlighted text');
-  const action = (label: string, keys: string, run: () => void) => {
+export function createSelectionHint(view: EditorView, hooks: SelectionHintHooks) {
+  const element = document.createElement('div'); element.className = 'selection-hint'; element.hidden = true;
+  element.setAttribute('role', 'toolbar'); element.setAttribute('aria-label', 'Actions for the highlighted text');
+  const rows = hooks.actions.map(action => {
     const node = document.createElement('button'); node.type = 'button';
-    const text = document.createElement('span'); text.textContent = label;
-    const kbd = document.createElement('kbd'); kbd.textContent = keys;
-    node.append(text, kbd); node.setAttribute('aria-keyshortcuts', keys);
-    node.addEventListener('click', () => { hide(); run(); });
-    return node;
-  };
-  const note = action('Add note', hooks.noteKeys, () => hooks.note());
-  note.title = 'Write a note for Heinlein about this passage. Notes stay in your source and are left out of exports.';
-  const address = hooks.address ? action('Address notes', hooks.addressKeys ?? '', () => hooks.address!()) : null;
-  if (address) address.title = 'Have Heinlein revise only what the notes in this highlight ask for. You review the change before it replaces your text.';
-  element.append(note, ...(address ? [address] : []));
-  // Clicking the hint must not move the editor selection or focus.
+    const head = document.createElement('span'); head.className = 'selection-hint-head';
+    const label = document.createElement('span'); label.className = 'selection-hint-label'; label.textContent = action.label;
+    const kbd = document.createElement('kbd'); kbd.textContent = action.keys;
+    const line = document.createElement('span'); line.className = 'selection-hint-line'; line.textContent = action.description;
+    head.append(label, kbd); node.append(head, line);
+    node.setAttribute('aria-keyshortcuts', action.keys); node.setAttribute('aria-label', `${action.label}. ${action.description}`);
+    node.addEventListener('click', () => { hide(); action.run(); });
+    element.append(node); return {node, action};
+  });
+  // Clicking the box must not move the editor selection or focus.
   for (const type of ['pointerdown', 'mousedown'] as const) element.addEventListener(type, event => { if ((event as MouseEvent).button === 0) event.preventDefault(); });
   document.body.append(element);
 
@@ -49,13 +50,11 @@ export function createSelectionNoteHint(view: EditorView, hooks: SelectionNoteHi
     const anchor = view.coordsAtPos(range.head) ?? view.coordsAtPos(range.anchor);
     const bounds = view.dom.getBoundingClientRect();
     if (!anchor || anchor.bottom < bounds.top || anchor.top > bounds.bottom) { hide(); return; }
-    if (address) {
-      const text = view.state.doc.sliceString(range.from, range.to);
-      address.hidden = !findAuthorComments(text).length;
-    }
+    const selected = view.state.doc.sliceString(range.from, range.to);
+    for (const {node, action} of rows) node.hidden = Boolean(action.shows && !action.shows(selected));
     element.hidden = false;
     const box = element.getBoundingClientRect(); const margin = 8;
-    const width = Math.max(box.width, 160), height = Math.max(box.height, 48);
+    const width = Math.max(box.width, 200), height = Math.max(box.height, 64);
     const x = Math.max(margin, Math.min(anchor.left, window.innerWidth - width - margin));
     const above = anchor.top - height - margin;
     const y = Math.max(margin, Math.min(above >= margin ? above : anchor.bottom + margin, window.innerHeight - height - margin));

@@ -45,7 +45,7 @@ import { createQuestionPanel, questionBytes, QUESTION_LIMITS } from './questionP
 import { createSelectionAskAction } from './selectionAsk';
 import { openNoteDialog } from './noteDialog';
 import { findAuthorComments, insertNote, noteScope, noteTarget } from './authorComments';
-import { createSelectionNoteHint } from './selectionNoteHint';
+import { createSelectionHint, type SelectionHintAction } from './selectionHint';
 import { createDraftingPanel, REPOSITORY_DRAG_TYPE } from './draftingPanel';
 import { openLibraryReviewPicker } from './libraryReviewPicker';
 import { writingEntries } from './writingEntries';
@@ -129,7 +129,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   let currentChapter: AssembledChapter | null = null;
   let questionButton: HTMLButtonElement | null = null;
   let selectionAsk: ReturnType<typeof createSelectionAskAction> | null = null;
-  let noteHint: ReturnType<typeof createSelectionNoteHint> | null = null;
+  let noteHint: ReturnType<typeof createSelectionHint> | null = null;
   let selectionCaptureVersion = 0; let selectionCapturePending = false;
   let dirty = false;
   let saving = false;
@@ -1300,14 +1300,26 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     view.dispatch({effects: StateEffect.appendConfig.of(EditorView.updateListener.of(update => { if (update.docChanged) refresh(); }))});
     refresh(); return action;
   }
-  /** The highlight tooltip that teaches Add note and Address notes. */
-  function mountNoteHint(view: EditorView, canAddress: boolean) {
+  /**
+   * The box beside highlighted text: Ask, Suggest revision, Add note and (when the
+   * highlight holds a note) Address notes, each with its shortcut and one line.
+   */
+  function mountNoteHint(view: EditorView, options: {ask?: () => void; revise?: () => void; canAddress: boolean}) {
     noteHint?.destroy();
-    noteHint = createSelectionNoteHint(view, {
-      note: () => addNote(), address: canAddress ? () => { void addressNotes(); } : undefined,
-      available: () => !disposed && !readingActive() && !selecting && !structuralBusy && !proposalBusy && !document.querySelector('dialog[open]'),
-      noteKeys: formatKeys('⌘⌥M'), addressKeys: formatKeys('⌘⌥⇧M'),
-    });
+    const actions: SelectionHintAction[] = [];
+    if (options.ask) actions.push({label: 'Ask Heinlein', keys: formatKeys('⌘J'), description: 'Get advice on this passage. Nothing changes.', run: options.ask});
+    if (options.revise) actions.push({label: 'Suggest revision', keys: formatKeys('⌘⇧J'), description: 'Heinlein proposes an edit. You accept or reject it.', run: options.revise});
+    actions.push({label: 'Add note', keys: formatKeys('⌘⌥M'), description: 'Leave a note for Heinlein. Never exported.', run: () => addNote()});
+    if (options.canAddress) actions.push({label: 'Address notes', keys: formatKeys('⌘⌥⇧M'), description: 'Revise only what your notes here ask for.', run: () => { void addressNotes(); }, shows: selected => findAuthorComments(selected).length > 0});
+    noteHint = createSelectionHint(view, {actions,
+      available: () => !disposed && !readingActive() && !selecting && !structuralBusy && !proposalBusy && !document.querySelector('dialog[open]')});
+  }
+  /** Suggest revision for the highlighted passage of the open scene (⌘⇧J). */
+  function suggestRevisionForSelection() {
+    if (refuseReferenceAction() || refuseReadingAction()) return;
+    const selected = draftingSelectionState();
+    if (!selected || selected.from === selected.to) { status.textContent = 'Highlight a passage first.'; return; }
+    void askDraftingSelection().then(() => draftingQuestions?.setMode('revision'));
   }
   /** Set by an open assembled chapter: address notes in one of its source scenes. */
   let chapterAddressNotes: (() => Promise<void>) | null = null;
@@ -2496,8 +2508,8 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
         toolbar.append(button('Add note…', () => addNote(), 'source-only'));
         const addressable = Boolean(repository && !standalone?.active && !doc.generatedCompatibility);
         if (addressable) toolbar.append(addressNotesButton(target));
-        mountNoteHint(target, addressable);
-        target.dispatch({effects: StateEffect.appendConfig.of(keymap.of([{key: 'Mod-Alt-m', run: () => { addNote(); return true; }}, {key: 'Mod-Alt-Shift-m', run: () => { void addressNotes(); return true; }}]))});
+        mountNoteHint(target, {canAddress: addressable, ask: () => askShortcut(), revise: suggestRevisionForSelection});
+        target.dispatch({effects: StateEffect.appendConfig.of(keymap.of([{key: 'Mod-Alt-m', run: () => { addNote(); return true; }}, {key: 'Mod-Alt-Shift-m', run: () => { void addressNotes(); return true; }}, {key: 'Mod-Shift-j', run: () => { suggestRevisionForSelection(); return true; }}]))});
         if (core.images && repository && !standalone?.active && !doc.generatedCompatibility) {
           const session=repository.id, writer=editor;
           toolbar.append(button('Insert image…', () => {
@@ -2561,8 +2573,8 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     chapterEditor = reader; reader.setEditable(Boolean(writer));
     if (writer) {
       revise.after(chapterNote, addressNotesButton(reader.view));
-      mountNoteHint(reader.view, true);
-      reader.view.dispatch({effects: StateEffect.appendConfig.of(keymap.of([{key: 'Mod-Alt-m', run: () => { addNote(); return true; }}, {key: 'Mod-Alt-Shift-m', run: () => { void addressNotes(); return true; }}]))});
+      mountNoteHint(reader.view, {canAddress: true, ask: () => askShortcut(), revise: () => { void reviseSelection(); }});
+      reader.view.dispatch({effects: StateEffect.appendConfig.of(keymap.of([{key: 'Mod-Alt-m', run: () => { addNote(); return true; }}, {key: 'Mod-Alt-Shift-m', run: () => { void addressNotes(); return true; }}, {key: 'Mod-Shift-j', run: () => { void reviseSelection(); return true; }}]))});
     }
     chapterAddressNotes = async () => {
       if (chapterEditor !== reader || disposed || selecting || repositoryDetached || structuralBusy || proposalBusy) return;

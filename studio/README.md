@@ -635,10 +635,15 @@ native WebKit persistence, screen-reader acceptance or resolution of issue #22.
 
 ## Notes and "Have Heinlein address notes"
 
-**Annotate fast.** In a scene or an assembled chapter, highlight a passage. A
-large tooltip appears beside it: **Add note ⌘⌥M**, plus **Address notes ⌘⌥⇧M**
-when the highlight already holds a note. Click it or press
-**Cmd/Ctrl+Option+M** (also in the document toolbar). Type the note and press **Cmd/Ctrl+Enter**. Studio inserts
+**Highlight to see what you can do.** In a scene or an assembled chapter,
+highlighting a passage shows a large box beside it. Each action shows its
+shortcut and one line on what it does: **Ask Heinlein ⌘J** (advice, nothing
+changes), **Suggest revision ⌘⇧J** (a proposed edit you accept or reject),
+**Add note ⌘⌥M**, and **Address notes ⌘⌥⇧M** when the highlight holds a note.
+Escape hides the box.
+
+**Annotate fast.** Highlight a passage and press **Cmd/Ctrl+Option+M** (or
+click **Add note**). Type the note and press **Cmd/Ctrl+Enter**. Studio inserts
 it after the passage as `{>>note<<}`. With nothing highlighted, the note goes at
 the cursor. A note on a line of its own, as its own paragraph, speaks to the
 whole scene. Notes stay in your source and are left out of every export.
