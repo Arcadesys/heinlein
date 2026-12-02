@@ -43,6 +43,7 @@ import { createEditor, rawOffset } from './editor';
 import { captureSelectionQuestion, createSelectionQuestionPanel, selectionQuestionAvailability, selectionQuestionProblem, type SelectionQuestionState } from './selectionQuestion';
 import { createQuestionPanel, questionBytes, QUESTION_LIMITS } from './questionPanel';
 import { createSelectionAskAction } from './selectionAsk';
+import { aiConnectionReady } from './aiConnection';
 import { openNoteDialog } from './noteDialog';
 import { findAuthorComments, insertNote, noteScope, noteTarget } from './authorComments';
 import { createSelectionHint, type SelectionHintAction } from './selectionHint';
@@ -1304,11 +1305,25 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
    * The box beside highlighted text: Ask, Suggest revision, Add note and (when the
    * highlight holds a note) Address notes, each with its shortcut and one line.
    */
+  // AI help (Ask, Suggest revision) appears once an AI account is connected. Rechecked at most every 15 seconds.
+  let aiReadyState: boolean | null = null; let aiCheckedAt = 0;
+  function aiConnected(): boolean {
+    if (!core.questionStatus) return true;
+    if (Date.now() - aiCheckedAt > 15000) {
+      aiCheckedAt = Date.now();
+      void core.questionStatus().then(status => {
+        const next = aiConnectionReady(status);
+        if (next !== aiReadyState) { aiReadyState = next; selectionAsk?.refresh(); noteHint?.refresh(); }
+      }).catch(() => { /* unknown: keep the last answer */ });
+    }
+    return aiReadyState ?? false;
+  }
   function mountNoteHint(view: EditorView, options: {ask?: () => void; revise?: () => void; canAddress: boolean}) {
     noteHint?.destroy();
     const actions: SelectionHintAction[] = [];
-    if (options.ask) actions.push({label: 'Ask Heinlein', keys: formatKeys('⌘J'), description: 'Get advice on this passage. Nothing changes.', run: options.ask});
-    if (options.revise) actions.push({label: 'Suggest revision', keys: formatKeys('⌘⇧J'), description: 'Heinlein proposes an edit. You accept or reject it.', run: options.revise});
+    // AI actions appear only once an AI account is connected; notes work without one.
+    if (options.ask) actions.push({label: 'Ask Heinlein', keys: formatKeys('⌘J'), description: 'Get advice on this passage. Nothing changes.', run: options.ask, when: aiConnected});
+    if (options.revise) actions.push({label: 'Suggest revision', keys: formatKeys('⌘⇧J'), description: 'Heinlein proposes an edit. You accept or reject it.', run: options.revise, when: aiConnected});
     actions.push({label: 'Add note', keys: formatKeys('⌘⌥M'), description: 'Leave a note for Heinlein. Never exported.', run: () => addNote()});
     if (options.canAddress) actions.push({label: 'Address notes', keys: formatKeys('⌘⌥⇧M'), description: 'Revise only what your notes here ask for.', run: () => { void addressNotes(); }, shows: selected => findAuthorComments(selected).length > 0});
     noteHint = createSelectionHint(view, {actions,
@@ -2499,7 +2514,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       if(core.projectRequest){editor.view.dispatch({effects:StateEffect.appendConfig.of(EditorView.updateListener.of(update=>{if(update.selectionSet)scheduleProjectPosition();}))});editor.view.scrollDOM.addEventListener('scroll',scheduleProjectPosition);}
       createDocumentDetails(metadata, editor);
       editor.view.dispatch({effects: StateEffect.appendConfig.of(EditorView.updateListener.of(update => {if (update.docChanged) questionMarkerSignature = ''; if (update.docChanged || update.selectionSet) draftingQuestions?.stateChanged();}))});
-      selectionAsk = createSelectionAskAction(editor.view, {current: draftingSelectionState, fallback: askDrafting, keys: formatKeys('⌘J'),
+      selectionAsk = createSelectionAskAction(editor.view, {current: draftingSelectionState, fallback: askDrafting, keys: formatKeys('⌘J'), aiReady: aiConnected,
         revise: snapshot => { void askDraftingSelection(snapshot).then(() => draftingQuestions?.setMode('revision')); },
         ask: snapshot => {void askDraftingSelection(snapshot);}, stale: () => {status.textContent = 'The selection changed. Highlight the passage again before asking.';}});
       if (recoveryPending && draft) showRecoveryChoice(doc, draft, host);

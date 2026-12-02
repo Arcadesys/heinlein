@@ -10,6 +10,8 @@ export interface SelectionHintAction {
   run(): void;
   /** Show this action only for some highlights (for example, ones holding a note). */
   shows?(selected: string): boolean;
+  /** Show this action only while this holds (for example, once an AI account is connected). */
+  when?(): boolean;
 }
 export interface SelectionHintHooks {
   actions: SelectionHintAction[];
@@ -51,7 +53,8 @@ export function createSelectionHint(view: EditorView, hooks: SelectionHintHooks)
     const bounds = view.dom.getBoundingClientRect();
     if (!anchor || anchor.bottom < bounds.top || anchor.top > bounds.bottom) { hide(); return; }
     const selected = view.state.doc.sliceString(range.from, range.to);
-    for (const {node, action} of rows) node.hidden = Boolean(action.shows && !action.shows(selected));
+    for (const {node, action} of rows) node.hidden = Boolean((action.shows && !action.shows(selected)) || (action.when && !action.when()));
+    if (rows.every(({node}) => node.hidden)) { hide(); return; }
     element.hidden = false;
     const box = element.getBoundingClientRect(); const margin = 8;
     const width = Math.max(box.width, 200), height = Math.max(box.height, 64);

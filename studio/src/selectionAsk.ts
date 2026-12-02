@@ -12,6 +12,8 @@ interface SelectionAskHooks {
   /** Optional: open Add note for the highlighted passage. */
   note?(snapshot: SelectionQuestionState): void;
   keys?: string;
+  /** False hides the control until an AI account is connected. Absent: always shown. */
+  aiReady?(): boolean;
 }
 function sameSelection(before: SelectionQuestionState, after: SelectionQuestionState | null) {
   return after && !selectionQuestionAvailability(after) && before.repositoryId === after.repositoryId && before.path === after.path &&
@@ -58,7 +60,7 @@ export function createSelectionAskAction(view: EditorView, hooks: SelectionAskHo
     frame = null; if (disposed) return;
     const current = hooks.current(); const unavailable = selectionQuestionAvailability(current);
     hooks.fallback.disabled = Boolean(unavailable);
-    if (unavailable || !current || (!view.hasFocus && document.activeElement !== element && document.activeElement !== hooks.fallback && !extras?.contains(document.activeElement))) {hide(); return;}
+    if (unavailable || !current || hooks.aiReady?.() === false || (!view.hasFocus && document.activeElement !== element && document.activeElement !== hooks.fallback && !extras?.contains(document.activeElement))) {hide(); return;}
     const bounds = view.dom.getBoundingClientRect();
     const top = Math.max(0, bounds.top); const bottom = Math.min(window.innerHeight, bounds.bottom);
     const left = Math.max(0, bounds.left); const right = Math.min(window.innerWidth, bounds.right);
