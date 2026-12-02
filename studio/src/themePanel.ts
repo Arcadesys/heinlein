@@ -10,11 +10,11 @@ export function createThemePanel(core: LocalCore, baseline: () => Appearance, ta
   const element = node('section'); element.className = 'theme-builder'; element.setAttribute('aria-label', 'Vibecode your theme');
   const heading = node('h3', 'Vibecode your theme');
   const intro = node('p', 'Describe an aesthetic. Generate theme tokens, review the live sample and CSS diff, then apply. Only Apply saves a candidate. Closing discards it. Reset restores your selected built-in theme.');
-  const scope = node('p', 'Only your aesthetic and the token contract below are sent. No manuscript, selection, history or file access. Uses the account and model selected in Questions; no automatic retry or fallback.');
+  const scope = node('p', 'Only your aesthetic and the token contract below are sent. No manuscript, selection, history or file access. Uses the account and model selected in Ask Heinlein; no automatic retry or fallback.');
   const description = field('Describe your aesthetic', 'theme-aesthetic'); description.input.maxLength = 1200;
   const payload = node('pre'); payload.className = 'theme-code'; payload.setAttribute('aria-label', 'Exact theme request'); payload.tabIndex = 0;
   const payloadDetails = node('details'); payloadDetails.append(node('summary', 'Review or copy the exact agent prompt'), payload);
-  const connection = node('p', 'Open this section to check the selected Questions connection.'); connection.setAttribute('role', 'status');
+  const connection = node('p', 'Open this section to check the selected Ask Heinlein connection.'); connection.setAttribute('role', 'status');
   const message = node('p', store.warning || (store.state.accepted ? 'Saved accepted theme is active.' : 'Built-in baseline is active.')); message.setAttribute('role', 'status'); message.setAttribute('aria-live', 'polite'); message.tabIndex = -1;
   const previewLabel = node('h4', 'Accepted theme sample');
   const preview = node('div'); preview.className = 'theme-scope theme-live-sample'; preview.setAttribute('aria-label', 'Live theme sample');
@@ -32,7 +32,7 @@ export function createThemePanel(core: LocalCore, baseline: () => Appearance, ta
   const cssDetails = node('details'); cssDetails.append(node('summary', 'Candidate scoped CSS'), css);
   const external = field('Paste agent token JSON', 'theme-agent-json'); external.input.maxLength = 4096; external.input.spellcheck = false;
   const externalDetails = node('details'); externalDetails.append(node('summary', 'Use another coding agent'), node('p', 'Give your coding agent the exact prompt above, then paste its JSON response here. Raw CSS is rejected.'), external.label, external.input);
-  function fail(error: unknown) {message.textContent = error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' ? error.message.slice(0, 1000) : 'Theme request failed. Check Questions for account/model setup or usage limits. No retry was sent.';}
+  function fail(error: unknown) {message.textContent = error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' ? error.message.slice(0, 1000) : 'Theme request failed. Check Ask Heinlein for account/model setup or usage limits. No retry was sent.';}
   function invalidate() {
     epoch++; const id = pending; pending = null;
     if (id && core.cancelQuestion) {try {void core.cancelQuestion(id).catch(() => {});} catch { /* local invalidation still wins */ }}
@@ -62,8 +62,8 @@ export function createThemePanel(core: LocalCore, baseline: () => Appearance, ta
       configuration = core.available() && core.questionStatus ? await core.questionStatus() : null;
       if (disposed) return;
       const account = configuration?.accounts.find(item => item.id === configuration?.activeAccountId)?.label;
-      connection.textContent = configuration?.configured ? `Selected: ${account ?? 'ChatGPT account'} · ${configuration.model}${configuration.usageLimited ? ' · Usage limited' : ''}.` : 'Native ChatGPT generation unavailable. Configure the selected account/model in Questions, or use another coding agent below.';
-    } catch {configuration = null; if (!disposed) connection.textContent = 'Could not read the selected connection. Open Questions to check it, or use another coding agent.';}
+      connection.textContent = configuration?.configured ? `Selected: ${account ?? 'ChatGPT account'} · ${configuration.model}${configuration.usageLimited ? ' · Usage limited' : ''}.` : 'Native ChatGPT generation unavailable. Configure the selected account/model in Ask Heinlein, or use another coding agent below.';
+    } catch {configuration = null; if (!disposed) connection.textContent = 'Could not read the selected connection. Open Ask Heinlein to check it, or use another coding agent.';}
     finally {checking = false; refresh();}
   }
   async function send() {

@@ -14,7 +14,7 @@ function start() {
   vi.spyOn(editor.view, 'coordsAtPos').mockReturnValue({top: 300, bottom: 320, left: 300, right: 301});
   hint = createSelectionHint(editor.view, {available: () => available, actions: [
     {label: 'Ask Heinlein', keys: '⌘J', description: 'Get advice on this passage. Nothing changes.', run: ask, when: () => aiReady},
-    {label: 'Suggest revision', keys: '⌘⇧J', description: 'Heinlein proposes an edit. You accept or reject it.', run: revise, when: () => aiReady},
+    {label: 'Revise', keys: '⌘⇧J', description: 'Heinlein proposes an edit. You accept or reject it.', run: revise, when: () => aiReady},
     {label: 'Add note', keys: '⌘⌥M', description: 'Leave a note for Heinlein. Never exported.', run: note},
     {label: 'Address notes', keys: '⌘⌥⇧M', description: 'Revise only what your notes here ask for.', run: address, shows: text => findAuthorComments(text).length > 0},
   ]});
@@ -31,10 +31,10 @@ describe('action box on highlighted text', () => {
   it('shows each action with its shortcut and one plain line, and edits nothing until clicked', async () => {
     start(); editor!.view.dispatch({selection: {anchor: source.indexOf('She'), head: source.length}});
     await vi.waitFor(() => expect(hint!.element.hidden).toBe(false));
-    expect(visible()).toEqual(['Ask Heinlein', 'Suggest revision', 'Add note']);
-    expect(buttons()[1].textContent).toBe('Suggest revision⌘⇧JHeinlein proposes an edit. You accept or reject it.');
+    expect(visible()).toEqual(['Ask Heinlein', 'Revise', 'Add note']);
+    expect(buttons()[1].textContent).toBe('Revise⌘⇧JHeinlein proposes an edit. You accept or reject it.');
     expect(buttons()[1].getAttribute('aria-keyshortcuts')).toBe('⌘⇧J');
-    expect(buttons()[1].getAttribute('aria-label')).toBe('Suggest revision. Heinlein proposes an edit. You accept or reject it.');
+    expect(buttons()[1].getAttribute('aria-label')).toBe('Revise. Heinlein proposes an edit. You accept or reject it.');
     expect(editor!.text()).toBe(source); expect(ask).not.toHaveBeenCalled(); expect(revise).not.toHaveBeenCalled();
     buttons()[0].click(); expect(ask).toHaveBeenCalledOnce(); expect(hint!.element.hidden).toBe(true);
   });

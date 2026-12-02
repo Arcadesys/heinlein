@@ -859,7 +859,7 @@ describe('ms drafting structure and recovery guard', () => {
     dragEvent(document.querySelector('[aria-label="Open file README.md"]')!, 'dragstart', data);
     expect(data.getData('application/x-heinlein-repository-entry')).toBe(JSON.stringify({repositoryId: session.id, path: 'README.md'}));
     dragEvent(document.querySelector('.tree-footer')!, 'drop', data);
-    expect(document.body.textContent).toContain('Sheets referenced by a legacy manuscript cannot be moved');
+    expect(document.body.textContent).toContain('Scenes referenced by a legacy manuscript cannot be moved');
     exact('Preview import').click(); await settle();
     expect(core.previewDraftingChange).toHaveBeenCalledWith(session.id, 'manifest-1', {kind: 'importRepository', paths: ['README.md'], destination: 'ms', mode: 'move', groupId: null, beforeId: null});
     expect(core.applyDraftingChange).not.toHaveBeenCalled(); exact('Cancel').click(); await settle();
@@ -993,7 +993,7 @@ describe('trusted local proposal review', () => {
     const edit = (text: string) => editor.dispatch({changes: {from: 0, to: editor.state.doc.length, insert: text}, annotations: Transaction.userEvent.of('input.type')});
     return {core, app, editor, edit};
   }
-  async function openReview() { findButton('Revisions').click(); await settle(); [...document.querySelectorAll<HTMLButtonElement>('.revisions-dialog .revision-actions button')].find(b=>b.textContent==='Full comparison')!.click(); await settle(); }
+  async function openReview() { findButton('Review changes').click(); await settle(); [...document.querySelectorAll<HTMLButtonElement>('.revisions-dialog .revision-actions button')].find(b=>b.textContent==='Full comparison')!.click(); await settle(); }
   it('labels refreshed comparisons and blocks only proposals that need reconciliation', async () => {
     const core = proposalBridge();
     core.listProposals = vi.fn(async () => ({pending: [
@@ -1001,7 +1001,7 @@ describe('trusted local proposal review', () => {
       {...view, id: 'conflicting-proposal', createdAtMs: Date.now(), unavailable: 'This proposed passage also changed; reconcile the overlapping edits first'},
     ], receipts: []}));
     await setup(core);
-    findButton('Revisions').click(); await settle();
+    findButton('Review changes').click(); await settle();
     const entries = [...document.querySelectorAll('.proposal-entry')];
     expect(entries[0].textContent).toContain('your saved edits elsewhere in the scene are preserved');
     expect([...entries[0].querySelectorAll('button')].find(b => b.textContent === 'Full comparison')?.disabled).toBe(false);
@@ -1089,7 +1089,7 @@ describe('trusted local proposal review', () => {
   });
   it('shows immutable attributed receipts and reviews exact guarded reversal', async () => {
     const {core} = await setup(); core.listProposals = vi.fn(async () => ({pending: [], receipts: [receipt]}));
-    findButton('Revisions').click(); await settle();
+    findButton('Review changes').click(); await settle();
     expect(document.body.textContent).toContain('not an authenticated revision ledger'); expect(document.body.textContent).toContain('Author action: Studio native confirmation');
     expect(document.querySelector('.proposal-receipt script')).toBeNull(); findButton('Review revert').click(); await settle();
     const modal = document.querySelector('[aria-label="Review guarded revert"]')!;
@@ -1098,13 +1098,13 @@ describe('trusted local proposal review', () => {
   });
   it('never offers revert for an uncertain receipt', async () => {
     const {core} = await setup(); core.listProposals = vi.fn(async () => ({pending: [], receipts: [{...receipt, status: 'uncertain' as const, revertAvailable: false, message: 'Inspect current source'}]}));
-    findButton('Revisions').click(); await settle(); expect(document.body.textContent).toContain('uncertain');
+    findButton('Review changes').click(); await settle(); expect(document.body.textContent).toContain('uncertain');
     expect([...document.querySelectorAll('button')].some(n => n.textContent === 'Review revert')).toBe(false);
   });
   it('drops old list responses on repository switch', async () => {
     const {core, app} = await setup(); let finish!: (value: Awaited<ReturnType<NonNullable<LocalCore['listProposals']>>>) => void;
     core.listProposals = vi.fn(() => new Promise<Awaited<ReturnType<NonNullable<LocalCore['listProposals']>>>>(resolve => { finish = resolve; }));
-    findButton('Revisions').click(); await settle(); await app.selectRepository(async () => ({...session, id: 'new-session', manifests: []}));
+    findButton('Review changes').click(); await settle(); await app.selectRepository(async () => ({...session, id: 'new-session', manifests: []}));
     finish({pending: [{...view, id: view.proposalId, createdAtMs: 1}], receipts: []}); await settle();
     expect(document.querySelector('.proposal-dialog')).toBeNull();
   });

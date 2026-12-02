@@ -11,7 +11,7 @@ export const SCENE_DRAG_TYPE = 'application/x-heinlein-scene';
 export const GROUP_DRAG_TYPE = 'application/x-heinlein-group';
 const basename = (path: string) => path.split('/').pop() || path;
 const parentPath = (path: string) => path.split('/').slice(0, -1).join('/');
-const friendlySummary = (summary: string) => /Create the manuscript index for ms\//.test(summary) ? 'Set up the library' : /(?:repository scenes|Markdown files) into ms\//i.test(summary) ? 'Import selected sheets' : summary;
+const friendlySummary = (summary: string) => /Create the manuscript index for ms\//.test(summary) ? 'Set up the library' : /(?:repository scenes|Markdown files) into ms\//i.test(summary) ? 'Import selected scenes' : summary;
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className = ''): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag); node.textContent = text; node.className = className; return node;
 }
@@ -138,7 +138,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
     node.append(row); return input;
   }
   function groupField(node: HTMLElement, selected: string | null = null) {
-    const row = el('label', '', 'drafting-field'); row.append(el('span', 'Group (optional)'));
+    const row = el('label', '', 'drafting-field'); row.append(el('span', 'Chapter (optional)'));
     const select = el('select'); const loose = el('option', 'Library root'); loose.value = ''; select.append(loose);
     for (const group of state?.groups ?? []) { const option = el('option', group.title); option.value = group.id; select.append(option); }
     select.value = selected ?? ''; row.append(select); node.append(row); return select;
@@ -169,7 +169,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
     return new Promise(resolve => {
       const deletion = preview.changes.find(change => change.kind === 'deleteSheet' || change.kind === 'deleteGroup');
       const groupDeletion = deletion?.kind === 'deleteGroup';
-      const deleteLabel = groupDeletion ? 'Delete group' : 'Delete sheet';
+      const deleteLabel = groupDeletion ? 'Delete chapter' : 'Delete scene';
       const node = dialog(deletion ? `${deleteLabel}?` : 'Review manuscript change');
       if (deletion) node.classList.add('drafting-delete-dialog');
       if(preview.changes.some(change=>change.kind==='split'||change.kind==='splitFile'))node.classList.add('drafting-split-dialog');
@@ -177,7 +177,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
       if (deletion?.source) node.append(el('p', deletion.source, 'path'));
       const imported = preview.changes.filter(change => change.kind === 'index' && change.destination && change.destination !== state?.manifestPath);
       if (imported.length) {
-        node.append(el('p', `${imported.length} existing ${imported.length === 1 ? 'sheet will' : 'sheets will'} be added to the library.`));
+        node.append(el('p', `${imported.length} existing ${imported.length === 1 ? 'scene will' : 'scenes will'} be added to the library.`));
         const titles = el('ul'); imported.forEach(change => titles.append(el('li', basename(change.destination!).replace(/\.(?:md|markdown)$/i, '')))); node.append(titles);
       }
       const list = el('ul', '', 'change-preview');
@@ -189,7 +189,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
       }
       const details = el('details'); details.append(el('summary', 'Document details'), list); node.append(details);
       for (const warning of preview.warnings) node.append(el('p', warning, 'drafting-warning'));
-      node.append(el('p', groupDeletion ? 'The library is checked again before the group is deleted.' : deletion ? 'The file and library are checked again before deletion.' : 'File collisions are blocked. Affected files are checked again before this change is applied.', 'muted'));
+      node.append(el('p', groupDeletion ? 'The library is checked again before the chapter is deleted.' : deletion ? 'The file and library are checked again before deletion.' : 'File collisions are blocked. Affected files are checked again before this change is applied.', 'muted'));
       let done = false;
       const finish = (confirmed: boolean) => { if (done) return; done = true; remove(node); resolve(confirmed); };
       node.append(button('Cancel', () => finish(false)), button(deletion ? deleteLabel : 'Apply change', () => finish(true), 'primary'));
@@ -234,7 +234,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
   }
   function initialize() {
     form('Set up library', (body, submit) => {
-      body.append(el('p', 'Set up a library and review any existing Markdown sheets found in the writing folder before importing them. Existing legacy manifests are left intact.', 'muted'));
+      body.append(el('p', 'Set up a library and review any existing Markdown scenes found in the writing folder before importing them. Existing legacy manifests are left intact.', 'muted'));
       const title = field(body, 'Manuscript title', hooks.repository()?.name ?? 'Untitled manuscript');
       submitButton(body, 'Preview setup and import', () => submit({kind: 'initialize', project: title.value.trim()}));
     });
@@ -335,7 +335,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
     const revision=state.revision,opener=document.activeElement as HTMLElement|null;
     const node=dialog(scene?'Split scene at cursor':'Split Markdown file at cursor'),body=el('form');node.classList.add('drafting-split-dialog');
     const cancel=()=>{remove(node);if(opener?.isConnected)opener.focus({preventScroll:true});};
-    body.append(el('p',scene?'The prefix keeps this scene’s identity. The exact suffix becomes the next scene in the same group. Existing text earns no new growth credit.':'Keep the exact prefix here. Move the suffix to a new sibling Markdown file. No manuscript setup or metadata change.','muted'));
+    body.append(el('p',scene?'The prefix keeps this scene’s identity. The exact suffix becomes the next scene in the same chapter. Existing text earns no new growth credit.':'Keep the exact prefix here. Move the suffix to a new sibling Markdown file. No manuscript setup or metadata change.','muted'));
     body.append(el('p','Unsaved writing is saved before preview. Cancel does not undo that save. Frontmatter stays here. Text and line endings stay exact.','drafting-warning'));
     const title=scene?field(body,'New scene title',`${scene.title||'Scene'} continued`):null;
     const suggested=sourcePath.replace(/\.(md|markdown)$/i,'-continued$&');
@@ -355,7 +355,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
   }
   function moveScene(scene: DraftingScene) {
     form(`Move ${scene.title || basename(scene.path)}`, (body, submit) => {
-      body.append(el('p', 'Change its folder, optional group, or manuscript position. Scene identity and text are preserved.', 'muted'));
+      body.append(el('p', 'Change its folder, optional chapter, or manuscript position. Scene identity and text are preserved.', 'muted'));
       const path = field(body, 'Scene file', scene.path, 'Leave this path unchanged to only regroup or reorder.');
       const group = groupField(body, scene.groupId);
       const index = state!.scenes.findIndex(item => item.id === scene.id);
@@ -390,9 +390,9 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
     return {kind: 'organizeLibrary', groups, sceneTitles: scenes.map(({id, title}) => ({id, title})), entries};
   }
   function createLibraryGroup() {
-    form('New group', (body, submit) => {
-      const name = field(body, 'Group name', 'Untitled group');
-      submitButton(body, 'Create group', () => {
+    form('New chapter', (body, submit) => {
+      const name = field(body, 'Chapter name', 'Untitled chapter');
+      submitButton(body, 'Create chapter', () => {
         const id = crypto.randomUUID();
         submit(organization([...libraryEntries(), {id, kind: 'group', parentId: selectedGroup}], [...state!.groups, {id, title: name.value.trim()}]));
       });
@@ -401,8 +401,8 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
   function renameLibraryItem(id: string, kind: 'group' | 'scene') {
     const old = kind === 'group' ? state!.groups.find(item => item.id === id) : state!.scenes.find(item => item.id === id);
     if (!old) return;
-    form(kind === 'group' ? 'Rename group' : 'Rename scene', (body, submit) => {
-      const name = field(body, kind === 'group' ? 'Group name' : 'Scene title', old.title);
+    form(kind === 'group' ? 'Rename chapter' : 'Rename scene', (body, submit) => {
+      const name = field(body, kind === 'group' ? 'Chapter name' : 'Scene title', old.title);
       submitButton(body, 'Rename', () => submit(organization(libraryEntries(),
         state!.groups.map(group => group.id === id && kind === 'group' ? {...group, title: name.value.trim()} : group),
         state!.scenes.map(scene => scene.id === id && kind === 'scene' ? {...scene, title: name.value.trim()} : scene))));
@@ -432,10 +432,10 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
     body.append(button('Cancel', cancel)); node.append(body); display(node, cancel);
   }
   function moveGroup(id: string) {
-    const node = dialog('Move group'); const body = el('form'); const cancel = () => remove(node);
+    const node = dialog('Move chapter'); const body = el('form'); const cancel = () => remove(node);
     const group = groupField(body, libraryEntries().find(entry => entry.id === id)?.parentId ?? null);
     const self = [...group.options].find(option => option.value === id); if (self) self.disabled = true;
-    submitButton(body, 'Move group', () => { cancel(); moveLibraryItems([id], group.value || null); });
+    submitButton(body, 'Move chapter', () => { cancel(); moveLibraryItems([id], group.value || null); });
     body.append(button('Cancel', cancel)); node.append(body); display(node, cancel);
   }
   function reorderLibraryItem(id: string, delta: -1 | 1): Promise<void> {
@@ -467,7 +467,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
     const external = !Array.isArray(paths);
     form(external ? 'Copy files into manuscript' : mode === 'copy' ? 'Copy legacy scenes independently' : 'Move repository files into manuscript', (body, submit) => {
       const names = (external ? paths.files.map(file => file.name) : paths.map(basename)).map(name => name.replace(/\.(?:md|markdown)$/i, ''));
-      body.append(el('p', external ? 'Selected sheets will be copied into the library. Their originals stay where they are.' : mode === 'copy' ? 'Create independent copies in the library. The old manuscript stays unchanged; these copies are not synchronized with it.' : 'These sheets will be moved into the library. Sheets referenced by a legacy manuscript cannot be moved; use Copy legacy scenes… for independent copies.', 'muted'));
+      body.append(el('p', external ? 'Selected scenes will be copied into the library. Their originals stay where they are.' : mode === 'copy' ? 'Create independent copies in the library. The old manuscript stays unchanged; these copies are not synchronized with it.' : 'These scenes will be moved into the library. Scenes referenced by a legacy manuscript cannot be moved; use Copy legacy scenes… for independent copies.', 'muted'));
       const list = el('ul', '', 'change-preview'); names.forEach(name => list.append(el('li', name))); body.append(list);
       const group = groupField(body); const before = beforeField(body, undefined, beforeId);
       submitButton(body, 'Preview import', () => submit(external
@@ -490,7 +490,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
   async function importRepository(mode: 'move' | 'copy' = 'move') {
     if (!state?.revision || dialogs.size) return;
     const node = dialog('Choose repository files');
-    node.append(el('p', mode === 'copy' ? 'Choose legacy sheets to copy into the library. The originals remain unchanged; the new manuscript is independent and not synchronized.' : 'Choose sheets to move into the library. Files used by legacy manifests must be copied instead. You can also drag an eligible file from the repository pane.', 'muted'));
+    node.append(el('p', mode === 'copy' ? 'Choose legacy scenes to copy into the library. The originals remain unchanged; the new manuscript is independent and not synchronized.' : 'Choose scenes to move into the library. Files used by legacy manifests must be copied instead. You can also drag an eligible file from the repository pane.', 'muted'));
     const pathLabel = el('p', 'Project', 'muted'); const list = el('div', '', 'repository-picker'); const selected = new Set<string>();
     const count = el('p', '0 files selected', 'muted');
     const cancel = () => remove(node); let request = 0;
@@ -691,11 +691,11 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
       return;
     }
     if (!state.revision) {
-      element.append(el('p', 'Set up a library. Existing legacy sheets remain available in the file browser and their existing manuscripts.', 'empty'), button('Set up library', initialize, 'primary')); return;
+      element.append(el('p', 'Your scenes will be listed here, in reading order. Set up the library to start. Markdown files already in this folder stay where they are.', 'empty'), button('Set up library', initialize, 'primary')); return;
     }
     const entries = state.library ? libraryEntries() : manuscriptOrderEntries();
     const current = activeBuffer?.path ?? hooks.selectedPath?.();
-    const tree = el('ul', '', 'library-tree'); tree.setAttribute('aria-label', 'Groups and scenes');
+    const tree = el('ul', '', 'library-tree'); tree.setAttribute('aria-label', 'Chapters and scenes');
     // A group drop in its top third lands before it; lower down it nests inside.
     const side = (row: HTMLElement, event: DragEvent): 'before' | 'after' => { const bounds = row.getBoundingClientRect(); return event.clientY < bounds.top + bounds.height / 3 ? 'before' : 'after'; };
     const groupRow = (entry: LibraryEntry, depth: number) => {
@@ -734,10 +734,10 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
       const later = button('Move later', () => reorderLibraryItem(group.id, 1)); later.disabled = at === siblings.length - 1;
       line.prepend(expand,toggle, badge, rowMenu(`Actions for ${group.title}`, [
         button('New scene here', () => { selectedGroup = group.id; newSheet(); }),
-        button('New group inside', () => { selectedGroup = group.id; createLibraryGroup(); }),
-        ...(hooks.exportGroup ? [button('Export group…', () => hooks.exportGroup!(group.id, group.title))] : []),
+        button('New chapter inside', () => { selectedGroup = group.id; createLibraryGroup(); }),
+        ...(hooks.exportGroup ? [button('Export chapter…', () => hooks.exportGroup!(group.id, group.title))] : []),
         button('Rename…', () => renameLibraryItem(group.id, 'group')), button('Move to…', () => moveGroup(group.id)), earlier, later,
-        button('Delete group…', () => deleteGroup(group.id)),
+        button('Delete chapter…', () => deleteGroup(group.id)),
       ]));
       row.append(line);
       if (expanded) { const children = el('ul'); draw(group.id, children, depth + 1); if (children.childElementCount) row.append(children); }
@@ -751,7 +751,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
       if (scene.reference) {
         const badge = el('span', 'Reference', 'reference-sheet-badge');
         badge.setAttribute('aria-hidden', 'true'); open.append(document.createTextNode(' '), badge);
-        open.setAttribute('aria-label', `${scene.title || 'Untitled sheet'} Reference`);
+        open.setAttribute('aria-label', `${scene.title || 'Untitled scene'} Reference`);
       }
       open.dataset.path = scene.path; open.title = scene.path; pointerMoves.bind(open, {kind: 'scene', id: scene.id});
       if (scene.path === current) open.setAttribute('aria-current', 'true');
@@ -765,11 +765,11 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
         button('Add scene above', () => newSheet({sceneId:scene.id,after:false})),
         button('Add scene below', () => newSheet({sceneId:scene.id,after:true})),
         earlier, later,
-        button(scene.reference ? 'Make regular sheet' : 'Make reference sheet', () => {
+        button(scene.reference ? 'Make regular scene' : 'Make reference sheet', () => {
           void changeManuscript({kind: 'setSheetReference', path: scene.path, reference: !scene.reference}, undefined, undefined, true,
-            `${scene.title} is now a ${scene.reference ? 'regular' : 'reference'} sheet`, {id: scene.id, kind: 'scene', parentId: scene.groupId});
+            `${scene.title} is now a ${scene.reference ? 'regular' : 'reference'} scene`, {id: scene.id, kind: 'scene', parentId: scene.groupId});
         }),
-        button('Delete sheet…', () => deleteSheet(scene)),
+        button('Delete scene…', () => deleteSheet(scene)),
         el('p', scene.path, 'scene-path'),
       ]));
       const excerpt = el('p', '', 'scene-excerpt'); excerpt.dataset.path = scene.path;
@@ -790,10 +790,10 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
     }
     draw(null, tree, 0);
     if (tree.childElementCount) element.append(tree);
-    else element.append(el('p', 'No scenes yet. Create a scene or import Markdown files.', 'empty'));
+    else element.append(el('p', 'No scenes yet. A scene is one piece of your story, saved as its own file. Choose New scene below to write your first one.', 'empty'));
     if (state.groupMoveIssue) { const issue = el('p', state.groupMoveIssue, 'muted'); issue.id = 'manuscript-group-move-issue'; element.append(issue); }
     const footer = el('div', '', 'tree-footer');
-    footer.append(button('New scene', () => { selectedGroup = null; newSheet(); }, 'tree-add'), button('New group', () => { selectedGroup = null; createLibraryGroup(); }, 'tree-add'));
+    footer.append(button('New scene', () => { selectedGroup = null; newSheet(); }, 'tree-add'), button('New chapter', () => { selectedGroup = null; createLibraryGroup(); }, 'tree-add'));
     // Dropping on the footer places scenes and groups at the end of the project, outside any group.
     footer.addEventListener('dragover', event => { if (event.dataTransfer?.types.some(type => type === GROUP_DRAG_TYPE || type === SCENE_DRAG_TYPE || type === REPOSITORY_DRAG_TYPE)) { event.preventDefault(); event.dataTransfer!.dropEffect = 'move'; } });
     footer.addEventListener('drop', event => {

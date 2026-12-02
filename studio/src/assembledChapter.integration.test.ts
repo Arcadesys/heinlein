@@ -35,11 +35,11 @@ describe('assembled chapter to proposed revision', () => {
     expect(vi.mocked(core.readRecovery).mock.calls.map(call=>call[1])).toEqual(['one.md','two.md']);
     const source = view().state.doc.toString(); const from = source.lastIndexOf('Repeated');
     view().dispatch({selection: {anchor: from, head: source.length}});
-    button('Revise source passage').click(); await settle(); await settle();
+    button('Revise').click(); await settle(); await settle();
     expect(view().state.readOnly).toBe(false);
     expect(document.querySelector('.page-meta .path')?.textContent).toBe('two.md');
     expect(view().state.sliceDoc(view().state.selection.main.from, view().state.selection.main.to)).toBe('Repeated 🦊—passage.');
-    expect([...document.querySelectorAll('button')].some(b=>b.textContent==='Suggest edits')).toBe(true);
+    expect([...document.querySelectorAll('button')].some(b=>b.textContent==='Revise')).toBe(true);
     expect(document.querySelector('[aria-label="Exact revision target"]')?.textContent).toBe('Repeated 🦊—passage.');
     expect(core.saveDocument).not.toHaveBeenCalled(); expect(core.stageRecovery).not.toHaveBeenCalled(); expect(core.askQuestion).not.toHaveBeenCalled();
     view().dispatch({changes: {from: 0, to: 8, insert: 'Revised'}});
@@ -48,13 +48,13 @@ describe('assembled chapter to proposed revision', () => {
   });
   it('refuses cross-scene selection without leaving the chapter', async () => {
     const {core} = bridge(); await start(core); const reader = view();
-    reader.dispatch({selection: {anchor: 0, head: reader.state.doc.length}}); button('Revise source passage').click(); await settle();
+    reader.dispatch({selection: {anchor: 0, head: reader.state.doc.length}}); button('Revise').click(); await settle();
     expect(view()).toBe(reader); expect(document.querySelector('.status')?.textContent).toContain('crosses source scenes'); expect(core.saveDocument).not.toHaveBeenCalled();
   });
   it('opens a changed source for inspection without attaching stale revision text', async () => {
     const {core, files} = bridge(); await start(core); const text = view().state.doc.toString(); const from = text.lastIndexOf('Repeated');
     view().dispatch({selection: {anchor: from, head: text.length}}); files.set('two.md', 'Changed externally.');
-    button('Revise source passage').click(); await settle();
+    button('Revise').click(); await settle();
     expect(view().state.doc.toString()).toBe('Changed externally.'); expect(view().state.selection.main.empty).toBe(true);
     expect(document.querySelector('.status')?.textContent).toContain('source scene changed'); expect(core.askQuestion).not.toHaveBeenCalled();
   });

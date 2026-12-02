@@ -16,7 +16,7 @@ describe('readable tooltips', () => {
   });
   it('shows on hover after a short delay and hides on Escape', () => {
     vi.useFakeTimers(); tips = installTooltips();
-    const control = document.createElement('button'); control.textContent = 'Revisions'; control.title = 'All revisions'; document.body.append(control);
+    const control = document.createElement('button'); control.textContent = 'Review changes'; control.title = 'All revisions'; document.body.append(control);
     control.dispatchEvent(new Event('pointerover', {bubbles: true}));
     expect(tip().hidden).toBe(true); vi.advanceTimersByTime(400);
     expect(tip().hidden).toBe(false); expect(tip().textContent).toBe('All revisions');

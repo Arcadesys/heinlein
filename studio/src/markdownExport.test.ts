@@ -106,7 +106,7 @@ it('lets the author cancel, retry the native picker, recover from save errors, a
   const core=bridge(); const save=vi.mocked(core.saveMarkdownExport!); save.mockResolvedValueOnce(false).mockRejectedValueOnce(new Error('Disk full')).mockResolvedValueOnce(true);
   const report=vi.fn();const exporter=createMarkdownExport(core,{root:document.body,snapshot:()=>({repositoryId:'repo',state,buffers:new Map()}),report});
   await exporter.open('Act one',{kind:'group',id:'g'});
-  expect(document.querySelector('dialog')?.getAttribute('aria-label')).toBe('Export group');
+  expect(document.querySelector('dialog')?.getAttribute('aria-label')).toBe('Export chapter');
   const button=document.querySelector<HTMLButtonElement>('dialog button')!; button.click();
   await vi.waitFor(()=>expect(document.querySelector('[role=status]')?.textContent).toContain('canceled'));
   button.click(); await vi.waitFor(()=>expect(document.querySelector('[role=status]')?.textContent).toContain('Disk full'));

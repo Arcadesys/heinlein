@@ -143,7 +143,7 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
       const listing = proposalResult.status === 'fulfilled' ? proposalResult.value : {pending: [], receipts: []};
       const reviews = reviewResult.status === 'fulfilled' ? reviewResult.value : [];
       const revisions = collectRevisions(listing, reviews);
-      const node = dialog('Revisions');
+      const node = dialog('Review changes');
       node.classList.add('revisions-dialog');
       const close = () => remove(node);
       const count = el('p', '', 'revision-count'); count.setAttribute('role', 'status');
@@ -197,7 +197,7 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
           footer.append(bar, el('span', `${done.length} of ${revisions.length} decided`));
         }
         content.replaceChildren();
-        if (!shown.length) content.append(el('p', query ? 'No revisions match your search.' : tab === 'decide' ? (revisions.length ? 'Nothing left to decide.' : 'No saved revisions for this project.') : 'Nothing decided yet.', 'muted'));
+        if (!shown.length) content.append(el('p', query ? 'No revisions match your search.' : tab === 'decide' ? (revisions.length ? 'Nothing left to decide.' : 'No revisions yet. When Heinlein suggests an edit to your writing, it waits here until you accept or reject it. Nothing changes without you.') : 'Nothing decided yet. Edits you accept or reject are listed here.', 'muted'));
         if (tab === 'decide') {
           shown.sort((a, b) => a.path.localeCompare(b.path));
           if (!openId || !shown.some(r => r.id === openId)) openId = shown[0]?.id ?? null;
@@ -218,7 +218,7 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
       if (!revisions.some(r => r.status === 'pending') && revisions.length) tab = 'done';
       node.append(tabs, content, footer, el('p', 'Revision records retain local decisions, not an authenticated revision ledger.', 'muted')); render();
       display(node, close);
-    } catch (error) { hooks.report(`Revisions could not be loaded: ${String(error)}`, true); }
+    } catch (error) { hooks.report(`Review changes could not be loaded: ${String(error)}`, true); }
     finally { if (current === version) loading = false; }
   }
   function revisionItem(revision: Revision, node: HTMLDialogElement, render: () => void, expanded: boolean, toggle?: () => void) {

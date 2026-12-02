@@ -7,7 +7,7 @@ afterEach(()=>{panel?.destroy();panel=undefined;document.body.replaceChildren();
 const snapshot=():WordCountSnapshot=>({index:{title:'Book',groups:[{id:'g',title:'Group',label:'Part / Group',paths:['one.md','two.md']}],scenes:[{path:'one.md',title:'Untitled scene',groupIds:['g']},{path:'two.md',title:'Untitled scene',groupIds:['g']}]},counts:new Map([['one.md',2],['two.md',3]]),pending:new Set(),current:{path:'one.md',title:'Untitled scene',words:2,included:true},activeGroupId:'g'});
 it('shows all three scopes, distinguishes duplicate titles, and labels the current scene',()=>{
  const value=snapshot();panel=createWordCountDialog(()=>value,async()=>{});document.body.append(panel.element);panel.open();
- expect(panel.element.textContent).toContain('unsaved text');expect(panel.element.textContent).toContain('Whole manuscript: Book');expect(panel.element.textContent).toContain('Group: Part / Group · 5 words');
+ expect(panel.element.textContent).toContain('unsaved text');expect(panel.element.textContent).toContain('Whole manuscript: Book');expect(panel.element.textContent).toContain('Chapter: Part / Group · 5 words');
  expect(panel.element.querySelector('select')!.value).toBe('g');expect(panel.element.querySelectorAll('.word-count-path')).toHaveLength(2);expect(panel.element.querySelector('[aria-current=true]')?.textContent).toContain('Current scene');
  expect(panel.element.querySelector('[aria-live], [role=status]')).toBeNull();
 });

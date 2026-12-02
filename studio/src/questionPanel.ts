@@ -121,7 +121,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
   const header = unified ? createHeinleinHeader({tabs: hooks.headerTabs!, status: settingsToggle, close: () => {collapse();hooks.closePane?.();}}) : el('div', '', 'question-heading');
   const heading = el('div'); heading.append(el('h3', 'Writing conversation'), el('p', hooks.threadScope ? 'Conversation attached to this scene or chapter.' : 'Project conversation · shared across scenes.', 'muted'));
   const closeButton = unified ? header.querySelector<HTMLButtonElement>('.heinlein-close')! : button(integrated ? 'Collapse' : 'Close questions', () => integrated ? collapse() : close(true));
-  if (unified) {setHeinleinStatus(settingsToggle, 'checking', 'Checking connection');} else if (integrated) header.append(el('h3', 'Questions'), closeButton); else header.append(heading, closeButton);
+  if (unified) {setHeinleinStatus(settingsToggle, 'checking', 'Checking connection');} else if (integrated) header.append(el('h3', 'Ask Heinlein'), closeButton); else header.append(heading, closeButton);
   const connection = el('p', '', 'question-connection'); connection.setAttribute('role', 'status');
   // The unified pane shows who and which model at a glance, then setup as numbered steps.
   const accountCard = el('div', '', 'heinlein-account'); const accountAvatar = el('span', '', 'heinlein-account-avatar'); accountAvatar.setAttribute('aria-hidden', 'true');
@@ -227,7 +227,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
   auth.append(providerChoice, claudeSection, chatgptIntro, consentLabel, connectActions, accountLabel, modelLabel, accountActions);
   let chatgptOnly: HTMLElement[] = [chatgptIntro, consentLabel, connectActions, accountLabel, modelLabel, signOut, usage, addAccount];
   const modeLabel = el('label', 'Response mode'); const mode = el('select'); mode.setAttribute('aria-label', 'Response mode');
-  for (const [value, label] of [['ask', 'Ask'], ['revision', 'Suggest revision']]) {const option = el('option', label); option.value = value; mode.append(option);}
+  for (const [value, label] of [['ask', 'Ask'], ['revision', 'Revise']]) {const option = el('option', label); option.value = value; mode.append(option);}
   modeLabel.append(mode);
   const targetSection = el('section', '', 'question-revision-target'); targetSection.setAttribute('aria-label', 'Revision target'); targetSection.hidden = true;
   const targetText = preview('', 'Exact revision target'); const targetNote = el('p', '', 'muted');
@@ -251,13 +251,13 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
   const historyNote = el('p', '', 'muted'); historyDetails.append(historySummary, historyNote, historyText);
   const chatgptDisclosure = 'Send shares your exact question, any revision target, the context preview, and the history preview with OpenAI using the selected ChatGPT account and model. Requests consume that plan’s usage allowance; account limits apply. Each request allows up to 2,000 output tokens. Manage ChatGPT usage to review usage or revoke access.';
   const disclosure = el('p', chatgptDisclosure, 'drafting-warning');
-  const guidance = el('p', 'Nothing is sent while you type or open this panel. Ask returns structured advice, quoted evidence and optional wording changes shown as diff chips. Suggest revision prepares exact-text patches in a saved proposal for your review, applied only when you explicitly accept. It never applies an answer automatically.', 'muted');
+  const guidance = el('p', 'Nothing is sent while you type or open this panel. Ask returns structured advice, quoted evidence and optional wording changes shown as diff chips. Revise prepares exact-text patches in a saved proposal for your review, applied only when you explicitly accept. It never applies an answer automatically.', 'muted');
   const status = el('p', '', 'question-status'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
   const send = button('Send to OpenAI', () => { void submit(); }, 'primary');
   const cancel = button('Cancel request', () => {
     if (!pending && !preparing) return;
     const wasSent = Boolean(pending); const wasRevision = pendingRevision; cancelPending(true);
-    status.textContent = !wasSent ? 'Local preparation canceled. No request was sent.' : wasRevision ? `Stopped locally. A pending suggestion may already have been recorded; check Revisions. ${company()} usage may still count. Your manuscript was not changed.` : `Canceled locally. ${company()} may already have processed the request; it can still count toward your usage.`; update();
+    status.textContent = !wasSent ? 'Local preparation canceled. No request was sent.' : wasRevision ? `Stopped locally. A pending suggestion may already have been recorded; check Review changes. ${company()} usage may still count. Your manuscript was not changed.` : `Canceled locally. ${company()} may already have processed the request; it can still count toward your usage.`; update();
   }); cancel.hidden = true;
   const reset = button('Clear conversation', () => {
     if (storedKey) {try {localStorage.removeItem(storedKey);if(selectedThread&&threadProject){removeThread(threadProject,selectedThread.id);hooks.threadsChanged?.();}storageFailed=false;persistence.textContent='Saved conversation cleared.';} catch {storageFailed=true;persistence.textContent='Saved conversation could not be cleared. Try again before closing.';return;}}
@@ -266,7 +266,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     if(hooks.threadScope){storedKey=null;if(configuration)restoreConversation(configuration);}
     update();
     status.textContent = wasPending ? `Conversation cleared and request canceled locally. Previously sent text cannot be recalled from ${company()}.` : `Conversation cleared from this project’s saved chat. Previously sent text cannot be recalled from ${company()}.`;
-    if (wasRevision) status.textContent += ' A pending suggestion may already have been recorded; check Revisions.';
+    if (wasRevision) status.textContent += ' A pending suggestion may already have been recorded; check Review changes.';
     update(); question.focus({preventScroll: true});
   });
   const latestReply = button('Read latest reply', () => (integrated ? transcript.firstElementChild : transcript.lastElementChild)?.scrollIntoView({block: 'start'})); latestReply.hidden = true;
@@ -276,7 +276,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
   const streamingLabel = el('h4', 'OpenAI · Streaming answer');
   const streamingText = preview('', 'Live answer preview');
   streaming.setAttribute('aria-busy', 'false'); streaming.append(streamingLabel, streamingText);
-  const lifetime = el('p', 'Questions and answers are saved on this Mac for this project, account and model, including across scene changes and app restarts. The latest 100 turns are retained within 512 KB. Only recent messages that fit the request limit are sent. Exact scene snapshots and revision targets are not stored in chat history; saved revision proposals remain in Revisions. Clear conversation removes this saved chat.', 'muted');
+  const lifetime = el('p', 'Questions and answers are saved on this Mac for this project, account and model, including across scene changes and app restarts. The latest 100 turns are retained within 512 KB. Only recent messages that fit the request limit are sent. Exact scene snapshots and revision targets are not stored in chat history; saved revision proposals remain in Review changes. Clear conversation removes this saved chat.', 'muted');
   const settings = el('details', '', 'question-settings'); settings.append(el('summary', 'Connection & conversation details'), connection, auth, guidance, count, historyDetails, disclosure, lifetime, reset);
   const welcome = el('section', '', 'question-welcome'); welcome.append(el('h4', 'A second pair of eyes'), el('p', 'Explore an idea, work through a scene, or ask what a reader might notice.'));
   const starters = el('div', '', 'question-starters');
@@ -292,7 +292,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
   const contextSummary = el('p', '', 'question-context-summary');
   composer.append(contextDetails, targetSection, questionLabel, composerTop, requestNote, contextSummary, actions, status);
   const askButton = button('Ask', () => submitAs('ask'), 'primary heinlein-ask');
-  const suggestButton = button('Suggest edits', () => submitAs('revision'));
+  const suggestButton = button('Revise', () => submitAs('revision'));
   const passageQuote = el('blockquote', '', 'question-passage-quote'); passageQuote.setAttribute('aria-label', 'Selected passage'); passageQuote.hidden = true;
   const passageNote = el('p', '', 'question-request-note'); passageNote.hidden = true;
   const persistence = el('p', '', 'question-persistence'); persistence.setAttribute('role', 'status');
@@ -330,7 +330,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
       steps.append(...setupSteps);
       for (const [control, label] of [[addAccount, '+ Add account'], [refresh, 'Recheck'], [signOut, 'Sign out'], [usage, 'Usage']] as const) {control.setAttribute('aria-label', control.textContent!); control.textContent = label; control.classList.add('ghost');}
       accountActions.classList.add('heinlein-account-actions'); accountActions.prepend(addAccount);
-      const privacy = el('p', 'Sign-in stays on this Mac. Questions use your ChatGPT plan allowance.', 'heinlein-privacy');
+      const privacy = el('p', 'Sign-in stays on this Mac. Ask Heinlein uses your ChatGPT plan allowance.', 'heinlein-privacy');
       auth.replaceChildren(summary, providerChoice, steps, claudeSection, accountActions, privacy);
       chatgptOnly = [steps, privacy, addAccount, signOut, usage];
       connectionArea.prepend(accountCard);
@@ -639,7 +639,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     connection.textContent = remote ? (isClaude() ? 'Rechecking your Anthropic API key and available models…' : 'Rechecking ChatGPT account and available models…') : 'Checking your connection setup…'; update();
     try {
       if (!core.available() || !core.questionStatus || !core.askQuestion || !core.cancelQuestion) {
-        applyConfiguration({configured: false, model: null, message: 'Questions need a configured native Heinlein host. Local drafting remains available.', accounts: [], activeAccountId: null, models: [], selectedModel: null, signInPending: false, generation: 0, usageLimited: false});
+        applyConfiguration({configured: false, model: null, message: 'Ask Heinlein needs a configured native Heinlein host. Local drafting remains available.', accounts: [], activeAccountId: null, models: [], selectedModel: null, signInPending: false, generation: 0, usageLimited: false});
       } else {
         let result = await (remote && isClaude() && core.refreshClaudeModels ? core.refreshClaudeModels() : remote && core.refreshQuestionConnection ? core.refreshQuestionConnection() : core.questionStatus());
         if (!live() || request !== statusVersion) return;
@@ -690,9 +690,9 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     const request = pending; const wasRevision = pendingRevision; pending = null; pendingRevision = false;
     if (request && core.cancelQuestion) {
       try {void core.cancelQuestion(request.requestId).then(accepted => {
-        if (reportOutcome && wasRevision && !accepted && live() && epoch === version) status.textContent = 'This revision request is already finishing. Its pending suggestion may have been recorded; check Revisions. Your manuscript was not changed.';
+        if (reportOutcome && wasRevision && !accepted && live() && epoch === version) status.textContent = 'This revision request is already finishing. Its pending suggestion may have been recorded; check Review changes. Your manuscript was not changed.';
       }).catch(() => {
-        if (reportOutcome && wasRevision && live() && epoch === version) status.textContent = 'Stopped locally, but cancellation could not be confirmed. Check Revisions for a pending suggestion. Your manuscript was not changed.';
+        if (reportOutcome && wasRevision && live() && epoch === version) status.textContent = 'Stopped locally, but cancellation could not be confirmed. Check Review changes for a pending suggestion. Your manuscript was not changed.';
       });} catch { /* local invalidation still wins */ }
     }
   }
@@ -784,7 +784,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
       const details = el('details', '', 'question-response-details'); details.append(el('summary', 'Response details'), el('p', `${turn.contextBytes.toLocaleString()} UTF-8 bytes of context sent`, 'muted'), el('p', usage || 'Token usage was not returned.', 'muted'));
       const origin = el('p', `Recorded origin: native ${orgFor(turn.answer.model)} · Model: ${turn.answer.model} · Request: ${turn.answer.requestId}. Provider metadata is not authenticated authorship.`, 'muted'); details.append(origin); section.append(details);
       if(turn.scenePath)section.append(el('p', `Scene: ${turn.scenePath}`, 'muted'));
-      if(turn.proposalId&&!turn.revision)section.append(el('p', 'Saved revision suggestion. Open Revisions to review its current status.', 'muted'));
+      if(turn.proposalId&&!turn.revision)section.append(el('p', 'Saved revision suggestion. Open Review changes to review its current status.', 'muted'));
       const revision = turn.revision;
       if (revision) {
         const note = el('p', '', 'question-revision-status'); note.setAttribute('role', 'status');
@@ -845,7 +845,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
       while (passages.length > 1 && (passages.reduce((n,p) => n + size(p), 0) > QUESTION_LIMITS.memory || passages.reduce((n,p) => n + p.turns.length, 0) > 4 || passages.length > 4)) {const index = passages.findIndex(p => p !== activePassage); if (index < 0) break; passages.splice(index, 1);}
       let trimmed = false;
       while (activePassage && size(activePassage) > QUESTION_LIMITS.memory && turns.length) {turns.shift(); forgotten++; trimmed = true;}
-      if (trimmed) {renderTranscript(); status.textContent = 'Earlier passage responses were released to keep this window within its memory limit. Saved proposals remain in Revisions.';}
+      if (trimmed) {renderTranscript(); status.textContent = 'Earlier passage responses were released to keep this window within its memory limit. Saved proposals remain in Review changes.';}
       const items = passageItems(); passagePicker.hidden = items.length < 2 && !items.some(item => item.stale); passageSummary.textContent = `Passages · ${items.length}`;
       passageButtons.replaceChildren();
       items.forEach((item, index) => {const pick = button(`Passage ${index + 1} · ${item.label}`, () => activatePassage(item.id)); pick.setAttribute('aria-pressed', String(item.active)); passageButtons.append(pick);});
@@ -943,7 +943,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
       if (authBusy || configuration?.signInPending) {status.textContent = 'Finish or cancel the account connection before capturing a selection.'; return false;}
       const canceled = Boolean(pending) || preparing; const wasRevision = pendingRevision; if (canceled) cancelPending(true);
       capture('selection'); question.focus({preventScroll: true});
-      if (canceled) status.textContent = `Previous request stopped locally; it may still count toward plan usage.${wasRevision ? ' A pending suggestion may already exist; check Revisions.' : ''} Selection captured. Write your question, then explicitly choose Send.`;
+      if (canceled) status.textContent = `Previous request stopped locally; it may still count toward plan usage.${wasRevision ? ' A pending suggestion may already exist; check Review changes.' : ''} Selection captured. Write your question, then explicitly choose Send.`;
       return true;
     },
     visible: () => !element.hidden,
@@ -960,7 +960,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
       const go = [suggestButton, send].find(node => node.isConnected && !node.hidden && !node.disabled); go?.focus({preventScroll: true});
       return true;
     },
-    /** Switches Ask / Suggest revision exactly as choosing it from the Response mode menu. */
+    /** Switches Ask / Revise exactly as choosing it from the Response mode menu. */
     setMode(value: 'ask' | 'revision') { if (mode.value !== value && !mode.disabled) { mode.value = value; mode.dispatchEvent(new Event('change')); } },
     clear: () => close(), destroy: () => {close(); headerObserver?.disconnect(); textObserver.disconnect(); window.removeEventListener('resize', presentation); layoutQuery?.removeEventListener?.('change', presentation); disposed = true; element.remove();},
   };

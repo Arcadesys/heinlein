@@ -25,7 +25,7 @@ export function exportBody(source: string): string {
   const closing = /^(?:---|\.\.\.)[ \t]*(?:\r\n|\n|\r|$)/gm;
   closing.lastIndex = body;
   const end = closing.exec(source);
-  if (!end) throw new Error('A sheet has unfinished YAML metadata. Resolve it before exporting.');
+  if (!end) throw new Error('A scene has unfinished YAML metadata. Resolve it before exporting.');
   return source.slice(end.index + end[0].length);
 }
 
@@ -59,7 +59,7 @@ export async function prepareMarkdownExport(core: LocalCore, repositoryId: strin
     if (!counted.has(path)) {
       counted.add(path);
       sourceBytes += new TextEncoder().encode(documents.get(path)!.text).length;
-      if (sourceBytes > MAX_BYTES || counted.size > MAX_ITEMS) throw new Error('This export exceeds the size limit. Choose a smaller folder or group.');
+      if (sourceBytes > MAX_BYTES || counted.size > MAX_ITEMS) throw new Error('This export exceeds the size limit. Choose a smaller folder or chapter.');
     }
     return documents.get(path)!;
   };
@@ -75,7 +75,7 @@ export async function prepareMarkdownExport(core: LocalCore, repositoryId: strin
           const doc = await read(entry.path);
           if (!doc.generatedCompatibility) parts.push({title: entry.path.slice(scope.path ? scope.path.length + 1 : 0).replace(/\.(md|markdown)$/i, ''), path: entry.path, level: 2});
         }
-        if (parts.length > MAX_ITEMS) throw new Error('Too many sheets to export. Choose a smaller folder.');
+        if (parts.length > MAX_ITEMS) throw new Error('Too many scenes to export. Choose a smaller folder.');
       }
     };
     await walk(scope.path, 0);
@@ -89,7 +89,7 @@ export async function prepareMarkdownExport(core: LocalCore, repositoryId: strin
     if (!state || state.recoveryRequired) throw new Error('Refresh the Library and resolve any interrupted change before exporting.');
     parts.push(...libraryParts(state, scope.kind === 'group' ? scope.id : null,includeReferences));
   }
-  if (parts.length > MAX_ITEMS) throw new Error('Too many sheets to export. Choose a smaller group.');
+  if (parts.length > MAX_ITEMS) throw new Error('Too many scenes to export. Choose a smaller chapter.');
   let text = `${heading(title, 1)}\n\n`;
   let plainText=text;
   const images:ExportImage[]=[];
@@ -101,7 +101,7 @@ export async function prepareMarkdownExport(core: LocalCore, repositoryId: strin
     plainText+=section;
     if (part.path) {
       const doc = await read(part.path);
-      if (doc.generatedCompatibility) throw new Error(`Open the original source sheets for ${part.path} before exporting.`);
+      if (doc.generatedCompatibility) throw new Error(`Open the original source scenes for ${part.path} before exporting.`);
       const body=stripComments(exportBody(doc.text));
       plainText+=body+'\n\n';
       let cursor=0;
@@ -116,10 +116,10 @@ export async function prepareMarkdownExport(core: LocalCore, repositoryId: strin
       count++;
     }
     bytes += new TextEncoder().encode(section).length;
-    if (bytes > MAX_BYTES) throw new Error('This export exceeds 64 MB. Choose a smaller folder or group.');
+    if (bytes > MAX_BYTES) throw new Error('This export exceeds 64 MB. Choose a smaller folder or chapter.');
     text += section;
   }
-  if (!count) throw new Error('No Markdown sheets were found to export.');
+  if (!count) throw new Error('No Markdown scenes were found to export.');
   const filename = (title.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').replace(/^\.+|[. ]+$/g, '').slice(0, 120) || 'manuscript') + '.md';
   return {filename, text, count,...(images.length?{images,plainText}:{})};
 }
@@ -128,7 +128,7 @@ function libraryParts(state: DraftingState, groupId: string | null = null,includ
   const hasLibrary = Boolean(state.library) && !state.libraryLegacy;
   state = withReferenceSheets(state);
   const sheets = state.scenes;
-  if (groupId && !state.groups.some(group => group.id === groupId)) throw new Error('This group is no longer in the Library.');
+  if (groupId && !state.groups.some(group => group.id === groupId)) throw new Error('This chapter is no longer in the Library.');
   // Older manuscripts have a flat reading order. Keep it even if group order
   // differs or scenes belonging to a group are interleaved.
   if (!hasLibrary) {
@@ -154,11 +154,11 @@ function libraryParts(state: DraftingState, groupId: string | null = null,includ
       visited.add(entry.id);
       if (entry.kind === 'group') {
         const group = state.groups.find(group => group.id === entry.id);
-        if (!group) throw new Error('A Library group is missing. Refresh before exporting.');
+        if (!group) throw new Error('A Library chapter is missing. Refresh before exporting.');
         result.push({title: group.title, level}); walk(group.id, level + 1);
       } else {
         const sheet = sheets.find(sheet => sheet.id === entry.id);
-        if (!sheet) throw new Error('A Library sheet is missing. Refresh before exporting.');
+        if (!sheet) throw new Error('A Library scene is missing. Refresh before exporting.');
         if(sheet.reference&&!includeReferences)continue;
         result.push({title: sheet.title, path: sheet.path, level});
       }
@@ -183,7 +183,7 @@ export function createMarkdownExport(core: LocalCore, hooks: {
     const active=document.activeElement as HTMLElement|null;const menuLabel=active?.closest('.row-menu-items')?.getAttribute('aria-label');
     const opener=[...hooks.root.querySelectorAll<HTMLElement>('summary')].find(node=>node.getAttribute('aria-label')===menuLabel)??active;
     const node=document.createElement('dialog');node.className='appearance-dialog drafting-dialog markdown-export-dialog';
-    const name=scope.kind==='project'?'Export manuscript':scope.kind==='group'?'Export group':'Export folder';node.setAttribute('aria-label',name);
+    const name=scope.kind==='project'?'Export manuscript':scope.kind==='group'?'Export chapter':'Export folder';node.setAttribute('aria-label',name);
     const h=document.createElement('h2');h.textContent=name;
     const label=document.createElement('p');label.textContent=`${scope.kind==='project'?'Entire manuscript':scope.kind==='group'?'Group':'Folder'} — ${title}`;
     const formatLabel=document.createElement('label');formatLabel.textContent='Format ';const format=document.createElement('select');format.setAttribute('aria-label','Export format');

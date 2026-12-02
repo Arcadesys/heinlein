@@ -8,8 +8,8 @@ for (const scale of [100, 200]) test(`sidebar keeps its position through selecti
   await expect(page.locator('.scene-open')).toHaveCount(82);
   const toggle = page.locator('.navigation-toggle');
   if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
-  await page.getByRole('button', {name: 'First sheet', exact: true}).click();
-  await expect(page.getByRole('tab', {name: 'First sheet', exact: true})).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('button', {name: 'First scene', exact: true}).click();
+  await expect(page.getByRole('tab', {name: 'First scene', exact: true})).toHaveAttribute('aria-selected', 'true');
   await page.evaluate(scale => { document.documentElement.style.fontSize = `${scale}%`; }, scale);
   if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
   const panel = page.locator('.nav-panel');
