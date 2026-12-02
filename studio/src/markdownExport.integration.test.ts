@@ -32,7 +32,7 @@ it('exports the live author buffer while an ordinary save/recovery snapshot is i
   const saving=app.saveCurrent(); await vi.waitFor(()=>expect(saveDocument).toHaveBeenCalledOnce());
   const menu=document.querySelector('summary[aria-label="Actions for Group"]')!.parentElement as HTMLDetailsElement;
   menu.open=true;menu.dispatchEvent(new Event('toggle'));
-  [...document.querySelectorAll<HTMLButtonElement>('.row-menu-items button')].find(button=>button.textContent==='Export group…')!.click();
+  [...document.querySelectorAll<HTMLButtonElement>('.row-menu-items button')].find(button=>button.textContent==='Export chapter…')!.click();
   const choose=()=>[...document.querySelectorAll<HTMLButtonElement>('dialog button')].find(button=>button.textContent==='Choose export location…');
   await vi.waitFor(()=>expect(choose()?.disabled).toBe(false)); choose()!.click();
   await vi.waitFor(()=>expect(saveMarkdownExport).toHaveBeenCalledOnce());

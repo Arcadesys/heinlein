@@ -243,7 +243,7 @@ test('An assembled chapter reads part by part, and each mark opens the card for 
   const revise = page.getByRole('button', { name: 'Revise', exact: true });
   await expect(revise).toBeHidden();
   const hint = page.locator('.active-document-pane .page > p.muted').first();
-  await expect(hint).toHaveText('Reading the current chapter. Switch to Source to edit its sheets together.');
+  await expect(hint).toHaveText('Reading the current chapter. Switch to Source to edit its scenes together.');
   await closeReview(page);
   await page.getByRole('group', { name: 'Document view' }).getByRole('button', { name: 'Source', exact: true }).click();
   await expect(hint).toContainText('Edit this chapter as one manuscript.');

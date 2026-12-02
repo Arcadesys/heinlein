@@ -5,8 +5,8 @@ import {sheetDeletionModel} from './sheetDeletionModel';
 export function groupDeletionModel() {
   const base=sheetDeletionModel();
   let state:DraftingState={manifestPath:'ms/manuscript.json',revision:'g1',project:'Synthetic book',
-    groups:[{id:'parent',title:'Parent group'},{id:'target',title:'Draft group'},{id:'nested',title:'Nested group'},{id:'empty',title:'Empty group'}],
-    scenes:[{id:'first',title:'First sheet',path:'ms/first.md',groupId:'target'},{id:'second',title:'Second sheet',path:'ms/second.md',groupId:'nested'}],
+    groups:[{id:'parent',title:'Parent group'},{id:'target',title:'Draft chapter'},{id:'nested',title:'Nested group'},{id:'empty',title:'Empty chapter'}],
+    scenes:[{id:'first',title:'First scene',path:'ms/first.md',groupId:'target'},{id:'second',title:'Second scene',path:'ms/second.md',groupId:'nested'}],
     referenceSheets:[{id:'outline',title:'Outline',path:'ms/reference/outline.md',groupId:'target',reference:true}],
     library:[{id:'parent',kind:'group',parentId:null},{id:'target',kind:'group',parentId:'parent'},
       {id:'nested',kind:'group',parentId:'target'},{id:'first',kind:'scene',parentId:'target'},
@@ -15,9 +15,9 @@ export function groupDeletionModel() {
   const calls={preview:0,apply:0,undo:0};
   base.core.loadDrafting=async()=>structuredClone(state);
   base.core.previewDraftingChange=async(_id,revision,change)=>{
-    if(change.kind!=='deleteGroup'||revision!==state.revision)throw Error('Synthetic stale group preview');
+    if(change.kind!=='deleteGroup'||revision!==state.revision)throw Error('Synthetic stale chapter preview');
     pending=change;calls.preview++;
-    return {id:'group-preview',summary:`Delete group “${state.groups.find(g=>g.id===change.groupId)?.title}”`,
+    return {id:'group-preview',summary:`Delete chapter “${state.groups.find(g=>g.id===change.groupId)?.title}”`,
       changes:[{kind:'deleteGroup',source:null,destination:null}],
       warnings:['Keeps all sheets and nested groups. They move up one level in the same order. No sheet files are deleted or moved. Undo is available during this session.']};
   };

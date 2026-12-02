@@ -500,7 +500,7 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
                 const contextBytes = scope.snapshots.filter(s => scope!.contextPaths!.includes(s.path)).reduce((n, s) => n + bytes(s.source), 0);
                 const largestTarget = Math.max(0, ...scope.snapshots.filter(s => selectedPaths.has(s.path)).map(s => bytes(s.source)));
                 if (contextBytes + largestTarget + bytes(contextNote) + 1000 > 16000)
-                    return 'The complete context and target are too large for one request. Choose fewer or shorter sheets.';
+                    return 'The complete context and target are too large for one request. Choose fewer or shorter scenes.';
             }
             if (total > 1024 * 1024 || scope.snapshots.length > 128 || bytes(contextNote) > 4000)
                 return 'Choose at most 1 MiB of source and read-only context, plus at most 4,000 UTF-8 bytes of author notes within that scope. Nothing is truncated.';
@@ -1527,7 +1527,7 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
         const many = scope.snapshots.length > 1;
         const editable = scope.snapshots.filter(s => !workflowMode || selectedPaths.has(s.path));
         const words = plural(editable.reduce((n, s) => n + wordCount(s.source), 0), 'word');
-        const name = scope.contextPaths ? 'Selected sheets' : scope.scope === 'chapter' ? 'This chapter' : 'This scene';
+        const name = scope.contextPaths ? 'Selected scenes' : scope.scope === 'chapter' ? 'This chapter' : 'This scene';
         const detail = scope.contextPaths ? `${plural(editable.length, 'sheet')} to edit · ${words}` : `${scope.scope === 'chapter' ? 'Mapped chapter' : 'Source file'} · ${scope.label} · ${words}`;
         const option = (heading: string, sub: string, checked: boolean, choose: (() => void) | null) => {
             const text = el('span', '', 'review-scope-text');
@@ -1545,7 +1545,7 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
         const range = workflowMode ? scope.selectedRange : undefined;
         if (range) {
             scopeCards.append(option(name, detail, !useSelection, () => { useSelection = false; invalidatePreview(); }));
-            scopeCards.append(option('Selection only', `Rest of ${scope.contextPaths ? 'the sheet' : 'the scene'} sent as read-only context`, useSelection, () => { useSelection = true; invalidatePreview(); }));
+            scopeCards.append(option('Selection only', `Rest of ${scope.contextPaths ? 'the scene' : 'the scene'} sent as read-only context`, useSelection, () => { useSelection = true; invalidatePreview(); }));
         }
         else
             scopeCards.append(option(name, detail, true, null));
@@ -1568,7 +1568,7 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
             scopeCards.append(libraryEntry);
         if (!workflowMode || !many)
             return;
-        targets.append(el('p', scope.contextPaths ? 'Unchecked sheets stay read-only context.' : 'Unchecked scenes are sent as read-only context.', 'review-scope-detail'));
+        targets.append(el('p', scope.contextPaths ? 'Unchecked scenes stay read-only context.' : 'Unchecked scenes are sent as read-only context.', 'review-scope-detail'));
         for (const snapshot of scope.snapshots) {
             const label = el('label', '', 'review-target');
             const check = el('input');
@@ -2075,7 +2075,7 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
             libraryEntry = node;
             node.classList.add('review-scope-card', 'review-scope-more');
             const text = el('span', '', 'review-scope-text');
-            text.append(el('span', 'Several sheets…', 'review-scope-name'), el('span', 'Pick from the library; unchecked sheets are context', 'review-scope-detail'));
+            text.append(el('span', 'Several scenes…', 'review-scope-name'), el('span', 'Pick from the library; unchecked scenes are context', 'review-scope-detail'));
             node.replaceChildren(text);
             scopeCards_();
         },

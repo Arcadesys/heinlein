@@ -859,7 +859,7 @@ describe('ms drafting structure and recovery guard', () => {
     dragEvent(document.querySelector('[aria-label="Open file README.md"]')!, 'dragstart', data);
     expect(data.getData('application/x-heinlein-repository-entry')).toBe(JSON.stringify({repositoryId: session.id, path: 'README.md'}));
     dragEvent(document.querySelector('.tree-footer')!, 'drop', data);
-    expect(document.body.textContent).toContain('Sheets referenced by a legacy manuscript cannot be moved');
+    expect(document.body.textContent).toContain('Scenes referenced by a legacy manuscript cannot be moved');
     exact('Preview import').click(); await settle();
     expect(core.previewDraftingChange).toHaveBeenCalledWith(session.id, 'manifest-1', {kind: 'importRepository', paths: ['README.md'], destination: 'ms', mode: 'move', groupId: null, beforeId: null});
     expect(core.applyDraftingChange).not.toHaveBeenCalled(); exact('Cancel').click(); await settle();

@@ -18,16 +18,16 @@ test('reference classification keeps unsaved source and text geometry, with acce
   await expect(page).toHaveURL(/library-app\.html\?references$/);
   await navigation(page);
   await expect(page.getByRole('button',{name:'Outstanding outline Reference',exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'First sheet',exact:true}).click();
+  await page.getByRole('button',{name:'First scene',exact:true}).click();
   const content=page.locator('.cm-content'); await content.click(); await page.keyboard.press('End');
   await page.keyboard.insertText(' Unsaved author text — exact.');
   await navigation(page);
   const before=await content.evaluate(node=>({text:node.textContent,width:node.getBoundingClientRect().width,font:getComputedStyle(node).fontSize}));
-  await action(page,'First sheet','Make reference sheet');
-  await expect(page.getByRole('button',{name:'First sheet Reference',exact:true})).toBeFocused();
+  await action(page,'First scene','Make reference sheet');
+  await expect(page.getByRole('button',{name:'First scene Reference',exact:true})).toBeFocused();
   expect(await content.evaluate(node=>({text:node.textContent,width:node.getBoundingClientRect().width,font:getComputedStyle(node).fontSize}))).toEqual(before);
-  await action(page,'First sheet','Make regular sheet');
-  await expect(page.getByRole('button',{name:'First sheet',exact:true})).toBeFocused();
+  await action(page,'First scene','Make regular scene');
+  await expect(page.getByRole('button',{name:'First scene',exact:true})).toBeFocused();
   expect(await content.textContent()).toBe(before.text);
   await page.evaluate(()=>{document.documentElement.style.fontSize='200%';document.documentElement.dataset.theme='contrast';});
   const outline=page.getByRole('button',{name:'Outstanding outline Reference',exact:true});
@@ -47,7 +47,7 @@ test('reference classification keeps unsaved source and text geometry, with acce
 });
 test('discovered reference can become a regular sheet and then a reference again',async({page})=>{
   await page.goto('/tests/browser/library-app.html?references'); await navigation(page);
-  await action(page,'Outstanding outline','Make regular sheet');
+  await action(page,'Outstanding outline','Make regular scene');
   await expect(page.getByRole('button',{name:'Outstanding outline',exact:true})).toBeFocused();
   await action(page,'Outstanding outline','Make reference sheet');
   await expect(page.getByRole('button',{name:'Outstanding outline Reference',exact:true})).toBeFocused();

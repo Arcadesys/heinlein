@@ -9,7 +9,7 @@ export function editChapter(before:AssembledChapter,changes:ChapterChange[]):Ass
   const perScene=new Map<string,ChapterChange[]>();
   for(const change of changes){
     const part=before.parts.find(p=>change.from>=p.from&&change.to<=p.to);
-    if(!part)throw Error('The --- breaks separate source sheets. Edit within a sheet; use Library actions to change sheet structure.');
+    if(!part)throw Error('The --- breaks separate source scenes. Edit within a scene; use Library actions to change scene structure.');
     const list=perScene.get(part.document.path)??[];
     list.push({from:part.bodyFrom+change.from-part.from,to:part.bodyFrom+change.to-part.from,insert:change.insert});perScene.set(part.document.path,list);
   }
@@ -26,7 +26,7 @@ export function chapterEditExtension(initial:AssembledChapter,changed:(chapter:A
   return [field,EditorState.transactionFilter.of(tr=>{
     if(!tr.docChanged)return tr;
     const snapshot=tr.effects.find(e=>e.is(restore));if(snapshot?.is(restore)&&snapshot.value.text===tr.newDoc.toString())return tr;
-    try{const after=editChapter(tr.startState.field(field),edits(tr));if(after.text!==tr.newDoc.toString())throw Error('This edit changes a protected sheet boundary.');return tr;}
+    try{const after=editChapter(tr.startState.field(field),edits(tr));if(after.text!==tr.newDoc.toString())throw Error('This edit changes a protected scene boundary.');return tr;}
     catch(error){queueMicrotask(()=>notice(error instanceof Error?error.message:String(error)));return [];}
   }),invertedEffects.of(tr=>tr.docChanged?[restore.of(tr.startState.field(field))]:[]),EditorView.updateListener.of(update=>{if(update.docChanged)changed(update.state.field(field));})];
 }
@@ -46,7 +46,7 @@ export function createChapterWriter(core:LocalCore,repositoryId:string,initial:A
     stage:()=>run(stage),
     save:()=>run(async()=>{
       await stage();const snapshots=pending().map(p=>({...p.document}));
-      for(const doc of snapshots){const disk=await core.readDocument(repositoryId,doc.path);if(disk.contentHash!==baseline.get(doc.path)!.contentHash)throw Error(`The source sheet changed on disk: ${doc.path}. The chapter buffer and recovery drafts are retained.`);}
+      for(const doc of snapshots){const disk=await core.readDocument(repositoryId,doc.path);if(disk.contentHash!==baseline.get(doc.path)!.contentHash)throw Error(`The source scene changed on disk: ${doc.path}. The chapter buffer and recovery drafts are retained.`);}
       for(const doc of snapshots){const saved=await core.saveDocument(repositoryId,doc.path,baseline.get(doc.path)!.contentHash,doc.text);baseline.set(doc.path,saved);onSaved?.(saved);const draft=drafts.get(doc.path);if(draft){await core.discardRecovery(repositoryId,doc.path,draft.id);drafts.delete(doc.path);}}
       // Edits made during a save get a recovery draft against the new disk hashes.
       await stage();return pending().length===0;

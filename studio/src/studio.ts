@@ -300,8 +300,8 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     const writer=chapterWriter,epoch=documentEpoch;if(!writer||!repository||repositoryDetached||disposed)return false;
     if(saving)return false;saving=true;updateSaveState();
     try{const clean=await writer.save();if(!active(epoch)||chapterWriter!==writer)return false;
-      currentChapter=writer.view();if(opened)opened={...opened,text:currentChapter.text};writePaused=null;setDirty(!clean);status.textContent=clean?'Chapter saved to its source sheets on this Mac.':'Earlier chapter edits saved; newer edits are still being kept.';return clean;
-    }catch(error){if(active(epoch)){writePaused='error';status.textContent=`Chapter save paused: ${String(error)}. Your chapter buffer and staged sheet drafts are retained.`;status.classList.add('error');}return false;}
+      currentChapter=writer.view();if(opened)opened={...opened,text:currentChapter.text};writePaused=null;setDirty(!clean);status.textContent=clean?'Chapter saved to its source scenes on this Mac.':'Earlier chapter edits saved; newer edits are still being kept.';return clean;
+    }catch(error){if(active(epoch)){writePaused='error';status.textContent=`Chapter save paused: ${String(error)}. Your chapter buffer and staged scene drafts are retained.`;status.classList.add('error');}return false;}
     finally{if(active(epoch)){saving=false;updateSaveState();if(dirty&&!writePaused)scheduleAutosave();}}
   }
   async function persistCurrent(manual: boolean): Promise<boolean> {
@@ -414,7 +414,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     cancelAutosave();
     const prompt = el('dialog', '', 'appearance-dialog');
     prompt.setAttribute('aria-label', 'Unsaved changes');
-    prompt.append(el('h2', 'Keep your changes?'), el('p', currentChapter?'This chapter has unsaved changes. Save them to their source sheets before leaving, or discard their recovery drafts.':'This scene has unsaved changes. Save them before leaving, or discard them and their recovery copy.'));
+    prompt.append(el('h2', 'Keep your changes?'), el('p', currentChapter?'This chapter has unsaved changes. Save them to their source scenes before leaving, or discard their recovery drafts.':'This scene has unsaved changes. Save them before leaving, or discard them and their recovery copy.'));
     guardPending = new Promise(resolve => {
       let settled = false;
       let committing = false;
@@ -725,7 +725,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   async function openChapterGroup(id:string) {
     const state=drafting.state;if(!state||!repository)return;
     const scope=groupThreadScope(id,state);
-    if(!scope.scenePaths?.length){status.textContent='This chapter has no sheets yet.';return;}
+    if(!scope.scenePaths?.length){status.textContent='This chapter has no scenes yet.';return;}
     const chapter:Chapter={number:state.groups.findIndex(g=>g.id===id)+1,title:scope.label,path:'',source:`__chapter__/${encodeURIComponent(id)}.md`,scenes:scope.scenePaths.map(path=>({path}))};
     if(await showDocument(chapter.source,false,()=>drafting.state?.revision===state.revision,chapter)){
       threadScopeOverride=scope;void threadSidebar.refresh();chatRail.refresh();
@@ -1038,7 +1038,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   let questionMarkerSignature = '';
   const questionBackground = new Map<HTMLElement, boolean>();
   let heinleinView: 'passage' | 'scene' = 'passage';
-  const libraryReviewEntry = button('Review library sheets…', () => reviewLibrary(), 'heinlein-library');
+  const libraryReviewEntry = button('Review library scenes…', () => reviewLibrary(), 'heinlein-library');
   function heinleinTabs(active: 'passage' | 'scene') {
     const tabs=el('div','','heinlein-tabs');tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Heinlein view');
     for (const [view,label] of [['passage','Passage'],['scene','Whole scene']] as const) {const tab=button(label,()=>openHeinlein(view));tab.setAttribute('aria-pressed',String(view===active));tabs.append(tab);}
@@ -1084,7 +1084,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       if (reference.fromReference() || disposed || !repository) return null;
       const threadScope=currentThreadScope();
       const threadPart=threadScope?.kind==='scene'?currentChapter?.parts.find(p=>p.document.path===threadScope.path):null;
-      if(threadPart)return {repositoryId:repository.id,projectKey:repository.projectKey,path:threadPart.document.path,source:threadPart.document.text,contextLabel:`${threadScope!.label} · source sheet in this chapter`,from:0,to:0,canCapture:!repositoryDetached&&!recoveryPending&&!selecting&&!structuralBusy};
+      if(threadPart)return {repositoryId:repository.id,projectKey:repository.projectKey,path:threadPart.document.path,source:threadPart.document.text,contextLabel:`${threadScope!.label} · source scene in this chapter`,from:0,to:0,canCapture:!repositoryDetached&&!recoveryPending&&!selecting&&!structuralBusy};
       if(currentChapter&&chapterEditor)return {repositoryId:repository.id,projectKey:repository.projectKey,path:opened?.path??currentChapter.chapter.source,source:chapterEditor.text(),contextLabel:`${currentChapter.chapter.title} · whole chapter`,from:0,to:0,canCapture:!repositoryDetached&&!recoveryPending&&!selecting&&!structuralBusy};
       if(threadContext&&threadScope?.id===threadContext.scopeId)return {repositoryId:repository.id,projectKey:repository.projectKey,path:threadScope.path??threadScope.id,source:threadContext.source,contextLabel:threadContext.label,from:0,to:0,canCapture:!repositoryDetached&&!recoveryPending&&!selecting&&!structuralBusy&&!proposalBusy};
       if(!opened)return threadScope?{repositoryId:repository.id,projectKey:repository.projectKey,path:threadScope.id,source:'',from:0,to:0,canCapture:false}:null;
@@ -1261,7 +1261,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
         if (repository?.id !== session || repositoryDetached) return;
         if (useDefaultTarget && selectedRange && capture.ordered.find(item => item.sceneId === scene.id)?.source !== source) { status.textContent = 'The selected passage changed. Select it again and prepare the review.'; status.classList.add('error'); return; }
         draftingQuestions?.close();
-        reviewPanel?.openLibrary({repositoryId: session, scope: 'chapter', label: 'Selected library sheets', snapshots: capture.ordered, targetPaths: capture.targets.map(item => item.path), contextPaths: capture.context.map(item => item.path), selectedRange: useDefaultTarget ? selectedRange : undefined}, recapture);
+        reviewPanel?.openLibrary({repositoryId: session, scope: 'chapter', label: 'Selected library scenes', snapshots: capture.ordered, targetPaths: capture.targets.map(item => item.path), contextPaths: capture.context.map(item => item.path), selectedRange: useDefaultTarget ? selectedRange : undefined}, recapture);
       },
     });
   }
@@ -1966,7 +1966,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       Boolean(drafting.state?.revision) && {key: 'legacy', label: 'Copy legacy scenes…', sub: 'Independent copies; the old manuscript is unchanged', run: () => drafting.importRepository('copy')},
       drafting.canUndo && {key: 'undo-structure', label: 'Undo last manuscript change', run: () => drafting.undoLastChange()},
       !draftingEntry.hidden && {key: 'drafting', label: 'Show library', run: () => { showProject(); void openDrafting(); }},
-      {key: 'word-counts', label: 'Word counts…', sub: 'Scene, group and whole manuscript, including unsaved text', run: () => wordCounts?.open()},
+      {key: 'word-counts', label: 'Word counts…', sub: 'Scene, chapter and whole manuscript, including unsaved text', run: () => wordCounts?.open()},
       {key: 'goal', label: 'Set daily goal…', sub: writingSummary ? `Currently ${writingSummary.goal.toLocaleString()} words` : '', run: () => toggleGoal(true)},
       {key: 'navigation', label: 'Toggle navigation drawer', right: formatKeys('⌘\\'), run: () => navigation.toggle()},
       Boolean(repository) && {key: 'files', label: 'Show source files', run: () => { showNavView('files'); navigation.select(); }},
@@ -2420,7 +2420,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       if (recoveryError) showRecoveryReadFailure(doc, recoveryError.error);
       else if (!recoveryPending) {
         // The path and size are in Document details; a writer does not need them announced on every open.
-        status.textContent = assembled?`${assembled.chapter.title} · ${assembled.parts.length} source sheets`:'';
+        status.textContent = assembled?`${assembled.chapter.title} · ${assembled.parts.length} source scenes`:'';
         if (draft) await clearRecovery(draft, repositoryId, documentEpoch);
       }
       if(!recoveryError&&!recoveryPending)void refreshSharing();
@@ -2446,9 +2446,9 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     const sourceKind = sceneInfo || currentBook?.volumes.some(volume => volume.chapters.some(chapter => chapter.scenes.some(scene => scene.path === doc.path))) ? 'Source scene' : 'Source file';
     const title = el('h2', assembled?.chapter.title || sceneInfo?.title || basename(doc.path).replace(/\.(?:md|markdown)$/i, ''), 'page-title');
     title.tabIndex = -1;
-    const source = el('p', assembled?`${assembled.chapter.title} · ${assembled.parts.length} sheets`:doc.path, 'path');
+    const source = el('p', assembled?`${assembled.chapter.title} · ${assembled.parts.length} scenes`:doc.path, 'path');
     const documentRole=el('span',assembled?'Editing chapter':doc.generatedCompatibility?'Reading assembled source':/\.(md|markdown)$/i.test(doc.path)||(/\.txt$/i.test(doc.path)&&placedText?.repositoryId===repository?.id&&placedText?.path===doc.path)?'Editing':'Reading source','document-role');
-    const badge = el('p', assembled?'Chapter manuscript · Editable source sheets':doc.generatedCompatibility ? 'Assembled chapter · Revise its source scenes' : 'Source file · Read-only', 'badge');
+    const badge = el('p', assembled?'Chapter manuscript · Editable source scenes':doc.generatedCompatibility ? 'Assembled chapter · Revise its source scenes' : 'Source file · Read-only', 'badge');
     const metadata = el('details', '', 'metadata');
     metadata.append(el('summary', 'Document details'), source, el('p', `${doc.sizeBytes.toLocaleString()} bytes · Raw UTF-8 source`), el('pre', doc.frontmatter ?? 'No frontmatter', 'frontmatter'));
     const text = el('pre', doc.text, 'source-text');
@@ -2482,8 +2482,8 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       split.setAttribute('aria-haspopup', 'dialog'); split.setAttribute('aria-keyshortcuts', 'Control+Shift+B Meta+Shift+B Control+Shift+Enter Meta+Shift+Enter');
       split.title = 'Split scene at cursor (Cmd/Ctrl+Shift+B)';
       split.disabled = !drafting.supported||!drafting.state||!!drafting.state.recoveryRequired||!(/\.(md|markdown)$/i.test(doc.path));
-      const backToSheets = button('Back to sheets', () => showProject(), 'back-to-sheets');
-      const libraryReview = button('Review library sheets…', () => writerAction(reviewLibrary)); libraryReview.disabled = !reviewPanel?.librarySupported || !sceneInfo;
+      const backToSheets = button('Back to scenes', () => showProject(), 'back-to-sheets');
+      const libraryReview = button('Review library scenes…', () => writerAction(reviewLibrary)); libraryReview.disabled = !reviewPanel?.librarySupported || !sceneInfo;
       if (sceneInfo) toolbar.append(backToSheets);
       libraryReviewEntry.disabled=libraryReview.disabled;
       toolbar.append(questionButton, split, saveButton, button('Undo', () => sourceAction(()=>editor?.undo()), 'source-only'), button('Redo', () => sourceAction(()=>editor?.redo()), 'source-only'), button('Find', () => sourceAction(()=>editor?.find()), 'source-only'), dirtyBadge);
@@ -2566,14 +2566,14 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     title.focus({ preventScroll: true });chatRail.refresh();
   }
   function renderAssembledChapter(assembled: AssembledChapter, text: HTMLElement) {
-    const sourceHint = 'Edit this chapter as one manuscript. Changes save to the original sheets; --- breaks retain their sheet boundaries.';
+    const sourceHint = 'Edit this chapter as one manuscript. Changes save to the original scenes; --- breaks retain their scene boundaries.';
     const explanation = el('p', sourceHint, 'muted');
     const toolbar = el('div', '', 'editor-toolbar assembled-toolbar');
     const revise = button('Revise', () => { void reviseSelection(); }, 'primary source-only');
     revise.disabled = true;
     const host = el('div', '', 'markdown-editor assembled-editor');
     const sources = el('details', '', 'chapter-sources'); sources.open = true;
-    sources.append(el('summary', 'Source sheets'));
+    sources.append(el('summary', 'Source scenes'));
     for (const [index, part] of assembled.parts.entries()) sources.append(button(`Open source scene ${index + 1} · ${basename(part.document.path)}`, () => { void showDocument(part.document.path); }));
     const reviewChapter = button('Review chapter', () => writerAction(() => { void reviewPanel?.reviewChapter(); }), 'primary review-chapter-action');
     reviewChapter.title = 'Runs mechanical, story/clarity, and all saved custom agents, then consolidation. Sends this chapter to your selected ChatGPT account and model.';
@@ -2612,7 +2612,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     },message=>{status.textContent=message;}))});
     else for(const issue of assembled.recoveryNotices??[])explanation.after(button(`${issue.message} Open ${issue.path}`,()=>{void showDocument(issue.path);}));
     reader.view.dispatch({effects: StateEffect.appendConfig.of([reviewMarks(),typingChrome.extension])});
-    mountDocumentView(toolbar, host, reader.view, () => ({text: reader.text(), ranges: (currentChapter??assembled).parts.map((part,index,parts) => ({from:index?parts[index-1].to:part.from,to:part.to,path:part.document.path}))}), mode => { explanation.textContent = mode === 'reading' ? 'Reading the current chapter. Switch to Source to edit its sheets together.' : sourceHint; });
+    mountDocumentView(toolbar, host, reader.view, () => ({text: reader.text(), ranges: (currentChapter??assembled).parts.map((part,index,parts) => ({from:index?parts[index-1].to:part.from,to:part.to,path:part.document.path}))}), mode => { explanation.textContent = mode === 'reading' ? 'Reading the current chapter. Switch to Source to edit its scenes together.' : sourceHint; });
     reader.view.contentDOM.setAttribute('aria-label', 'Chapter manuscript');
     reader.view.contentDOM.setAttribute('aria-readonly', String(!writer));
     reader.view.contentDOM.tabIndex = 0;

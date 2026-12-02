@@ -4,13 +4,13 @@ import type {DraftingChange, DraftingState, LocalCore, RecoveryDraft} from '../s
 export function sheetDeletionModel() {
   const session = {id:'synthetic-deletion',name:'Synthetic book',manifests:[]};
   const original: DraftingState = {manifestPath:'ms/manuscript.json',revision:'r1',project:'Synthetic book',groups:[],
-    scenes:[{id:'first',title:'First sheet',path:'ms/first.md',groupId:null},{id:'second',title:'Second sheet',path:'ms/second.md',groupId:null}],
+    scenes:[{id:'first',title:'First scene',path:'ms/first.md',groupId:null},{id:'second',title:'Second scene',path:'ms/second.md',groupId:null}],
     referenceSheets:[{id:'outline',title:'Outline',path:'ms/reference/outline.md',groupId:null,reference:true}],
     library:[{id:'first',kind:'scene',parentId:null},{id:'second',kind:'scene',parentId:null}],untrackedPaths:[],missingPaths:[]};
   let state = structuredClone(original), pending: Extract<DraftingChange,{kind:'deleteSheet'}> | null = null;
   let recovery: RecoveryDraft | null = null;
   let undo: {state:DraftingState;path:string;text:string} | null = null;
-  const files = new Map([['ms/first.md','First—é 🐾.\r\nExact first sheet.'],['ms/second.md','Second sheet—keep exact.'],['ms/reference/outline.md','Synthetic reference notes.']]);
+  const files = new Map([['ms/first.md','First—é 🐾.\r\nExact first sheet.'],['ms/second.md','Second scene—keep exact.'],['ms/reference/outline.md','Synthetic reference notes.']]);
   const calls = {preview:0,apply:0,undo:0,save:0};
   function document(path:string) {
     const text=files.get(path); if(text===undefined)throw Error('Synthetic file missing');
@@ -27,7 +27,7 @@ export function sheetDeletionModel() {
     previewDraftingChange:async(_id,revision,change)=>{
       if(change.kind!=='deleteSheet'||revision!==state.revision)throw Error('Synthetic stale preview');
       pending=change;calls.preview++;
-      return {id:'delete-preview',summary:`Delete sheet “${[...state.scenes,...state.referenceSheets??[]].find(s=>s.path===change.path)?.title}”`,
+      return {id:'delete-preview',summary:`Delete scene “${[...state.scenes,...state.referenceSheets??[]].find(s=>s.path===change.path)?.title}”`,
         changes:[{kind:'deleteSheet',source:change.path,destination:null}],
         warnings:['Deletes this sheet’s Markdown file from this Mac and removes it from the library. Undo is available during this session. Links to this sheet are not rewritten.']};
     },

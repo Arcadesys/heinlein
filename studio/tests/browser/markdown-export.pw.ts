@@ -10,15 +10,15 @@ async function drawer(page:Page) {
 async function groupExport(page:Page) {
   const menu=page.locator('summary[aria-label="Actions for Group"]');
   await menu.focus(); await expect(menu).toBeFocused(); await page.keyboard.press('Enter');
-  const action=page.getByRole('group',{name:'Actions for Group'}).getByRole('button',{name:'Export group…',exact:true});
+  const action=page.getByRole('group',{name:'Actions for Group'}).getByRole('button',{name:'Export chapter…',exact:true});
   await action.focus(); await page.keyboard.press('Enter');
-  return page.getByRole('dialog',{name:'Export group',exact:true});
+  return page.getByRole('dialog',{name:'Export chapter',exact:true});
 }
 test('group export is keyboard accessible, preserves editor geometry, and sends a single Markdown snapshot to native save',async({page},info)=>{
   const errors:string[]=[]; page.on('pageerror',error=>errors.push(error.message)); page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
   await page.goto('/tests/browser/library-app.html?export');
   await expect(page).toHaveTitle('Library application fixture');
-  await drawer(page); await page.getByRole('button',{name:'First sheet',exact:true}).click();
+  await drawer(page); await page.getByRole('button',{name:'First scene',exact:true}).click();
   const editor=page.getByRole('textbox',{name:'Markdown editor',exact:true}); await expect(editor).toBeVisible();
   await editor.fill('Current author text — 🐺.\n\nPunch.');
   if(info.project.name==='narrow') await drawer(page);
@@ -27,7 +27,7 @@ test('group export is keyboard accessible, preserves editor geometry, and sends 
   const dialog=await groupExport(page);
   await expect(dialog.getByRole('status')).toContainText('2 sheets ready');
   await expect(dialog.getByRole('button',{name:'Cancel',exact:true})).toBeFocused();
-  expect((await new AxeBuilder({page}).include('dialog[aria-label="Export group"]').analyze()).violations).toEqual([]);
+  expect((await new AxeBuilder({page}).include('dialog[aria-label="Export chapter"]').analyze()).violations).toEqual([]);
   const save=dialog.getByRole('button',{name:'Choose export location…'});await save.focus(); await expect(save).toBeFocused();
   const target=await save.boundingBox();expect(target!.height).toBeGreaterThanOrEqual(44);
   const focus=await save.evaluate(node=>getComputedStyle(node).outlineStyle);expect(focus).not.toBe('none');
@@ -35,7 +35,7 @@ test('group export is keyboard accessible, preserves editor geometry, and sends 
   await page.screenshot({path:info.outputPath('markdown-export.png')});
   await page.keyboard.press('Enter'); await expect(dialog).not.toBeVisible();
   const calls=await page.evaluate(()=>(window as any).exportFixture.calls);
-  expect(calls).toHaveLength(1);expect(calls[0].filename).toBe('Group.md');expect(calls[0].text).toContain('Current author text — 🐺.\n\nPunch.');expect(calls[0].text).toContain('## Second sheet');
+  expect(calls).toHaveLength(1);expect(calls[0].filename).toBe('Group.md');expect(calls[0].text).toContain('Current author text — 🐺.\n\nPunch.');expect(calls[0].text).toContain('## Second scene');
   expect(await geometry()).toEqual(before);
   await expect(page.locator('summary[aria-label="Actions for Group"]')).toBeFocused();
   expect(await page.locator('vite-error-overlay').count()).toBe(0);expect(errors).toEqual([]);
