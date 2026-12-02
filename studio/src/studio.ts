@@ -45,6 +45,7 @@ import { createQuestionPanel, questionBytes, QUESTION_LIMITS } from './questionP
 import { createSelectionAskAction } from './selectionAsk';
 import { openNoteDialog } from './noteDialog';
 import { findAuthorComments, insertNote, noteScope, noteTarget } from './authorComments';
+import { createSelectionNoteHint } from './selectionNoteHint';
 import { createDraftingPanel, REPOSITORY_DRAG_TYPE } from './draftingPanel';
 import { openLibraryReviewPicker } from './libraryReviewPicker';
 import { writingEntries } from './writingEntries';
@@ -128,6 +129,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   let currentChapter: AssembledChapter | null = null;
   let questionButton: HTMLButtonElement | null = null;
   let selectionAsk: ReturnType<typeof createSelectionAskAction> | null = null;
+  let noteHint: ReturnType<typeof createSelectionNoteHint> | null = null;
   let selectionCaptureVersion = 0; let selectionCapturePending = false;
   let dirty = false;
   let saving = false;
@@ -906,7 +908,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     editorReady:view=>{view.view.dispatch({effects:StateEffect.appendConfig.of(reviewMarks())});},sync:()=>dirtySync,leave:allowLeave,modeChanged:active=>{sharingEvidence=null;sharingGeneration++;root.classList.toggle('standalone-writing',active);if(chromeReady){proposalsEntry.hidden=!Boolean(core.listProposals);if(active)threadSidebar.render();renderPill();renderOrigin();if(active&&navigation.visible())void openDrafting();}},beforeMount:()=>{
     documentTabs.clear();reference.clear();threadScopeOverride=null;threadContext=null;
     proposals.clear();threadSidebar.render();
-    questions?.clear(); draftingQuestions?.clear(); reviewPanel?.clear(); selectionAsk?.destroy(); selectionAsk=null;
+    questions?.clear(); draftingQuestions?.clear(); reviewPanel?.clear(); selectionAsk?.destroy(); selectionAsk=null; noteHint?.destroy(); noteHint=null;
     editorCommands?.destroy();editorCommands=null;documentCommandBar.replaceChildren();documentReader=null;documentView=null;chapterEditor?.destroy();chapterEditor=null;chapterWriter=null;editor?.destroy();editor=null;opened=null;currentChapter=null;
     cancelAutosave();cancelSaveNotice();documentEpoch++;recovery=null;recoveryPending=false;writePaused=null;saveButton=null;dirtyBadge=null;writing.clearScene();
   },openCopy:async(session,path)=>{placedText={repositoryId:session.id,path};await selectRepository(()=>Promise.resolve(session));if(repository?.id===session.id)await showDocument(path);}});
@@ -1297,6 +1299,15 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     const refresh = () => { const count = findAuthorComments(view.state.doc.toString()).length; action.textContent = count ? `Address ${count} note${count === 1 ? '' : 's'}` : 'Address notes'; action.setAttribute('aria-label', `Have Heinlein address notes. ${count} note${count === 1 ? '' : 's'} in this ${view === chapterEditor?.view ? 'chapter' : 'scene'}.`); };
     view.dispatch({effects: StateEffect.appendConfig.of(EditorView.updateListener.of(update => { if (update.docChanged) refresh(); }))});
     refresh(); return action;
+  }
+  /** The highlight tooltip that teaches Add note and Address notes. */
+  function mountNoteHint(view: EditorView, canAddress: boolean) {
+    noteHint?.destroy();
+    noteHint = createSelectionNoteHint(view, {
+      note: () => addNote(), address: canAddress ? () => { void addressNotes(); } : undefined,
+      available: () => !disposed && !readingActive() && !selecting && !structuralBusy && !proposalBusy && !document.querySelector('dialog[open]'),
+      noteKeys: formatKeys('⌘⌥M'), addressKeys: formatKeys('⌘⌥⇧M'),
+    });
   }
   /** Set by an open assembled chapter: address notes in one of its source scenes. */
   let chapterAddressNotes: (() => Promise<void>) | null = null;
@@ -2066,7 +2077,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     if(projectPositionTimer){clearTimeout(projectPositionTimer);projectPositionTimer=null;}
     standalone?.detach();
     questions?.clear();
-    selectionAsk?.destroy(); selectionAsk = null;
+    selectionAsk?.destroy(); selectionAsk = null; noteHint?.destroy(); noteHint = null;
     draftingQuestions?.clear(); questionButton = null;
     if (!reviewApplying) reviewPanel?.documentChanged(); currentChapter = null;
     writing.clearScene();
@@ -2394,7 +2405,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     editorCommands?.destroy();editorCommands=null;documentCommandBar.replaceChildren();documentReader = null; documentView = null;
     chapterEditor?.destroy(); chapterEditor = null;chapterWriter=null;
     questions?.clear();
-    selectionAsk?.destroy(); selectionAsk = null;
+    selectionAsk?.destroy(); selectionAsk = null; noteHint?.destroy(); noteHint = null;
     draftingQuestions?.clear(); questionButton = null;
     if (!reviewApplying) reviewPanel?.documentChanged(); currentChapter = null;
     if (doc.generatedCompatibility || assembled) writing.clearScene();
@@ -2478,13 +2489,14 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       editor.view.dispatch({effects: StateEffect.appendConfig.of(EditorView.updateListener.of(update => {if (update.docChanged) questionMarkerSignature = ''; if (update.docChanged || update.selectionSet) draftingQuestions?.stateChanged();}))});
       selectionAsk = createSelectionAskAction(editor.view, {current: draftingSelectionState, fallback: askDrafting, keys: formatKeys('⌘J'),
         revise: snapshot => { void askDraftingSelection(snapshot).then(() => draftingQuestions?.setMode('revision')); },
-        note: () => addNote(),
         ask: snapshot => {void askDraftingSelection(snapshot);}, stale: () => {status.textContent = 'The selection changed. Highlight the passage again before asking.';}});
       if (recoveryPending && draft) showRecoveryChoice(doc, draft, host);
       if (/\.(md|markdown)$/i.test(doc.path)) {
         const target = editor.view;
         toolbar.append(button('Add note…', () => addNote(), 'source-only'));
-        if (repository && !standalone?.active && !doc.generatedCompatibility) toolbar.append(addressNotesButton(target));
+        const addressable = Boolean(repository && !standalone?.active && !doc.generatedCompatibility);
+        if (addressable) toolbar.append(addressNotesButton(target));
+        mountNoteHint(target, addressable);
         target.dispatch({effects: StateEffect.appendConfig.of(keymap.of([{key: 'Mod-Alt-m', run: () => { addNote(); return true; }}, {key: 'Mod-Alt-Shift-m', run: () => { void addressNotes(); return true; }}]))});
         if (core.images && repository && !standalone?.active && !doc.generatedCompatibility) {
           const session=repository.id, writer=editor;
@@ -2549,6 +2561,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     chapterEditor = reader; reader.setEditable(Boolean(writer));
     if (writer) {
       revise.after(chapterNote, addressNotesButton(reader.view));
+      mountNoteHint(reader.view, true);
       reader.view.dispatch({effects: StateEffect.appendConfig.of(keymap.of([{key: 'Mod-Alt-m', run: () => { addNote(); return true; }}, {key: 'Mod-Alt-Shift-m', run: () => { void addressNotes(); return true; }}]))});
     }
     chapterAddressNotes = async () => {
@@ -2708,6 +2721,6 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   }
   const unbindPreferences=bindPreferenceStatus(root,settingsNote);
   return { showDirectory, showDocument, showManuscript, selectRepository, saveCurrent,
-    destroy: () => { wordCounts?.destroy();typingChrome.destroy();unbindPreferences();headerMedia?.removeEventListener?.('change',refreshHeaderLayout);appCommands?.destroy();fullScreenControl?.destroy();writingChrome?.destroy();editorCommands?.destroy();navigation.destroy();markdownExport.destroy();bookPublish.destroy();reference.clear();documentTabs.destroy();if(projectPositionTimer)clearTimeout(projectPositionTimer);projectLibrary.destroy();chatRail.destroy();threadSidebar.destroy();mcpAccess.destroy();pillMenus.forEach(menu => menu.destroy());busyObserver.disconnect();repositoryHome.destroy(); standalone?.destroy(); updates.destroy(); github.destroy(); firstStory.destroy(); themeBuilder.destroy(); reviewPanel?.destroy(); chapterEditor?.destroy(); manuscriptSearch.close(); questions?.destroy(); selectionAsk?.destroy(); draftingQuestions?.destroy(); proposals.destroy(); drafting.destroy(); dropUnlisten?.(); dropErrorUnlisten?.(); writing.destroy(); disposed = true; cancelAutosave(); cancelSaveNotice(); composing = false; documentEpoch++; editor?.destroy(); closeUnlisten?.(); quitRefusedUnlisten?.(); checkUpdatesUnlisten?.(); root.inert=false; window.removeEventListener('beforeunload', unload); if (zoomKeyHandler) document.removeEventListener('keydown', zoomKeyHandler, true); document.removeEventListener('mousemove', wake); statusQuiet.disconnect(); noticeResize?.disconnect(); if (statusTimer) clearTimeout(statusTimer); palette.close(); helpLayer?.remove(); root.classList.remove('studio', 'typing'); }
+    destroy: () => { wordCounts?.destroy();typingChrome.destroy();unbindPreferences();headerMedia?.removeEventListener?.('change',refreshHeaderLayout);appCommands?.destroy();fullScreenControl?.destroy();writingChrome?.destroy();editorCommands?.destroy();navigation.destroy();markdownExport.destroy();bookPublish.destroy();reference.clear();documentTabs.destroy();if(projectPositionTimer)clearTimeout(projectPositionTimer);projectLibrary.destroy();chatRail.destroy();threadSidebar.destroy();mcpAccess.destroy();pillMenus.forEach(menu => menu.destroy());busyObserver.disconnect();repositoryHome.destroy(); standalone?.destroy(); updates.destroy(); github.destroy(); firstStory.destroy(); themeBuilder.destroy(); reviewPanel?.destroy(); chapterEditor?.destroy(); manuscriptSearch.close(); questions?.destroy(); selectionAsk?.destroy(); noteHint?.destroy(); draftingQuestions?.destroy(); proposals.destroy(); drafting.destroy(); dropUnlisten?.(); dropErrorUnlisten?.(); writing.destroy(); disposed = true; cancelAutosave(); cancelSaveNotice(); composing = false; documentEpoch++; editor?.destroy(); closeUnlisten?.(); quitRefusedUnlisten?.(); checkUpdatesUnlisten?.(); root.inert=false; window.removeEventListener('beforeunload', unload); if (zoomKeyHandler) document.removeEventListener('keydown', zoomKeyHandler, true); document.removeEventListener('mousemove', wake); statusQuiet.disconnect(); noticeResize?.disconnect(); if (statusTimer) clearTimeout(statusTimer); palette.close(); helpLayer?.remove(); root.classList.remove('studio', 'typing'); }
   };
 }

@@ -29,6 +29,7 @@ describe('Studio Address notes', () => {
   it('shows a live note count and never changes the text by itself', async () => {
     app = mountStudio(document.body, bridge()); await app.selectRepository(async () => session); await app.showDocument('ms/scene.md');
     expect(action().textContent).toBe('Address 2 notes');
+    expect(document.querySelectorAll('.selection-note-hint')).toHaveLength(1);
     expect(action().getAttribute('aria-label')).toContain('2 notes in this scene');
     view().dispatch({changes: {from: view().state.doc.length, insert: 'Then. {>>more<<}\n'}});
     expect(action().textContent).toBe('Address 3 notes');
