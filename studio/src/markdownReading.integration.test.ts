@@ -148,7 +148,7 @@ describe('Source and Reading in one writer', () => {
     expect(toggle('Source').getAttribute('aria-pressed')).toBe('true');
     const body = view().state.doc.toString();
     view().dispatch({selection: {anchor: body.indexOf('second'), head: body.indexOf('second') + 6}});
-    [...document.querySelectorAll<HTMLButtonElement>('button')].find(node => node.textContent === 'Revise source passage')!.click();
+    [...document.querySelectorAll<HTMLButtonElement>('button')].find(node => node.textContent === 'Revise')!.click();
     await vi.waitFor(() => expect(document.querySelector('.active-document-pane .markdown-editor:not(.assembled-editor)')).toBeTruthy());
     await vi.waitFor(() => expect(view().state.sliceDoc(view().state.selection.main.from, view().state.selection.main.to)).toBe('second'));
     expect(reader()!.hidden).toBe(true);

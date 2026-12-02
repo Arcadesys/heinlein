@@ -25,7 +25,7 @@ export async function captureLibraryScope(
   validate(selection.contextGroups, groups); validate(selection.targetGroups, groups);
   const contextSheets = new Set(selection.contextSheets); const targets = new Set(selection.targetSheets);
   const contextGroups = new Set(selection.contextGroups); const targetGroups = new Set(selection.targetGroups);
-  if (active && !scenes.has(active.id)) throw new Error('The active sheet is no longer in the library.');
+  if (active && !scenes.has(active.id)) throw new Error('The active scene is no longer in the library.');
   if (active) contextSheets.add(active.id);
   const ordered: {id:string; context:boolean; target:boolean}[] = []; const seen = new Set<string>();
   function visit(parent: string | null, inContext: boolean, inTarget: boolean, ancestors: Set<string>) {
@@ -33,11 +33,11 @@ export async function captureLibraryScope(
       if (seen.has(entry.id)) throw new Error('The library contains duplicate references.');
       seen.add(entry.id);
       if (entry.kind === 'group') {
-        if (!groups.has(entry.id) || ancestors.has(entry.id)) throw new Error('The library contains an invalid group.');
+        if (!groups.has(entry.id) || ancestors.has(entry.id)) throw new Error('The library contains an invalid chapter.');
         const next = new Set(ancestors); next.add(entry.id);
         visit(entry.id, inContext || contextGroups.has(entry.id), inTarget || targetGroups.has(entry.id), next);
       } else {
-        if (!scenes.has(entry.id)) throw new Error('The library contains a missing sheet.');
+        if (!scenes.has(entry.id)) throw new Error('The library contains a missing scene.');
         ordered.push({id:entry.id, context:inContext || contextSheets.has(entry.id), target:inTarget || targets.has(entry.id)});
       }
     }
@@ -55,10 +55,10 @@ export async function captureLibraryScope(
   const snapshots = await Promise.all(selected.map(async item => {
     const scene = scenes.get(item.id)!;
     const doc = active?.id === item.id && buffer ? buffer : await read(scene.path);
-    if (doc.path !== scene.path || doc.generatedCompatibility) throw new Error('A selected sheet is unavailable or is generated output.');
+    if (doc.path !== scene.path || doc.generatedCompatibility) throw new Error('A selected scene is unavailable or is generated output.');
     return {path:doc.path, source:doc.text, sourceHash:doc.contentHash, sceneId:item.id};
   }));
   const bytes = snapshots.reduce((total, item) => total + new TextEncoder().encode(item.source).length, 0);
-  if (bytes > limit) throw new Error(`The selected context and targets exceed ${limit.toLocaleString()} UTF-8 bytes. Choose fewer sheets.`);
+  if (bytes > limit) throw new Error(`The selected context and targets exceed ${limit.toLocaleString()} UTF-8 bytes. Choose fewer scenes.`);
   return {context:snapshots.filter((_, index) => selected[index].context), targets:snapshots.filter((_, index) => selected[index].target), ordered:snapshots, bytes};
 }

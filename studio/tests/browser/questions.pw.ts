@@ -30,7 +30,7 @@ async function openPassage(page:Page) {
 }
 async function sendRevision(page:Page) {
   const pane=page.locator('.question-panel');
-  await pane.getByRole('textbox',{name:'Your drafting question'}).fill('Can this sentence feel more immediate?');await pane.getByRole('button',{name:'Suggest edits',exact:true}).click();await expect.poll(async()=>(await state(page)).sent).toBe(1);
+  await pane.getByRole('textbox',{name:'Your drafting question'}).fill('Can this sentence feel more immediate?');await pane.getByRole('button',{name:'Revise',exact:true}).click();await expect.poll(async()=>(await state(page)).sent).toBe(1);
 }
 for (const zoom of [100, 200]) {
   test(`highlighting and clearing a passage keep the manuscript anchored at ${zoom}%`, {tag: '@smoke'}, async({page}, info) => {

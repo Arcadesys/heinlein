@@ -300,8 +300,8 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     const writer=chapterWriter,epoch=documentEpoch;if(!writer||!repository||repositoryDetached||disposed)return false;
     if(saving)return false;saving=true;updateSaveState();
     try{const clean=await writer.save();if(!active(epoch)||chapterWriter!==writer)return false;
-      currentChapter=writer.view();if(opened)opened={...opened,text:currentChapter.text};writePaused=null;setDirty(!clean);status.textContent=clean?'Chapter saved to its source sheets on this Mac.':'Earlier chapter edits saved; newer edits are still being kept.';return clean;
-    }catch(error){if(active(epoch)){writePaused='error';status.textContent=`Chapter save paused: ${String(error)}. Your chapter buffer and staged sheet drafts are retained.`;status.classList.add('error');}return false;}
+      currentChapter=writer.view();if(opened)opened={...opened,text:currentChapter.text};writePaused=null;setDirty(!clean);status.textContent=clean?'Chapter saved to its source scenes on this Mac.':'Earlier chapter edits saved; newer edits are still being kept.';return clean;
+    }catch(error){if(active(epoch)){writePaused='error';status.textContent=`Chapter save paused: ${String(error)}. Your chapter buffer and staged scene drafts are retained.`;status.classList.add('error');}return false;}
     finally{if(active(epoch)){saving=false;updateSaveState();if(dirty&&!writePaused)scheduleAutosave();}}
   }
   async function persistCurrent(manual: boolean): Promise<boolean> {
@@ -414,7 +414,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     cancelAutosave();
     const prompt = el('dialog', '', 'appearance-dialog');
     prompt.setAttribute('aria-label', 'Unsaved changes');
-    prompt.append(el('h2', 'Keep your changes?'), el('p', currentChapter?'This chapter has unsaved changes. Save them to their source sheets before leaving, or discard their recovery drafts.':'This scene has unsaved changes. Save them before leaving, or discard them and their recovery copy.'));
+    prompt.append(el('h2', 'Keep your changes?'), el('p', currentChapter?'This chapter has unsaved changes. Save them to their source scenes before leaving, or discard their recovery drafts.':'This scene has unsaved changes. Save them before leaving, or discard them and their recovery copy.'));
     guardPending = new Promise(resolve => {
       let settled = false;
       let committing = false;
@@ -465,7 +465,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   appearance.append(el('kbd', formatKeys('⌘,')));
   appearance.title = 'Theme, fonts, text size and spacing (Cmd/Ctrl+,)';
   appearance.setAttribute('aria-haspopup', 'dialog');
-  const proposalsEntry = button('Revisions', () => { void openRevisions(); }, 'revisions-entry');
+  const proposalsEntry = button('Review changes', () => { void openRevisions(); }, 'revisions-entry');
   proposalsEntry.setAttribute('aria-haspopup', 'dialog');
   proposalsEntry.title = 'All revisions · external proposals and in-app suggestions';
   proposalsEntry.hidden = true;
@@ -668,7 +668,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   const mcpAccess=createMcpAccessPanel(core,{current:()=>({session:standalone?.active?null:repository,problem:structuralBusy||selecting||repositoryDetached?'Finish the current project change before allowing access.':null})});
   if(mcpAccess.supported){const entry=button('AI connections…',()=>{void mcpAccess.open();});entry.setAttribute('aria-haspopup','dialog');corner.append(entry);const projectEntry=button('AI connections…',()=>{void mcpAccess.open();},'project-connection-entry');projectEntry.setAttribute('aria-haspopup','dialog');files.insertBefore(projectEntry,filesBody);}
   const reviewerManager=createReviewerManager(core,root);
-  if(core.listCustomReviewers&&core.saveCustomReviewer){const entry=button('Review agents…',()=>{void reviewerManager.open();});entry.setAttribute('aria-haspopup','dialog');corner.append(entry);}
+  if(core.listCustomReviewers&&core.saveCustomReviewer){const entry=button('Reviewers…',()=>{void reviewerManager.open();});entry.setAttribute('aria-haspopup','dialog');corner.append(entry);}
   openGitHubEntry.setAttribute('aria-haspopup', 'dialog');
   const githubEntry = button('GitHub actions…', () => {void github.open();}, 'github-entry');
   githubEntry.setAttribute('aria-haspopup', 'dialog');
@@ -725,7 +725,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   async function openChapterGroup(id:string) {
     const state=drafting.state;if(!state||!repository)return;
     const scope=groupThreadScope(id,state);
-    if(!scope.scenePaths?.length){status.textContent='This chapter has no sheets yet.';return;}
+    if(!scope.scenePaths?.length){status.textContent='This chapter has no scenes yet.';return;}
     const chapter:Chapter={number:state.groups.findIndex(g=>g.id===id)+1,title:scope.label,path:'',source:`__chapter__/${encodeURIComponent(id)}.md`,scenes:scope.scenePaths.map(path=>({path}))};
     if(await showDocument(chapter.source,false,()=>drafting.state?.revision===state.revision,chapter)){
       threadScopeOverride=scope;void threadSidebar.refresh();chatRail.refresh();
@@ -1038,7 +1038,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   let questionMarkerSignature = '';
   const questionBackground = new Map<HTMLElement, boolean>();
   let heinleinView: 'passage' | 'scene' = 'passage';
-  const libraryReviewEntry = button('Review library sheets…', () => reviewLibrary(), 'heinlein-library');
+  const libraryReviewEntry = button('Review library scenes…', () => reviewLibrary(), 'heinlein-library');
   function heinleinTabs(active: 'passage' | 'scene') {
     const tabs=el('div','','heinlein-tabs');tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Heinlein view');
     for (const [view,label] of [['passage','Passage'],['scene','Whole scene']] as const) {const tab=button(label,()=>openHeinlein(view));tab.setAttribute('aria-pressed',String(view===active));tabs.append(tab);}
@@ -1084,7 +1084,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       if (reference.fromReference() || disposed || !repository) return null;
       const threadScope=currentThreadScope();
       const threadPart=threadScope?.kind==='scene'?currentChapter?.parts.find(p=>p.document.path===threadScope.path):null;
-      if(threadPart)return {repositoryId:repository.id,projectKey:repository.projectKey,path:threadPart.document.path,source:threadPart.document.text,contextLabel:`${threadScope!.label} · source sheet in this chapter`,from:0,to:0,canCapture:!repositoryDetached&&!recoveryPending&&!selecting&&!structuralBusy};
+      if(threadPart)return {repositoryId:repository.id,projectKey:repository.projectKey,path:threadPart.document.path,source:threadPart.document.text,contextLabel:`${threadScope!.label} · source scene in this chapter`,from:0,to:0,canCapture:!repositoryDetached&&!recoveryPending&&!selecting&&!structuralBusy};
       if(currentChapter&&chapterEditor)return {repositoryId:repository.id,projectKey:repository.projectKey,path:opened?.path??currentChapter.chapter.source,source:chapterEditor.text(),contextLabel:`${currentChapter.chapter.title} · whole chapter`,from:0,to:0,canCapture:!repositoryDetached&&!recoveryPending&&!selecting&&!structuralBusy};
       if(threadContext&&threadScope?.id===threadContext.scopeId)return {repositoryId:repository.id,projectKey:repository.projectKey,path:threadScope.path??threadScope.id,source:threadContext.source,contextLabel:threadContext.label,from:0,to:0,canCapture:!repositoryDetached&&!recoveryPending&&!selecting&&!structuralBusy&&!proposalBusy};
       if(!opened)return threadScope?{repositoryId:repository.id,projectKey:repository.projectKey,path:threadScope.id,source:'',from:0,to:0,canCapture:false}:null;
@@ -1261,7 +1261,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
         if (repository?.id !== session || repositoryDetached) return;
         if (useDefaultTarget && selectedRange && capture.ordered.find(item => item.sceneId === scene.id)?.source !== source) { status.textContent = 'The selected passage changed. Select it again and prepare the review.'; status.classList.add('error'); return; }
         draftingQuestions?.close();
-        reviewPanel?.openLibrary({repositoryId: session, scope: 'chapter', label: 'Selected library sheets', snapshots: capture.ordered, targetPaths: capture.targets.map(item => item.path), contextPaths: capture.context.map(item => item.path), selectedRange: useDefaultTarget ? selectedRange : undefined}, recapture);
+        reviewPanel?.openLibrary({repositoryId: session, scope: 'chapter', label: 'Selected library scenes', snapshots: capture.ordered, targetPaths: capture.targets.map(item => item.path), contextPaths: capture.context.map(item => item.path), selectedRange: useDefaultTarget ? selectedRange : undefined}, recapture);
       },
     });
   }
@@ -1271,7 +1271,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     if(standalone?.active)return standalone.reviewProblem()||(!standalone.reviewTarget?'Open Heinlein for this draft first.':null)||(!proposals.supported?'Revision review is unavailable in this native host.':null)||(selecting||((structuralBusy||proposalBusy)&&!reviewing)?'Finish the current draft operation first.':null);
     if (!proposals.supported) return 'Revision review is unavailable in this native host.';
     if (!editor || !opened || !repository || repositoryDetached || opened.generatedCompatibility) return 'Open an attached, editable saved scene before requesting a revision.';
-    if (dirty || saving || staging || writeInFlight || recovery || recoveryPending || guardPending || writePaused) return 'Save your scene and resolve local recovery before requesting or reviewing a revision. Nothing is saved automatically by Questions.';
+    if (dirty || saving || staging || writeInFlight || recovery || recoveryPending || guardPending || writePaused) return 'Save your scene and resolve local recovery before requesting or reviewing a revision. Ask Heinlein never saves automatically.';
     if (selecting || ((structuralBusy || proposalBusy) && !reviewing)) return 'Finish the current local operation before requesting a revision.';
     return null;
   }
@@ -1302,10 +1302,10 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     refresh(); return action;
   }
   /**
-   * The box beside highlighted text: Ask, Suggest revision, Add note and (when the
+   * The box beside highlighted text: Ask, Revise, Add note and (when the
    * highlight holds a note) Address notes, each with its shortcut and one line.
    */
-  // AI help (Ask, Suggest revision) appears once an AI account is connected. Rechecked at most every 15 seconds.
+  // AI help (Ask, Revise) appears once an AI account is connected. Rechecked at most every 15 seconds.
   let aiReadyState: boolean | null = null; let aiCheckedAt = 0;
   function aiConnected(): boolean {
     if (!core.questionStatus) return true;
@@ -1323,13 +1323,13 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     const actions: SelectionHintAction[] = [];
     // AI actions appear only once an AI account is connected; notes work without one.
     if (options.ask) actions.push({label: 'Ask Heinlein', keys: formatKeys('⌘J'), description: 'Get advice on this passage. Nothing changes.', run: options.ask, when: aiConnected});
-    if (options.revise) actions.push({label: 'Suggest revision', keys: formatKeys('⌘⇧J'), description: 'Heinlein proposes an edit. You accept or reject it.', run: options.revise, when: aiConnected});
+    if (options.revise) actions.push({label: 'Revise', keys: formatKeys('⌘⇧J'), description: 'Heinlein proposes an edit. You accept or reject it.', run: options.revise, when: aiConnected});
     actions.push({label: 'Add note', keys: formatKeys('⌘⌥M'), description: 'Leave a note for Heinlein. Never exported.', run: () => addNote()});
     if (options.canAddress) actions.push({label: 'Address notes', keys: formatKeys('⌘⌥⇧M'), description: 'Revise only what your notes here ask for.', run: () => { void addressNotes(); }, shows: selected => findAuthorComments(selected).length > 0});
     noteHint = createSelectionHint(view, {actions,
       available: () => !disposed && !readingActive() && !selecting && !structuralBusy && !proposalBusy && !document.querySelector('dialog[open]')});
   }
-  /** Suggest revision for the highlighted passage of the open scene (⌘⇧J). */
+  /** Revise for the highlighted passage of the open scene (⌘⇧J). */
   function suggestRevisionForSelection() {
     if (refuseReferenceAction() || refuseReadingAction()) return;
     const selected = draftingSelectionState();
@@ -1835,7 +1835,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     const head = el('div', '', 'card-head'); const heading = el('h2', 'Keyboard shortcuts'); heading.id = 'shortcuts-title';
     const close = button('Close', () => toggleHelp(false), 'card-close'); close.setAttribute('aria-label', 'Close keyboard shortcuts');
     head.append(heading, close);
-    sheet.append(head, shortcutSheet(), el('p', 'Local drafting · Autosaves locally · Nothing goes to an AI provider until you choose Send in Questions.', 'help-foot'));
+    sheet.append(head, shortcutSheet(), el('p', 'Local drafting · Autosaves locally · Nothing goes to an AI provider until you choose Send in Ask Heinlein.', 'help-foot'));
     sheet.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); toggleHelp(false); } });
     helpLayer.append(backdrop, sheet); root.append(helpLayer);
     close.focus();
@@ -1948,12 +1948,12 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       Boolean(repository&&!standalone?.active&&drafting.state?.revision&&(core.exportManuscript||core.saveMarkdownExport))&&{key:'export-manuscript',label:'Export manuscript…',sub:'PDF, EPUB, Markdown, HTML or DOCX',run:()=>{void markdownExport.open(drafting.state!.project,{kind:'project'});}},
       Boolean(repository&&!standalone?.active&&core.revealRepository) && {key: 'reveal-source-folder', label: 'Open source folder in Finder', sub: 'Show this project\'s Markdown files on your Mac', run: () => { void revealSourceFolder(); }},
       Boolean(searchScope()) && {key: 'find-manuscript', label: 'Find in manuscript', sub: 'Search scene text locally, including the open buffer', right: formatKeys('⌘⇧F'), run: openManuscriptSearch},
-      Boolean(activeWriter()) && {key: 'ask', label: 'Ask Heinlein about selection', sub: 'Opens Questions with the highlighted passage', right: formatKeys('⌘J'), run: () => askShortcut()},
+      Boolean(activeWriter()) && {key: 'ask', label: 'Ask Heinlein about selection', sub: 'Opens Ask Heinlein with the highlighted passage', right: formatKeys('⌘J'), run: () => askShortcut()},
       Boolean(editor || chapterEditor) && {key: 'add-note', label: 'Add note…', sub: 'A note for Heinlein about the highlighted passage, left out of exports', right: formatKeys('⌘⌥M'), run: () => addNote()},
       Boolean(editor || chapterEditor) && !standalone?.active && {key: 'address-notes', label: 'Have Heinlein address notes', sub: 'Revise only what your notes ask for. You review the change first', right: formatKeys('⌘⌥⇧M'), run: () => { void addressNotes(); }},
       Boolean(editor) && {key: 'split', label: 'Split scene at cursor', sub: 'Previews before anything moves', right: formatKeys('⌘⇧B'), run: splitAtCursor},
       Boolean(repository && !standalone?.active) && {key: 'new-scene', label: 'New scene', sub: 'Opens Add scene or manuscript setup', run: () => { void newWriting(); }},
-      proposals.supported && Boolean(repository||standalone?.active) && {key: 'proposals', label: 'Revisions', sub: 'All external and in-app revisions with before/after diffs', run: () => { void openRevisions(); }},
+      proposals.supported && Boolean(repository||standalone?.active) && {key: 'proposals', label: 'Review changes', sub: 'All external and in-app revisions with before/after diffs', run: () => { void openRevisions(); }},
       {key: 'appearance', label: 'Appearance', sub: 'Theme, accent, fonts, size, spacing', right: formatKeys('⌘,'), run: () => { void openAppearance(); }},
       {key: 'larger', label: 'Larger text', right: formatKeys('⌘='), run: () => setZoom('in')},
       {key: 'smaller', label: 'Smaller text', right: formatKeys('⌘−'), run: () => setZoom('out')},
@@ -1966,7 +1966,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       Boolean(drafting.state?.revision) && {key: 'legacy', label: 'Copy legacy scenes…', sub: 'Independent copies; the old manuscript is unchanged', run: () => drafting.importRepository('copy')},
       drafting.canUndo && {key: 'undo-structure', label: 'Undo last manuscript change', run: () => drafting.undoLastChange()},
       !draftingEntry.hidden && {key: 'drafting', label: 'Show library', run: () => { showProject(); void openDrafting(); }},
-      {key: 'word-counts', label: 'Word counts…', sub: 'Scene, group and whole manuscript, including unsaved text', run: () => wordCounts?.open()},
+      {key: 'word-counts', label: 'Word counts…', sub: 'Scene, chapter and whole manuscript, including unsaved text', run: () => wordCounts?.open()},
       {key: 'goal', label: 'Set daily goal…', sub: writingSummary ? `Currently ${writingSummary.goal.toLocaleString()} words` : '', run: () => toggleGoal(true)},
       {key: 'navigation', label: 'Toggle navigation drawer', right: formatKeys('⌘\\'), run: () => navigation.toggle()},
       Boolean(repository) && {key: 'files', label: 'Show source files', run: () => { showNavView('files'); navigation.select(); }},
@@ -2115,7 +2115,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     if(!repository&&standalone?.supported){queueMicrotask(()=>{if(!repository&&!disposed)void startInitialSession();});return;}
     const welcome = el('div', '', 'welcome');
     welcome.append(el('p', repository ? repository.name : 'Heinlein Studio', 'eyebrow'), el('h2', repository ? 'A quiet place to write' : 'A quiet place to write'),
-      el('p', repository ? 'Pick a scene to start writing. Markdown source is preserved exactly. Document details are tucked away above the writing area.' : 'Choose a GitHub repository to work on your writing. Local folders and standalone Drafts are also available.', 'empty'));
+      el('p', repository ? 'Pick a scene from the list to start writing, or add a new scene. Your words are saved as plain text files you can open in any app.' : 'Open a folder on this Mac to keep your writing in, or start a new draft. GitHub is optional, for sharing and backup.', 'empty'));
     if(repository)welcome.append(button('New scene',()=>{void newWriting();}));
     if(!repository&&projectLibrary.supported)welcome.append(button('Open Projects',()=>void projectLibrary.open()));
     if (!repository && core.available()&&!projectLibrary.supported) welcome.append(button('Choose a GitHub repository…', () => {void github.open(true);}, 'primary github-welcome-entry'),button('Open a local folder…',()=>{void selectRepository(()=>core.pickRepository());}));
@@ -2420,7 +2420,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       if (recoveryError) showRecoveryReadFailure(doc, recoveryError.error);
       else if (!recoveryPending) {
         // The path and size are in Document details; a writer does not need them announced on every open.
-        status.textContent = assembled?`${assembled.chapter.title} · ${assembled.parts.length} source sheets`:'';
+        status.textContent = assembled?`${assembled.chapter.title} · ${assembled.parts.length} source scenes`:'';
         if (draft) await clearRecovery(draft, repositoryId, documentEpoch);
       }
       if(!recoveryError&&!recoveryPending)void refreshSharing();
@@ -2446,9 +2446,9 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     const sourceKind = sceneInfo || currentBook?.volumes.some(volume => volume.chapters.some(chapter => chapter.scenes.some(scene => scene.path === doc.path))) ? 'Source scene' : 'Source file';
     const title = el('h2', assembled?.chapter.title || sceneInfo?.title || basename(doc.path).replace(/\.(?:md|markdown)$/i, ''), 'page-title');
     title.tabIndex = -1;
-    const source = el('p', assembled?`${assembled.chapter.title} · ${assembled.parts.length} sheets`:doc.path, 'path');
+    const source = el('p', assembled?`${assembled.chapter.title} · ${assembled.parts.length} scenes`:doc.path, 'path');
     const documentRole=el('span',assembled?'Editing chapter':doc.generatedCompatibility?'Reading assembled source':/\.(md|markdown)$/i.test(doc.path)||(/\.txt$/i.test(doc.path)&&placedText?.repositoryId===repository?.id&&placedText?.path===doc.path)?'Editing':'Reading source','document-role');
-    const badge = el('p', assembled?'Chapter manuscript · Editable source sheets':doc.generatedCompatibility ? 'Assembled chapter · Revise its source scenes' : 'Source file · Read-only', 'badge');
+    const badge = el('p', assembled?'Chapter manuscript · Editable source scenes':doc.generatedCompatibility ? 'Assembled chapter · Revise its source scenes' : 'Source file · Read-only', 'badge');
     const metadata = el('details', '', 'metadata');
     metadata.append(el('summary', 'Document details'), source, el('p', `${doc.sizeBytes.toLocaleString()} bytes · Raw UTF-8 source`), el('pre', doc.frontmatter ?? 'No frontmatter', 'frontmatter'));
     const text = el('pre', doc.text, 'source-text');
@@ -2477,13 +2477,13 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       questionButton.title = 'Ask OpenAI while drafting, with only the context you choose';
       const askDrafting = button('Ask Heinlein about selection', () => {void askDraftingSelection();}, 'source-only'); askDrafting.disabled = true;
       askDrafting.setAttribute('aria-keyshortcuts', 'Control+Alt+Enter Meta+Alt+Enter');
-      askDrafting.title = 'Capture the selected passage into Questions (Cmd/Ctrl+Alt+Enter). Nothing is sent automatically.';
+      askDrafting.title = 'Capture the selected passage into Ask Heinlein (Cmd/Ctrl+Alt+Enter). Nothing is sent automatically.';
       const split = button('Split scene at cursor', splitAtCursor, 'source-only');
       split.setAttribute('aria-haspopup', 'dialog'); split.setAttribute('aria-keyshortcuts', 'Control+Shift+B Meta+Shift+B Control+Shift+Enter Meta+Shift+Enter');
       split.title = 'Split scene at cursor (Cmd/Ctrl+Shift+B)';
       split.disabled = !drafting.supported||!drafting.state||!!drafting.state.recoveryRequired||!(/\.(md|markdown)$/i.test(doc.path));
-      const backToSheets = button('Back to sheets', () => showProject(), 'back-to-sheets');
-      const libraryReview = button('Review library sheets…', () => writerAction(reviewLibrary)); libraryReview.disabled = !reviewPanel?.librarySupported || !sceneInfo;
+      const backToSheets = button('Back to scenes', () => showProject(), 'back-to-sheets');
+      const libraryReview = button('Review library scenes…', () => writerAction(reviewLibrary)); libraryReview.disabled = !reviewPanel?.librarySupported || !sceneInfo;
       if (sceneInfo) toolbar.append(backToSheets);
       libraryReviewEntry.disabled=libraryReview.disabled;
       toolbar.append(questionButton, split, saveButton, button('Undo', () => sourceAction(()=>editor?.undo()), 'source-only'), button('Redo', () => sourceAction(()=>editor?.redo()), 'source-only'), button('Find', () => sourceAction(()=>editor?.find()), 'source-only'), dirtyBadge);
@@ -2566,14 +2566,14 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     title.focus({ preventScroll: true });chatRail.refresh();
   }
   function renderAssembledChapter(assembled: AssembledChapter, text: HTMLElement) {
-    const sourceHint = 'Edit this chapter as one manuscript. Changes save to the original sheets; --- breaks retain their sheet boundaries.';
+    const sourceHint = 'Edit this chapter as one manuscript. Changes save to the original scenes; --- breaks retain their scene boundaries.';
     const explanation = el('p', sourceHint, 'muted');
     const toolbar = el('div', '', 'editor-toolbar assembled-toolbar');
-    const revise = button('Revise source passage', () => { void reviseSelection(); }, 'primary source-only');
+    const revise = button('Revise', () => { void reviseSelection(); }, 'primary source-only');
     revise.disabled = true;
     const host = el('div', '', 'markdown-editor assembled-editor');
     const sources = el('details', '', 'chapter-sources'); sources.open = true;
-    sources.append(el('summary', 'Source sheets'));
+    sources.append(el('summary', 'Source scenes'));
     for (const [index, part] of assembled.parts.entries()) sources.append(button(`Open source scene ${index + 1} · ${basename(part.document.path)}`, () => { void showDocument(part.document.path); }));
     const reviewChapter = button('Review chapter', () => writerAction(() => { void reviewPanel?.reviewChapter(); }), 'primary review-chapter-action');
     reviewChapter.title = 'Runs mechanical, story/clarity, and all saved custom agents, then consolidation. Sends this chapter to your selected ChatGPT account and model.';
@@ -2612,7 +2612,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     },message=>{status.textContent=message;}))});
     else for(const issue of assembled.recoveryNotices??[])explanation.after(button(`${issue.message} Open ${issue.path}`,()=>{void showDocument(issue.path);}));
     reader.view.dispatch({effects: StateEffect.appendConfig.of([reviewMarks(),typingChrome.extension])});
-    mountDocumentView(toolbar, host, reader.view, () => ({text: reader.text(), ranges: (currentChapter??assembled).parts.map((part,index,parts) => ({from:index?parts[index-1].to:part.from,to:part.to,path:part.document.path}))}), mode => { explanation.textContent = mode === 'reading' ? 'Reading the current chapter. Switch to Source to edit its sheets together.' : sourceHint; });
+    mountDocumentView(toolbar, host, reader.view, () => ({text: reader.text(), ranges: (currentChapter??assembled).parts.map((part,index,parts) => ({from:index?parts[index-1].to:part.from,to:part.to,path:part.document.path}))}), mode => { explanation.textContent = mode === 'reading' ? 'Reading the current chapter. Switch to Source to edit its scenes together.' : sourceHint; });
     reader.view.contentDOM.setAttribute('aria-label', 'Chapter manuscript');
     reader.view.contentDOM.setAttribute('aria-readonly', String(!writer));
     reader.view.contentDOM.tabIndex = 0;

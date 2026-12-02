@@ -7,8 +7,8 @@ for (const scale of [100, 200]) test(`unopened sheets show accessible cached pre
   await page.evaluate(scale=>{document.documentElement.style.fontSize=`${scale}%`;document.documentElement.dataset.theme='contrast';},scale);
   const toggle=page.locator('.navigation-toggle');
   if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
-  const first=page.getByRole('button',{name:'First sheet',exact:true});
-  const second=page.getByRole('button',{name:'Second sheet',exact:true});
+  const first=page.getByRole('button',{name:'First scene',exact:true});
+  const second=page.getByRole('button',{name:'Second scene',exact:true});
   const preview=page.locator('.scene-excerpt[data-path="ms/second.md"]');
   await expect(preview).toHaveText('Synthetic opening.');
   await expect(preview).toBeVisible();

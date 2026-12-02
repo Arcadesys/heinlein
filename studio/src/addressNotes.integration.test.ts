@@ -30,7 +30,7 @@ describe('Studio Address notes', () => {
     app = mountStudio(document.body, bridge()); await app.selectRepository(async () => session); await app.showDocument('ms/scene.md');
     expect(action().textContent).toBe('Address 2 notes');
     expect(document.querySelectorAll('.selection-hint')).toHaveLength(1);
-    expect([...document.querySelectorAll('.selection-hint .selection-hint-label')].map(n => n.textContent)).toEqual(['Ask Heinlein', 'Suggest revision', 'Add note', 'Address notes']);
+    expect([...document.querySelectorAll('.selection-hint .selection-hint-label')].map(n => n.textContent)).toEqual(['Ask Heinlein', 'Revise', 'Add note', 'Address notes']);
     expect(action().getAttribute('aria-label')).toContain('2 notes in this scene');
     view().dispatch({changes: {from: view().state.doc.length, insert: 'Then. {>>more<<}\n'}});
     expect(action().textContent).toBe('Address 3 notes');

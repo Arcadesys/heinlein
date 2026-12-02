@@ -25,15 +25,15 @@ export function createSelectionAskAction(view: EditorView, hooks: SelectionAskHo
   const element = document.createElement('button'); element.type = 'button'; element.textContent = 'Ask Heinlein';
   element.className = 'selection-ask-action'; element.hidden = true;
   element.setAttribute('aria-label', 'Ask Heinlein about highlighted passage');
-  element.title = 'Capture this selection into Questions. Nothing is sent until you choose Send.';
+  element.title = 'Capture this selection into Ask Heinlein. Nothing is sent until you choose Send.';
   if (hooks.keys) element.dataset.keys = hooks.keys;
   // A portal avoids the app's size-containment changing fixed-position coordinates.
   document.body.append(element);
   let extras: HTMLElement | null = null; let words: HTMLElement | null = null;
   if (hooks.revise) {
     extras = document.createElement('div'); extras.className = 'selection-ask-extras'; extras.hidden = true;
-    const revise = document.createElement('button'); revise.type = 'button'; revise.textContent = 'Suggest revision';
-    revise.title = 'Open Questions in Suggest revision mode for this selection. Nothing is sent until you choose Send.';
+    const revise = document.createElement('button'); revise.type = 'button'; revise.textContent = 'Revise';
+    revise.title = 'Open Ask Heinlein in Revise mode for this selection. Nothing is sent until you choose Send.';
     words = document.createElement('span'); words.className = 'selection-words';
     extras.append(revise);
     if (hooks.note) {

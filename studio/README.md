@@ -328,9 +328,9 @@ No Git commit, pull, checkout or push is performed.
 The current writing must pass its existing save/recovery checks before switching.
 Use the Library’s **New scene** action to add writing to a project instead.
 
-Standalone drafts have **Heinlein**, **Review draft**, and **Revisions**. Opening
+Standalone drafts have **Heinlein**, **Review draft**, and **Review changes**. Opening
 these keeps the draft locally and prepares its own review identity, without
-creating a project or sending text. Choose **Ask**, **Suggest edits**, or
+creating a project or sending text. Choose **Ask**, **Revise**, or
 **Run review** to send the displayed text through your connected account.
 Accepted revisions update only that draft, with source and writer-lease checks;
 its independent copies are unchanged. Saved review history stays with the draft.
@@ -339,7 +339,7 @@ The page fills the window. Everything else floats: a status pill at the top
 (project, scene, word count, save state, daily goal, proposals), the file browser,
 manuscript outline, and scene passages in one tabbed navigation drawer on the left (Cmd/Ctrl+\
 opens or closes it; Left/Right and Home/End switch tabs, Escape closes the drawer),
-and Questions as a card docked right while the page stays full width behind it.
+and Ask Heinlein as a card docked right while the page stays full width behind it.
 Hover over the Manuscript tab while dragging a repository file to reveal its
 existing import targets; imports still require their usual preview and confirmation.
 The pill fades while you type and returns when the pointer moves.
@@ -348,7 +348,7 @@ While you type in a project source document, its document tabs, Markdown editor
 tools, and saved split actions slide into a compact **Tabs and tools** row. Click
 that button or press **Escape** to restore them without leaving the writer. Tab
 restores the controls before keyboard navigation. Editor search, completion and
-IME cancellation keep their existing Escape behavior. Typing in Questions or
+IME cancellation keep their existing Escape behavior. Typing in Ask Heinlein or
 settings does not hide the tools; Reading and document changes restore them.
 The manuscript keeps its width and line wrapping. Scrolled writing stays anchored
 when it fits within the resized pane; the caret stays visible. Save/error notices
@@ -366,9 +366,9 @@ motion uses an immediate transition.
   snapshots require a new search. Search is local, cancelable and bounded, with
   skipped scenes and partial results reported. **Cmd/Ctrl+F** still finds within
   the current scene. See [the search contract](../docs/architecture/studio-manuscript-search.md).
-- **Cmd/Ctrl+J** captures the highlighted passage into Questions, or opens and
-  closes Questions when nothing is highlighted. Highlighting text also shows a
-  small toolbar: Ask Heinlein, Suggest revision, and the selection's word count.
+- **Cmd/Ctrl+J** captures the highlighted passage into Ask Heinlein, or opens and
+  closes Ask Heinlein when nothing is highlighted. Highlighting text also shows a
+  small toolbar: Ask Heinlein, Revise, and the selection's word count.
   Nothing is sent until you press Send.
 - **Cmd/Ctrl+,** opens Appearance: four themes (Arcades, Midnight, Paper, High
   contrast), four accents, interface/text/monospace fonts with one-click presets
@@ -391,7 +391,7 @@ private. Configure each assistant once with the server's `--studio-selection` la
 the same running server follows confirmed project changes and invalidates old
 snapshots. See the launch instructions below for the one-time setup.
 
-The **Revisions** button lists external proposals, saved in-app suggestions,
+The **Review changes** button lists external proposals, saved in-app suggestions,
 and decision history for the selected repository. Save and resolve recovery
 first. Inspect the displayed diff, then choose **Accept** once to apply it.
 **Details** opens optional scene context. Changed comparisons must be refreshed
@@ -503,7 +503,7 @@ handle-based filesystem implementation and equivalent tests.
 
 Highlight one passage in an editable scene and choose **Ask about selection**.
 This separate dialog prepares a question for manual copy/paste into ChatGPT and
-sends nothing automatically. For connected, read-only Q&A, use the Questions panel below. Optional nearby context
+sends nothing automatically. For connected, read-only Q&A, use the Ask Heinlein panel below. Optional nearby context
 starts off and is previewed before copying. You can paste a proposed replacement,
 review it, and explicitly apply it to the working draft. Changed text, selection,
 scene, recovery or session state prevents stale application. The regular local
@@ -515,7 +515,7 @@ for exact anchors, clipboard considerations and integration limits.
 ## Drafting questions with ChatGPT or Claude
 
 Highlight a passage and choose the contextual **Ask Heinlein** button to open the
-**Questions** side panel with that exact selection captured. This prepares your
+**Ask Heinlein** side panel with that exact selection captured. This prepares your
 question; it does not send it. The panel also opens from the toolbar without
 sharing any manuscript context. Choose
 **Continue with ChatGPT**, review the plan-use permission in your system browser,
@@ -525,7 +525,7 @@ are determined by OpenAI; Heinlein does not silently switch to API-key billing.
 Context starts empty. Capture a selection or the current scene only when you want
 to include it, inspect the exact context/history preview, then choose **Send to
 OpenAI**. You can keep writing and saving while the answer is pending. Ask returns
-advice. Choose **Suggest revision** explicitly for a proposed edit to a clean saved
+advice. Choose **Revise** explicitly for a proposed edit to a clean saved
 selection. Review the exact pending proposal, then choose Accept
 or reject it. Changed source or dirty/recovery conflicts block application. Accepted
 changes keep attributed receipts and the existing guarded, same-session revert.
@@ -539,7 +539,7 @@ See [drafting question boundaries](../docs/architecture/studio-drafting-question
 
 ### Using Claude instead of ChatGPT
 
-Ask, Suggest revision and Review can be answered by **Claude** instead. Open the
+Ask, Revise and Review can be answered by **Claude** instead. Open the
 connection settings (**Account & model**), choose **Claude** under **Answer with**,
 paste an Anthropic API key and choose **Save key**.
 
@@ -568,7 +568,7 @@ Saved reviews resume only with the provider, key and model they started with.
 
 Open **Appearance → Vibecode theme**. Describe the aesthetic, review the exact
 outgoing prompt, and choose **Generate theme candidate**. Generation uses the
-account/model explicitly selected in Questions and its plan allowance. Nothing
+account/model explicitly selected in Ask Heinlein and its plan allowance. Nothing
 from the manuscript, selection, or conversation is included. There are no
 automatic retries, model/account changes, or billing fallbacks. Connection and
 empty-answer failures remain visible; issue [#22](https://github.com/Arcadesys/heinlein/issues/22)
@@ -650,7 +650,7 @@ native WebKit persistence, screen-reader acceptance or resolution of issue #22.
 **Highlight to see what you can do.** In a scene or an assembled chapter,
 highlighting a passage shows a large box beside it. Each action shows its
 shortcut and one line on what it does: **Ask Heinlein ⌘J** (advice, nothing
-changes), **Suggest revision ⌘⇧J** (a proposed edit you accept or reject),
+changes), **Revise ⌘⇧J** (a proposed edit you accept or reject),
 **Add note ⌘⌥M**, and **Address notes ⌘⌥⇧M** when the highlight holds a note.
 Escape hides the box.
 
@@ -664,7 +664,7 @@ whole scene. Notes stay in your source and are left out of every export.
 (the button shows how many notes the scene has), the command palette entry, or
 **Cmd/Ctrl+Option+Shift+M**. Studio selects the annotated paragraphs (or your
 highlighted passage, if it holds a note) and fills in a fixed request in
-Suggest revision mode. Nothing is sent until you send it.
+Revise mode. Nothing is sent until you send it.
 
 The revision is notes-only. Heinlein is told to change only what each note asks
 for and to fix nothing else. Studio also checks the answer: if any change touches

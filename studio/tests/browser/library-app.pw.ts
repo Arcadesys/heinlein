@@ -7,7 +7,7 @@ test('project tree and writing area stay within their workspace at enlarged text
  await page.goto('/tests/browser/library-app.html');
  await page.evaluate(()=>{document.documentElement.style.fontSize='200%';});
  await openDrawer(page);
- await page.getByRole('button',{name:'First sheet',exact:true}).click();
+ await page.getByRole('button',{name:'First scene',exact:true}).click();
  const geometry=await page.evaluate(()=>{
   const rect=(selector:string)=>document.querySelector(selector)!.getBoundingClientRect();
   const workspace=rect('.workspace'),nav=rect('.navigator'),preview=rect('.preview'),tree=rect('.library-tree');
@@ -24,11 +24,11 @@ test('full app navigates the project tree and editor',{tag:'@smoke'},async({page
  await openDrawer(page);
  await expect(page.locator('.navigator [role="tab"]')).toHaveCount(0);
  await expect(page.locator('.tree-project h2')).toHaveText('Synthetic book');
- await page.getByRole('button',{name:'First sheet',exact:true}).click();
+ await page.getByRole('button',{name:'First scene',exact:true}).click();
  await expect(page.getByRole('textbox',{name:'Markdown editor'})).toBeVisible();
  await expect(page.locator('.preview .path')).toBeHidden();
- if((await page.viewportSize())!.width<=1000){await page.getByRole('button',{name:'Document actions',exact:true}).click();await page.getByRole('button',{name:'Editing actions',exact:true}).click();await page.getByRole('button',{name:'Back to sheets'}).click(); await expect(page.getByRole('button',{name:'First sheet',exact:true})).toBeVisible();}
- await expect(page.getByRole('button',{name:'First sheet',exact:true})).toHaveAttribute('aria-current','true');
+ if((await page.viewportSize())!.width<=1000){await page.getByRole('button',{name:'Document actions',exact:true}).click();await page.getByRole('button',{name:'Editing actions',exact:true}).click();await page.getByRole('button',{name:'Back to scenes'}).click(); await expect(page.getByRole('button',{name:'First scene',exact:true})).toBeVisible();}
+ await expect(page.getByRole('button',{name:'First scene',exact:true})).toHaveAttribute('aria-current','true');
  expect((await new AxeBuilder({page}).include('.workspace').analyze()).violations).toEqual([]);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
 });
@@ -36,8 +36,8 @@ for(const zoom of [75,100,200])test(`row menus have names, generous targets and 
  await page.goto('/tests/browser/library-app.html');
  await page.evaluate(async zoom=>{document.documentElement.dataset.zoom=String(zoom);await document.fonts.ready;},zoom);
  await openDrawer(page);
- const more=page.locator('summary[aria-label="Actions for First sheet"]');
- await more.focus(); await expect(more).toBeFocused(); await expect(more).toHaveAttribute('title','Actions for First sheet');
+ const more=page.locator('summary[aria-label="Actions for First scene"]');
+ await more.focus(); await expect(more).toBeFocused(); await expect(more).toHaveAttribute('title','Actions for First scene');
  const samples=[];
  // CDP quads use fractional coordinates. Retain the actual accessibility
  // minimum under fractional translations rather than relaxing the assertion.
@@ -53,7 +53,7 @@ for(const zoom of [75,100,200])test(`row menus have names, generous targets and 
  const focus=await more.evaluate(node=>{const style=getComputedStyle(node);return {outline:style.outlineStyle,shadow:style.boxShadow,opacity:style.opacity};});
  expect(focus.outline!=='none'||focus.shadow!=='none').toBe(true); expect(focus.opacity).toBe('1');
  await page.keyboard.press('Enter');
- const menu=page.getByRole('group',{name:'Actions for First sheet'}); await expect(menu).toBeVisible();
+ const menu=page.getByRole('group',{name:'Actions for First scene'}); await expect(menu).toBeVisible();
  await expect(menu.getByRole('button',{name:'Rename…'})).toBeFocused();
  expect((await new AxeBuilder({page}).include('.row-menu-items').analyze()).violations).toEqual([]);
  await page.keyboard.press('Escape'); await expect(menu).toBeHidden(); await expect(more).toBeFocused();
@@ -63,16 +63,16 @@ for(const zoom of [75,100,200])test(`row menus have names, generous targets and 
 test('library review picker separates context and target without sending',async({page})=>{
  await page.goto('/tests/browser/library-app.html');
  await openDrawer(page);
- await page.getByRole('button',{name:'First sheet',exact:true}).click();
+ await page.getByRole('button',{name:'First scene',exact:true}).click();
  await openHeinleinReview(page);await page.getByRole('region',{name:'Heinlein Review'}).getByRole('button',{name:/^Several sheets…/}).click();
  const dialog=page.getByRole('dialog',{name:'Choose revision context and targets'});
- await dialog.getByRole('group',{name:'Additional context sheets'}).getByRole('checkbox',{name:'Second sheet'}).check();
+ await dialog.getByRole('group',{name:'Additional context scenes'}).getByRole('checkbox',{name:'Second scene'}).check();
  expect((await new AxeBuilder({page}).include('dialog[aria-label="Choose revision context and targets"]').analyze()).violations).toEqual([]);
  await dialog.getByRole('button',{name:'Prepare review'}).click();
  const review=page.getByRole('region',{name:'Heinlein Review'}); await expect(review).toBeVisible();
  await expect(review.locator('.review-send-summary')).toHaveText(/^Sends 1 sheet \+ 1 context · /);
- await expect(review.getByRole('checkbox',{name:/Suggest edits in ms\/first.md/})).toBeChecked();
- await expect(review.getByRole('checkbox',{name:/Suggest edits in ms\/second.md/})).not.toBeChecked();
+ await expect(review.getByRole('checkbox',{name:/Revise in ms\/first.md/})).toBeChecked();
+ await expect(review.getByRole('checkbox',{name:/Revise in ms\/second.md/})).not.toBeChecked();
  expect((await new AxeBuilder({page}).include('.heinlein-review-panel').analyze()).violations).toEqual([]);
 });
 test('library reflows with enlarged text and retains a visible focus indicator',async({page})=>{
@@ -90,9 +90,9 @@ test('groups collapse and expand in place and keep focus',async({page})=>{
  await openDrawer(page);
  const group=page.locator('[data-expand-group="g"]'); await expect(group).toHaveAttribute('aria-expanded','true');
  await group.click(); await expect(group).toHaveAttribute('aria-expanded','false'); await expect(group).toBeFocused();
- await expect(page.getByRole('button',{name:'First sheet',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'First scene',exact:true})).toHaveCount(0);
  await page.keyboard.press('Enter'); await expect(group).toHaveAttribute('aria-expanded','true');
- await expect(page.getByRole('button',{name:'First sheet',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'First scene',exact:true})).toBeVisible();
 });
 test('source files open from the project menu and hide support, generated output and empty folders',async({page})=>{
  await page.goto('/tests/browser/library-app.html');
