@@ -1322,3 +1322,18 @@ body:has(.question-panel-integrated) .selection-ask-action, body:has(.question-p
 .note-dialog-label { display: grid; gap: .35rem; font-weight: 600; }
 .note-dialog-input { width: 100%; font: inherit; font-weight: 400; resize: vertical; }
 .note-dialog .dialog-actions { display: flex; gap: .5rem; justify-content: flex-end; margin-top: .75rem; }
+
+/* Action box beside highlighted text. Large, high-contrast text; each shortcut
+   is printed, never shown by colour alone. Fixed-position, so text never reflows. */
+.selection-hint { position: fixed; z-index: 101; display: grid; grid-template-columns: repeat(2, minmax(0, 15rem)); max-width: calc(100vw - 16px); background: var(--surface); border: 2px solid var(--fg); border-radius: var(--radius-sm); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); }
+@media (max-width: 560px) { .selection-hint { grid-template-columns: minmax(0, 1fr); } }
+.selection-hint[hidden], .selection-hint button[hidden] { display: none; }
+.selection-hint button { display: flex; flex-direction: column; align-items: stretch; gap: .25rem; min-height: 64px; padding: .6rem .9rem; border: 0; border-radius: 0; background: transparent; color: var(--fg); text-align: left; outline-offset: -3px; box-shadow: inset 0 0 0 1px var(--fg); }
+.selection-hint-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.selection-hint-label { font: 700 1.125rem/1.3 var(--font-ui, var(--ui-fallback)); }
+.selection-hint-line { font: 400 1rem/1.35 var(--font-ui, var(--ui-fallback)); color: var(--fg); }
+.selection-hint button:hover .selection-hint-label { text-decoration: underline; }
+.selection-hint button:hover { background: var(--surface-hover); }
+.selection-hint button:focus-visible { outline: 3px solid var(--accent); }
+.selection-hint kbd { font: 600 1rem/1 var(--font-mono); color: var(--fg); border: 1px solid var(--fg); border-radius: 4px; padding: .2rem .4rem; white-space: nowrap; }
+.studio.writing-controls-hidden .selection-hint { visibility: hidden; pointer-events: none; }

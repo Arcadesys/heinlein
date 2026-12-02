@@ -1,4 +1,5 @@
 import {readThreads,putThread,removeThread,type WriterThread,type ThreadScope} from './threadStore';
+import {ADDRESS_NOTES_QUESTION, notesRemaining} from './authorComments';
 import {conversationKey,loadConversation,saveConversation} from './questionHistoryStore';
 import {createQuestionComparison, createQuestionDiffChips} from './questionDiff';
 import type {ProposalReview} from './localCore';
@@ -712,7 +713,8 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     if (problem) {status.textContent = problem; update(); return;}
     if (!globalThis.crypto?.randomUUID) {status.textContent = 'A secure request identifier is unavailable. Reopen Studio before sending.'; return;}
     const revising = mode.value === 'revision'; const capturedContext = contextVersion;
-    const request: QuestionRequest = {requestId: crypto.randomUUID(), question: question.value, context, history: outgoingHistory()};
+    const notesOnly = revising && question.value === ADDRESS_NOTES_QUESTION;
+    const request: QuestionRequest = {requestId: crypto.randomUUID(), question: question.value, context, history: outgoingHistory(), ...(notesOnly ? {notesOnly: true} : {})};
     const binding: QuestionConnection = {generation: configuration.generation, accountId: configuration.activeAccountId!, model: configuration.model!};
     const epoch = ++version; let snapshot: SelectionQuestionSnapshot | undefined;
     preparing = true;
@@ -757,7 +759,13 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
       persist(); renderTranscript(); if (unified) body.scrollTop = body.scrollHeight;
       const latest = transcript.lastElementChild as HTMLElement | null;
       if (latest && !integrated && !element.hidden) conversation.scrollTop += latest.getBoundingClientRect().top - conversation.getBoundingClientRect().top - 20;
-      status.textContent = revision ? 'Suggested revision recorded. Review it or reject it below. Your manuscript has not been changed.' : answer.incomplete ? 'OpenAI returned an incomplete answer. It is marked below; nothing was retried automatically.' : 'Answer ready. Your manuscript has not been changed.';
+      const kept = notesOnly && snapshot ? notesRemaining(snapshot.selectedText, revision ? revision.replacementText : snapshot.selectedText) : null;
+      if (kept) {
+        const addressed = kept.before - kept.after;
+        status.textContent = revision
+          ? `Heinlein addressed ${addressed} of ${kept.before} note${kept.before === 1 ? '' : 's'}. Review the change below, then Accept or Reject it. Addressed notes are removed only when you accept. Your manuscript has not been changed.`
+          : 'Heinlein proposed no changes for these notes. Your notes and manuscript are unchanged.';
+      } else status.textContent = revision ? 'Suggested revision recorded. Review it or reject it below. Your manuscript has not been changed.' : answer.incomplete ? 'OpenAI returned an incomplete answer. It is marked below; nothing was retried automatically.' : 'Answer ready. Your manuscript has not been changed.';
     } catch (error) { if (live() && version === epoch) {status.textContent = errorMessage(error); if (!streaming.hidden) { streamingLabel.textContent = `${org()} · Interrupted preview · Not added to history`; streaming.setAttribute('aria-busy', 'false'); } void checkStatus();} }
     finally { if (live() && version === epoch) {preparing = false; pending = null; pendingRevision = false; update();} }
   }
@@ -942,6 +950,16 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     close: () => integrated ? collapse() : close(true),
     activatePassage, passageItems, presentReview, collapse,
     activity: () => pending || preparing ? 'Asking…' : turns.length ? 'Answer ready' : '',
+    /** Fill in the fixed "address notes" request for the captured passage. Nothing is sent. */
+    presetAddressNotes() {
+      if (disposed || !live() || pending || preparing) return false;
+      if (mode.value !== 'revision' && !mode.disabled) { mode.value = 'revision'; mode.dispatchEvent(new Event('change')); }
+      if (mode.value !== 'revision' || !target) return false;
+      question.value = ADDRESS_NOTES_QUESTION; update();
+      status.textContent = 'Ready to address your notes. Heinlein may change only the paragraphs you annotated. Nothing is sent until you send it.';
+      const go = [suggestButton, send].find(node => node.isConnected && !node.hidden && !node.disabled); go?.focus({preventScroll: true});
+      return true;
+    },
     /** Switches Ask / Suggest revision exactly as choosing it from the Response mode menu. */
     setMode(value: 'ask' | 'revision') { if (mode.value !== value && !mode.disabled) { mode.value = value; mode.dispatchEvent(new Event('change')); } },
     clear: () => close(), destroy: () => {close(); headerObserver?.disconnect(); textObserver.disconnect(); window.removeEventListener('resize', presentation); layoutQuery?.removeEventListener?.('change', presentation); disposed = true; element.remove();},

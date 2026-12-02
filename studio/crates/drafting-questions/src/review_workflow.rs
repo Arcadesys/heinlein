@@ -2159,6 +2159,7 @@ mod retry_tests {
                 question: "Check".into(),
                 context: "Rain".into(),
                 history: vec![],
+                notes_only: false,
             };
             let mut flight = service.reserve(&request, "account").unwrap().0;
             let (change, rx) = watch::channel(false);

@@ -8,6 +8,7 @@ pub(super) fn request(id: &str) -> QuestionRequest {
         question: "What could happen next?".into(),
         context: String::new(),
         history: vec![],
+        notes_only: false,
     }
 }
 
@@ -1494,7 +1495,10 @@ fn revision_diffs_keep_or_delete_author_comments_whole() {
     assert_eq!(
         apply_revision_diffs(
             source,
-            &[diff("new {>>wait, what / something more than this<<}", "unmade")]
+            &[diff(
+                "new {>>wait, what / something more than this<<}",
+                "unmade"
+            )]
         )
         .unwrap(),
         "The world was unmade today."
@@ -1547,4 +1551,71 @@ fn revision_parser_rejects_full_prose_and_invalid_patch_shapes() {
     )
     .unwrap();
     assert!(edits.is_empty());
+}
+
+async fn notes_only_revision(id: &str, response: &'static str) -> Result<String, QuestionError> {
+    let service = QuestionService::default();
+    let config = config();
+    let mut request = request(id);
+    request.notes_only = true;
+    let permit = service.reserve(&request, &config.account_id).unwrap();
+    service
+        .revise_with(
+            request,
+            "Rain fell. {>>colder<<}\n\nShe waited.\n".into(),
+            config,
+            permit,
+            move |_, _| async move { Ok(revision_bytes(response)) },
+            REQUEST_TIMEOUT,
+        )
+        .await
+        .map(|prepared| prepared.replacement.clone())
+}
+
+#[tokio::test]
+async fn notes_only_revision_changes_only_annotated_paragraphs() {
+    let addressed = notes_only_revision(
+        "notes-only-ok",
+        r#"{"explanation":"Made the rain colder.","edits":[{"original":"Rain fell. {>>colder<<}","replacement":"Sleet fell."}]}"#,
+    )
+    .await
+    .ok()
+    .unwrap();
+    assert_eq!(addressed, "Sleet fell.\n\nShe waited.\n");
+    let error = notes_only_revision(
+        "notes-only-outside",
+        r#"{"explanation":"Also tightened.","edits":[{"original":"She waited.","replacement":"She stood."}]}"#,
+    )
+    .await
+    .err()
+    .unwrap();
+    assert_eq!(error.code, "outsideNotes");
+}
+
+#[test]
+fn notes_only_requests_need_a_note_and_say_so_to_the_model() {
+    let mut request = request("notes-only-wire");
+    request.notes_only = true;
+    assert_eq!(
+        validate_revision_request(&request, "No notes here.")
+            .err()
+            .unwrap()
+            .code,
+        "noNotes"
+    );
+    let bytes = request_body_for(&request, "test-model", Some("Rain. {>>colder<<}")).unwrap();
+    let value: Value = serde_json::from_slice(&bytes).unwrap();
+    let instructions = value["instructions"].as_str().unwrap();
+    assert!(instructions.starts_with(REVISION_INSTRUCTIONS));
+    assert!(instructions.ends_with(NOTES_ONLY_INSTRUCTIONS));
+    // The flag is camelCase on the wire from the renderer and optional.
+    let parsed: QuestionRequest = serde_json::from_value(json!({
+        "requestId":"a","question":"q","context":"","history":[],"notesOnly":true
+    }))
+    .unwrap();
+    assert!(parsed.notes_only);
+    let parsed: QuestionRequest =
+        serde_json::from_value(json!({"requestId":"a","question":"q","context":"","history":[]}))
+            .unwrap();
+    assert!(!parsed.notes_only);
 }

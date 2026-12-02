@@ -86,7 +86,7 @@ export type QuestionProvider = 'openAi' | 'anthropic';
 export interface ClaudeConnection { configured: boolean; active: boolean; keyHint: string | null; models: QuestionModel[]; selectedModel: string | null }
 export interface QuestionConnection { generation: number; accountId: string; model: string }
 export interface QuestionMessage { role: 'user' | 'assistant'; text: string }
-export interface QuestionRequest { requestId: string; question: string; context: string; history: QuestionMessage[] }
+export interface QuestionRequest { requestId: string; question: string; context: string; history: QuestionMessage[]; /** Address-notes revision: only annotated paragraphs may change. */ notesOnly?: boolean }
 export interface QuestionRevisionTarget { repositoryId: string; path: string; sourceHash: string; fromUtf8: number; toUtf8: number; selectedText: string }
 export interface QuestionRevisionAnswer extends QuestionAnswer { proposalId: string; replacementText: string }
 export interface QuestionAnswer { requestId: string; text: string; model: string; inputTokens?: number | null; outputTokens?: number | null; incomplete: boolean }

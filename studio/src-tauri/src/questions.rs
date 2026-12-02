@@ -1062,6 +1062,7 @@ mod tests {
                 question: "Review this scene".into(),
                 context: String::new(),
                 history: vec![],
+                notes_only: false,
             };
             assert!(!service.was_cancelled(&request.request_id).unwrap());
             if before_admission {

@@ -23,7 +23,10 @@ pub const MAX_OUTPUT_TOKENS: u32 = 2_000;
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 #[macro_use]
 mod comments;
-pub use comments::{comments, edit_preserves_comments, stray_delimiters, COMMENT_INSTRUCTION};
+pub use comments::{
+    comments, edit_preserves_comments, has_notes, ranges_within_notes, stray_delimiters,
+    COMMENT_INSTRUCTION,
+};
 
 const MAX_RESPONSE_BYTES: usize = 256_000;
 const MAX_STREAM_BYTES: usize = 1_000_000;
@@ -43,6 +46,8 @@ const REVISION_INSTRUCTIONS: &str = concat!(
     comment_instruction!()
 );
 
+const NOTES_ONLY_INSTRUCTIONS: &str = " This is a notes-only revision. The author's {>> <<} comments are the only instructions. Change only what a comment asks for, in the paragraph that holds it; a comment that stands alone as its own paragraph speaks to the whole passage. Do not fix anything a comment does not mention: leave spelling, grammar, punctuation, style and every other sentence exactly as written. Delete each comment you fully address, delimiters included, inside the same edit. Leave a comment in place when you cannot address it, and name it in the explanation. Never add commentary to the manuscript.";
+
 mod anthropic;
 pub mod review;
 mod revision;
@@ -57,6 +62,10 @@ pub struct QuestionRequest {
     pub question: String,
     pub context: String,
     pub history: Vec<HistoryMessage>,
+    /// "Have Heinlein address notes": a revision that may change only the
+    /// paragraphs the author annotated, and only to carry out those notes.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub notes_only: bool,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -159,6 +168,14 @@ impl QuestionError {
 
     pub fn invalid_revision() -> Self {
         Self::new("invalidRevision", "Select one clean saved prose passage using complete Unicode characters and line endings, outside frontmatter, within the revision limits.")
+    }
+
+    pub fn no_notes() -> Self {
+        Self::new("noNotes", "This passage has no notes to address. Add a note first, then ask Heinlein to address it.")
+    }
+
+    pub fn outside_notes() -> Self {
+        Self::new("outsideNotes", "Heinlein proposed a change outside the paragraphs you annotated, so nothing was recorded and your manuscript was not changed. You can send the request again.")
     }
 
     pub fn usage_limited() -> Self {
@@ -413,6 +430,9 @@ pub fn validate_revision_request(
     {
         return Err(QuestionError::invalid_revision());
     }
+    if request.notes_only && !has_notes(selected) {
+        return Err(QuestionError::no_notes());
+    }
     Ok(())
 }
 
@@ -453,7 +473,9 @@ fn request_body_for(
     });
     let bytes = serde_json::to_vec(&ApiRequest {
         model,
-        instructions: if selected.is_some() {
+        instructions: if selected.is_some() && request.notes_only {
+            format!("{REVISION_INSTRUCTIONS}{NOTES_ONLY_INSTRUCTIONS}")
+        } else if selected.is_some() {
             REVISION_INSTRUCTIONS.to_owned()
         } else {
             format!("{} {} For Ask, sceneIndex 0 is the current supplied context. Only quote evidence and suggest edits from that context; if there is none, return no findings or edits.", INSTRUCTIONS, structured::INSTRUCTIONS)
@@ -779,7 +801,13 @@ impl QuestionService {
             result = tokio::time::timeout(timeout, transport(config, body)) => {
                 match result {
                     Ok(Ok(bytes)) => parse_revision(&request.request_id, &bytes)
-                        .and_then(|(answer, edits)| Ok((answer, apply_revision_diffs(&selected, &edits)?))),
+                        .and_then(|(answer, edits)| {
+                            let replacement = apply_revision_diffs(&selected, &edits)?;
+                            if request.notes_only && !edits_within_notes(&selected, &edits) {
+                                return Err(QuestionError::outside_notes());
+                            }
+                            Ok((answer, replacement))
+                        }),
                     Ok(Err(error)) => Err(error),
                     Err(_) => Err(QuestionError::timeout()),
                 }
@@ -1317,7 +1345,10 @@ impl ResponseBody {
 }
 
 /// Only a native, metadata-free PNG is accepted; there is no manuscript or conversation input.
-pub async fn describe_illustration(config: Configuration, png_base64: String) -> Result<String, QuestionError> {
+pub async fn describe_illustration(
+    config: Configuration,
+    png_base64: String,
+) -> Result<String, QuestionError> {
     let body = serde_json::to_vec(&serde_json::json!({
         "model": config.model(), "store": false, "stream": true, "max_output_tokens": 300,
         "instructions": "Draft concise, factual alt text for this book illustration. Return only the description. Describe visible content and readable labels. Avoid guessing identities or intent.",
@@ -1627,6 +1658,19 @@ struct RevisionDiff {
 
 /// Resolve every anchor against the immutable captured passage, never against
 /// earlier model edits. Ambiguous, overlapping or reordered anchors fail closed.
+/// Each edit's `original` already occurs exactly once (see `apply_revision_diffs`).
+fn edits_within_notes(selected: &str, edits: &[RevisionDiff]) -> bool {
+    let ranges: Option<Vec<_>> = edits
+        .iter()
+        .map(|edit| {
+            selected
+                .find(&edit.original)
+                .map(|from| (from, from + edit.original.len()))
+        })
+        .collect();
+    ranges.is_some_and(|ranges| ranges_within_notes(selected, &ranges))
+}
+
 fn apply_revision_diffs(selected: &str, edits: &[RevisionDiff]) -> Result<String, QuestionError> {
     let mut result = String::new();
     let mut cursor = 0;

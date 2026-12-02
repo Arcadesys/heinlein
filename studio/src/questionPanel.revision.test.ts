@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createQuestionPanel, questionBytes} from './questionPanel';
+import {ADDRESS_NOTES_QUESTION} from './authorComments';
 import type {LocalCore, QuestionRequest, QuestionRevisionAnswer, QuestionStatus} from './localCore';
 import type {SelectionQuestionState} from './selectionQuestion';
 const cryptoModule = 'node:crypto';
@@ -141,5 +142,30 @@ describe('explicit revision requests', () => {
   it('rejects incomplete or invalid revision results without offering review', async () => {
     const bridge = core(); bridge.suggestQuestionRevision.mockImplementation(async request => ({...answer(request), incomplete: true})); await start(bridge); mode('revision'); write(); button('Send to OpenAI').click();
     await vi.waitFor(() => expect(panel.element.textContent).toContain('revision response was incomplete')); expect(button('Review proposed revision')).toBeUndefined();
+  });
+});
+
+describe('Have Heinlein address notes', () => {
+  beforeEach(async () => {
+    const source = 'Rain fell. {>>colder<<}\n\nShe waited. {>>slower<<}';
+    const digest = await webcrypto.subtle.digest('SHA-256', new TextEncoder().encode(source));
+    state = {...state, source, sourceHash: [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join(''), from: 0, to: source.length};
+  });
+  it('fills the fixed request, sends it notes-only, and reports which notes were addressed', async () => {
+    const bridge = core();
+    bridge.suggestQuestionRevision.mockImplementation(async (request: QuestionRequest) => ({...answer(request), replacementText: 'Sleet fell.\n\nShe waited. {>>slower<<}'}));
+    await start(bridge);
+    expect(panel.presetAddressNotes()).toBe(true);
+    expect(document.querySelector<HTMLTextAreaElement>('[aria-label="Your drafting question"]')!.value).toBe(ADDRESS_NOTES_QUESTION);
+    expect(bridge.suggestQuestionRevision).not.toHaveBeenCalled();
+    button('Send to OpenAI').click(); await vi.waitFor(() => expect(button('Review proposed revision')).toBeDefined());
+    expect(bridge.suggestQuestionRevision.mock.calls[0][0].notesOnly).toBe(true);
+    expect(panel.element.textContent).toContain('Heinlein addressed 1 of 2 notes');
+    expect(review).not.toHaveBeenCalled();
+  });
+  it('sends an edited request as an ordinary suggestion', async () => {
+    const bridge = await start(); panel.presetAddressNotes(); write('Make it rhyme');
+    button('Send to OpenAI').click(); await vi.waitFor(() => expect(bridge.suggestQuestionRevision).toHaveBeenCalledTimes(1));
+    expect(bridge.suggestQuestionRevision.mock.calls[0][0].notesOnly).toBeUndefined();
   });
 });

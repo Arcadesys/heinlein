@@ -85,16 +85,107 @@ pub fn edit_preserves_comments(before: &str, after: &str) -> bool {
     stray_delimiters(after) <= stray_delimiters(before)
 }
 
+/// Paragraphs of `text` as byte ranges: runs of lines separated by one or
+/// more blank (whitespace-only) lines. Separators belong to no paragraph.
+fn paragraphs(text: &str) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let mut start: Option<usize> = None;
+    let mut end = 0;
+    let mut offset = 0;
+    for line in text.split_inclusive('\n') {
+        let content = line.trim_end_matches(['\n', '\r']);
+        if content.trim().is_empty() {
+            if let Some(from) = start.take() {
+                out.push((from, end));
+            }
+        } else {
+            start.get_or_insert(offset);
+            end = offset + content.len();
+        }
+        offset += line.len();
+    }
+    if let Some(from) = start {
+        out.push((from, end));
+    }
+    out
+}
+
+/// The author's notes scope a notes-only revision. A paragraph holding a note
+/// is in scope. A paragraph that is nothing but notes speaks to the whole
+/// passage, so then every paragraph is in scope. Returns None when the passage
+/// holds no complete note.
+fn noted_scope(text: &str) -> Option<Vec<(usize, usize, bool)>> {
+    let notes = spans(text);
+    if notes.is_empty() {
+        return None;
+    }
+    let paragraphs = paragraphs(text);
+    let mut whole = false;
+    let scoped: Vec<(usize, usize, bool)> = paragraphs
+        .iter()
+        .map(|&(from, to)| {
+            let inside: Vec<_> = notes
+                .iter()
+                .filter(|(a, b)| *a >= from && *b <= to)
+                .collect();
+            if !inside.is_empty() {
+                let mut rest = String::new();
+                let mut cursor = from;
+                for (a, b) in &inside {
+                    rest.push_str(&text[cursor..*a]);
+                    cursor = *b;
+                }
+                rest.push_str(&text[cursor..to]);
+                whole |= rest.trim().is_empty();
+            }
+            (from, to, !inside.is_empty())
+        })
+        .collect();
+    Some(
+        scoped
+            .into_iter()
+            .map(|(a, b, noted)| (a, b, noted || whole))
+            .collect(),
+    )
+}
+
+/// True when the passage holds at least one complete author note.
+pub fn has_notes(text: &str) -> bool {
+    !spans(text).is_empty()
+}
+
+/// True when every nonempty byte range lies only in paragraphs the author
+/// annotated (see `noted_scope`). Blank separator lines are neutral.
+pub fn ranges_within_notes(text: &str, ranges: &[(usize, usize)]) -> bool {
+    let Some(scope) = noted_scope(text) else {
+        return false;
+    };
+    ranges.iter().all(|&(from, to)| {
+        if from >= to {
+            return false;
+        }
+        let touched: Vec<_> = scope
+            .iter()
+            .filter(|(a, b, _)| from < *b && to > *a)
+            .collect();
+        !touched.is_empty() && touched.iter().all(|(_, _, noted)| *noted)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn finds_complete_spans_without_crossing_blank_lines() {
-        let text = "The world was new {>>wait, what / something more than this<<} and {>>two\nlines<<}.";
+        let text =
+            "The world was new {>>wait, what / something more than this<<} and {>>two\nlines<<}.";
         assert_eq!(
             comments(text),
-            vec!["{>>wait, what / something more than this<<}", "{>>two\nlines<<}"]
+            vec![
+                "{>>wait, what / something more than this<<}",
+                "{>>two\nlines<<}"
+            ]
         );
         assert_eq!(stray_delimiters(text), 0);
         let split = "{>>first\n\nsecond<<}";
@@ -114,8 +205,14 @@ mod tests {
     fn accepts_keeping_or_deleting_whole_comments() {
         let before = "The world was new {>>wait, what<<} and old {>>later<<}.";
         assert!(edit_preserves_comments(before, before));
-        assert!(edit_preserves_comments(before, "The world was dawning and old {>>later<<}."));
-        assert!(edit_preserves_comments(before, "The world was dawning and old."));
+        assert!(edit_preserves_comments(
+            before,
+            "The world was dawning and old {>>later<<}."
+        ));
+        assert!(edit_preserves_comments(
+            before,
+            "The world was dawning and old."
+        ));
         assert!(edit_preserves_comments("plain", "plainer"));
     }
 
@@ -123,17 +220,68 @@ mod tests {
     fn rejects_reworded_added_split_or_duplicated_comments() {
         let before = "The world was new {>>wait, what<<}.";
         // Reworded.
-        assert!(!edit_preserves_comments(before, "The world was new {>>wait<<}."));
+        assert!(!edit_preserves_comments(
+            before,
+            "The world was new {>>wait<<}."
+        ));
         // Added.
-        assert!(!edit_preserves_comments("The world was new.", "The world was new {>>hmm<<}."));
-        assert!(!edit_preserves_comments(before, "The world {>>new<<} was new {>>wait, what<<}."));
+        assert!(!edit_preserves_comments(
+            "The world was new.",
+            "The world was new {>>hmm<<}."
+        ));
+        assert!(!edit_preserves_comments(
+            before,
+            "The world {>>new<<} was new {>>wait, what<<}."
+        ));
         // Duplicated.
-        assert!(!edit_preserves_comments(before, "{>>wait, what<<} {>>wait, what<<}"));
+        assert!(!edit_preserves_comments(
+            before,
+            "{>>wait, what<<} {>>wait, what<<}"
+        ));
         // Split into two comments, or broken by a blank line.
-        assert!(!edit_preserves_comments(before, "new {>>wait,<<} {>>what<<}."));
+        assert!(!edit_preserves_comments(
+            before,
+            "new {>>wait,<<} {>>what<<}."
+        ));
         assert!(!edit_preserves_comments(before, "new {>>wait,\n\nwhat<<}."));
         // Half-deleted, leaving a stray delimiter.
-        assert!(!edit_preserves_comments(before, "The world was new {>>wait, what."));
-        assert!(!edit_preserves_comments(before, "The world was new wait, what<<}."));
+        assert!(!edit_preserves_comments(
+            before,
+            "The world was new {>>wait, what."
+        ));
+        assert!(!edit_preserves_comments(
+            before,
+            "The world was new wait, what<<}."
+        ));
+    }
+
+    #[test]
+    fn notes_only_scope_is_the_annotated_paragraphs() {
+        let text = "Rain fell. {>>colder<<}\n\nShe waited.\n\nThe door opened. {>>slower<<}\n";
+        let first = text.find("Rain fell.").unwrap();
+        let middle = text.find("She waited.").unwrap();
+        let last = text.find("The door").unwrap();
+        assert!(has_notes(text));
+        assert!(ranges_within_notes(
+            text,
+            &[(first, first + 10), (last, last + 16)]
+        ));
+        assert!(!ranges_within_notes(text, &[(middle, middle + 11)]));
+        // A range spanning a noted and an unnoted paragraph is out of scope.
+        assert!(!ranges_within_notes(text, &[(first, middle + 3)]));
+        // CRLF line endings and indented blank lines still separate paragraphs.
+        let crlf = "One. {>>x<<}\r\n \r\nTwo.\r\n";
+        let two = crlf.find("Two").unwrap();
+        assert!(!ranges_within_notes(crlf, &[(two, two + 3)]));
+        assert!(ranges_within_notes(crlf, &[(0, 4)]));
+    }
+
+    #[test]
+    fn a_note_on_its_own_paragraph_covers_the_passage() {
+        let text = "{>>make the whole scene tenser<<}\n\nShe waited.\n\nThe door opened.";
+        let middle = text.find("She waited.").unwrap();
+        assert!(ranges_within_notes(text, &[(middle, middle + 11)]));
+        assert!(!ranges_within_notes("No notes here.", &[(0, 2)]));
+        assert!(!has_notes("No notes here. {>>open"));
     }
 }

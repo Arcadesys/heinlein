@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createEditor} from './editor';
-import {findAuthorComments, insertNote, noteInsertion, noteProblem, noteTarget} from './authorComments';
+import {ADDRESS_NOTES_QUESTION, findAuthorComments, insertNote, noteInsertion, noteProblem, noteScope, noteTarget, notesRemaining, paragraphs} from './authorComments';
 import {openNoteDialog} from './noteDialog';
 
 let editor: ReturnType<typeof createEditor> | undefined;
@@ -93,5 +93,42 @@ describe('Add note dialog', () => {
     expect(first.add).not.toHaveBeenCalled(); expect(first.closed).toHaveBeenCalledOnce();
     const second = open(); second.dialog.element.dispatchEvent(new Event('cancel', {cancelable: true}));
     expect(second.add).not.toHaveBeenCalled(); expect(second.closed).toHaveBeenCalledOnce();
+  });
+});
+
+describe('noteScope for Have Heinlein address notes', () => {
+  const scene = '---\ntitle: Rain\n---\nOpening line.\n\nRain fell. {>>colder<<}\n\nShe waited.\n\nThe door opened. {>>slower<<}\n\nClosing line.\n';
+  it('covers the paragraphs from the first note to the last, never frontmatter', () => {
+    const scope = noteScope(scene);
+    if (typeof scope === 'string') throw Error(scope);
+    expect(scene.slice(scope.from, scope.to)).toBe('Rain fell. {>>colder<<}\n\nShe waited.\n\nThe door opened. {>>slower<<}');
+    expect(scope).toMatchObject({notes: 2, whole: false});
+  });
+  it('uses the highlighted passage when it holds a note', () => {
+    const from = scene.indexOf('The door'); const to = scene.indexOf('Closing');
+    const scope = noteScope(scene, {from, to});
+    expect(scope).toEqual({from, to, notes: 1, whole: false});
+  });
+  it('falls back to the whole scene when the highlight has no note', () => {
+    const from = scene.indexOf('She'); const scope = noteScope(scene, {from, to: from + 3});
+    expect(typeof scope !== 'string' && scope.notes).toBe(2);
+  });
+  it('treats a note on its own paragraph as about the whole scene', () => {
+    const text = '---\nid: x\n---\n{>>make it tenser<<}\n\nShe waited.\r\n\r\nThe end.';
+    const scope = noteScope(text);
+    if (typeof scope === 'string') throw Error(scope);
+    expect(text.slice(scope.from, scope.to)).toBe('{>>make it tenser<<}\n\nShe waited.\r\n\r\nThe end.');
+    expect(scope.whole).toBe(true);
+  });
+  it('explains when there is nothing to address', () => {
+    expect(noteScope('Plain prose.')).toMatch(/no notes to address/);
+    expect(noteScope('---\nopen frontmatter {>>x<<}\n')).toMatch(/frontmatter/);
+    expect(paragraphs('a\n \nb\n')).toEqual([{from: 0, to: 1}, {from: 4, to: 5}]);
+  });
+  it('counts notes kept after a revision', () => {
+    expect(notesRemaining('a {>>x<<} b {>>y<<}', 'A b {>>y<<}')).toEqual({before: 2, after: 1});
+  });
+  it('keeps the fixed request within the question limit', () => {
+    expect(ADDRESS_NOTES_QUESTION.length).toBeLessThan(4000);
   });
 });
