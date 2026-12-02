@@ -47,10 +47,17 @@ test.describe('core regression',{tag:'@regression'},()=>{
   page.on('pageerror',error=>errors.push(error.message));
   const local=new URL(baseURL!).host;
   await page.route('**/*',route=>{const url=new URL(route.request().url());if(url.protocol==='data:'||url.protocol==='blob:'||url.host===local)return route.continue();offline.push(url.href);return route.abort();});
+  if(process.env.HEINLEIN_CPU_THROTTLE){const cdp=await page.context().newCDPSession(page);await cdp.send('Emulation.setCPUThrottlingRate',{rate:Number(process.env.HEINLEIN_CPU_THROTTLE)});}
   await page.goto('/tests/browser/regression.html');
   await expect(page.locator('.project-switcher')).toBeVisible();
  });
- test.afterEach(async()=>{
+ test.afterEach(async({page},info)=>{
+  // CI artifacts can be hard to reach: print what the writer would see when a test fails.
+  if(info.status!==info.expectedStatus)console.log(`[regression diagnostics] ${info.title}\n`+await page.evaluate(()=>JSON.stringify({
+   project:document.querySelector('.project-switcher')?.textContent,status:[...document.querySelectorAll('.status')].map(e=>e.textContent).filter(Boolean),
+   drawer:(document.querySelector('#navigation-drawer') as HTMLElement|null)?.innerText.slice(0,800),
+   buttons:[...document.querySelectorAll('button')].filter(e=>(e as HTMLElement).offsetParent).map(e=>e.getAttribute('aria-label')||e.textContent?.trim()).slice(0,80),
+  },null,1)).catch(error=>String(error)));
   expect(offline,'no request may leave the local dev server').toEqual([]);
   expect(errors,'no uncaught page errors').toEqual([]);
  });
