@@ -1111,7 +1111,7 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
                     entry.append(renderMarkdown(comment));
                 entry.append(el('h5', 'Text before this suggestion'), el('pre', item.original, 'question-text'), el('h5', 'Suggested text'), el('pre', item.replacement, 'question-text'));
                 if (item.status === 'accepted')
-                    entry.append(el('p', `${receipts.has(item.id) ? `Local receipt ${receipts.get(item.id)}. ` : ''}Open Revisions to see receipts and any available guarded revert.`, 'review-guidance'));
+                    entry.append(el('p', `${receipts.has(item.id) ? `Local receipt ${receipts.get(item.id)}. ` : ''}Open Review changes to see receipts and any available guarded revert.`, 'review-guidance'));
                 if (item.status === 'rejected')
                     entry.append(el('p', 'Your source was not changed by this suggestion.', 'review-guidance'));
                 if (item.status === 'supersededByAuthorChoice') {
@@ -1144,7 +1144,7 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
         item.append(inlineDiff(edit, null, 60));
         for (const comment of edit.comments ?? [edit.reason])
             item.append(renderMarkdown(comment));
-        item.append(el('p', 'Accepted · local receipt retained. Guarded undo is available in Revisions.', 'review-guidance'));
+        item.append(el('p', 'Accepted · local receipt retained. Guarded undo is available in Review changes.', 'review-guidance'));
         return item;
     }
     /** Opens the next waiting suggestion's accept flow (its comparison dialog). Stops at a group that still needs a choice. */
@@ -1580,7 +1580,7 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
                 selectedPaths.delete(snapshot.path); invalidatePreview(); scopeCards_(); [...targets.querySelectorAll<HTMLInputElement>('input[data-path]')].find(n => n.dataset.path === snapshot.path)?.focus(); };
             check.dataset.path = snapshot.path;
             const unchecked = scope.contextPaths && !scope.contextPaths.includes(snapshot.path) ? 'excluded if unchecked' : 'context if unchecked';
-            label.append(check, el('span', `Suggest edits in ${snapshot.path}`), el('span', ` · ${unchecked}`, 'review-scope-detail'));
+            label.append(check, el('span', `Revise in ${snapshot.path}`), el('span', ` · ${unchecked}`, 'review-scope-detail'));
             targets.append(label);
         }
     }

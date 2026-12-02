@@ -465,7 +465,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   appearance.append(el('kbd', formatKeys('⌘,')));
   appearance.title = 'Theme, fonts, text size and spacing (Cmd/Ctrl+,)';
   appearance.setAttribute('aria-haspopup', 'dialog');
-  const proposalsEntry = button('Revisions', () => { void openRevisions(); }, 'revisions-entry');
+  const proposalsEntry = button('Review changes', () => { void openRevisions(); }, 'revisions-entry');
   proposalsEntry.setAttribute('aria-haspopup', 'dialog');
   proposalsEntry.title = 'All revisions · external proposals and in-app suggestions';
   proposalsEntry.hidden = true;
@@ -668,7 +668,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   const mcpAccess=createMcpAccessPanel(core,{current:()=>({session:standalone?.active?null:repository,problem:structuralBusy||selecting||repositoryDetached?'Finish the current project change before allowing access.':null})});
   if(mcpAccess.supported){const entry=button('AI connections…',()=>{void mcpAccess.open();});entry.setAttribute('aria-haspopup','dialog');corner.append(entry);const projectEntry=button('AI connections…',()=>{void mcpAccess.open();},'project-connection-entry');projectEntry.setAttribute('aria-haspopup','dialog');files.insertBefore(projectEntry,filesBody);}
   const reviewerManager=createReviewerManager(core,root);
-  if(core.listCustomReviewers&&core.saveCustomReviewer){const entry=button('Review agents…',()=>{void reviewerManager.open();});entry.setAttribute('aria-haspopup','dialog');corner.append(entry);}
+  if(core.listCustomReviewers&&core.saveCustomReviewer){const entry=button('Reviewers…',()=>{void reviewerManager.open();});entry.setAttribute('aria-haspopup','dialog');corner.append(entry);}
   openGitHubEntry.setAttribute('aria-haspopup', 'dialog');
   const githubEntry = button('GitHub actions…', () => {void github.open();}, 'github-entry');
   githubEntry.setAttribute('aria-haspopup', 'dialog');
@@ -1271,7 +1271,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     if(standalone?.active)return standalone.reviewProblem()||(!standalone.reviewTarget?'Open Heinlein for this draft first.':null)||(!proposals.supported?'Revision review is unavailable in this native host.':null)||(selecting||((structuralBusy||proposalBusy)&&!reviewing)?'Finish the current draft operation first.':null);
     if (!proposals.supported) return 'Revision review is unavailable in this native host.';
     if (!editor || !opened || !repository || repositoryDetached || opened.generatedCompatibility) return 'Open an attached, editable saved scene before requesting a revision.';
-    if (dirty || saving || staging || writeInFlight || recovery || recoveryPending || guardPending || writePaused) return 'Save your scene and resolve local recovery before requesting or reviewing a revision. Nothing is saved automatically by Questions.';
+    if (dirty || saving || staging || writeInFlight || recovery || recoveryPending || guardPending || writePaused) return 'Save your scene and resolve local recovery before requesting or reviewing a revision. Ask Heinlein never saves automatically.';
     if (selecting || ((structuralBusy || proposalBusy) && !reviewing)) return 'Finish the current local operation before requesting a revision.';
     return null;
   }
@@ -1302,10 +1302,10 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     refresh(); return action;
   }
   /**
-   * The box beside highlighted text: Ask, Suggest revision, Add note and (when the
+   * The box beside highlighted text: Ask, Revise, Add note and (when the
    * highlight holds a note) Address notes, each with its shortcut and one line.
    */
-  // AI help (Ask, Suggest revision) appears once an AI account is connected. Rechecked at most every 15 seconds.
+  // AI help (Ask, Revise) appears once an AI account is connected. Rechecked at most every 15 seconds.
   let aiReadyState: boolean | null = null; let aiCheckedAt = 0;
   function aiConnected(): boolean {
     if (!core.questionStatus) return true;
@@ -1323,13 +1323,13 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     const actions: SelectionHintAction[] = [];
     // AI actions appear only once an AI account is connected; notes work without one.
     if (options.ask) actions.push({label: 'Ask Heinlein', keys: formatKeys('⌘J'), description: 'Get advice on this passage. Nothing changes.', run: options.ask, when: aiConnected});
-    if (options.revise) actions.push({label: 'Suggest revision', keys: formatKeys('⌘⇧J'), description: 'Heinlein proposes an edit. You accept or reject it.', run: options.revise, when: aiConnected});
+    if (options.revise) actions.push({label: 'Revise', keys: formatKeys('⌘⇧J'), description: 'Heinlein proposes an edit. You accept or reject it.', run: options.revise, when: aiConnected});
     actions.push({label: 'Add note', keys: formatKeys('⌘⌥M'), description: 'Leave a note for Heinlein. Never exported.', run: () => addNote()});
     if (options.canAddress) actions.push({label: 'Address notes', keys: formatKeys('⌘⌥⇧M'), description: 'Revise only what your notes here ask for.', run: () => { void addressNotes(); }, shows: selected => findAuthorComments(selected).length > 0});
     noteHint = createSelectionHint(view, {actions,
       available: () => !disposed && !readingActive() && !selecting && !structuralBusy && !proposalBusy && !document.querySelector('dialog[open]')});
   }
-  /** Suggest revision for the highlighted passage of the open scene (⌘⇧J). */
+  /** Revise for the highlighted passage of the open scene (⌘⇧J). */
   function suggestRevisionForSelection() {
     if (refuseReferenceAction() || refuseReadingAction()) return;
     const selected = draftingSelectionState();
@@ -1835,7 +1835,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     const head = el('div', '', 'card-head'); const heading = el('h2', 'Keyboard shortcuts'); heading.id = 'shortcuts-title';
     const close = button('Close', () => toggleHelp(false), 'card-close'); close.setAttribute('aria-label', 'Close keyboard shortcuts');
     head.append(heading, close);
-    sheet.append(head, shortcutSheet(), el('p', 'Local drafting · Autosaves locally · Nothing goes to an AI provider until you choose Send in Questions.', 'help-foot'));
+    sheet.append(head, shortcutSheet(), el('p', 'Local drafting · Autosaves locally · Nothing goes to an AI provider until you choose Send in Ask Heinlein.', 'help-foot'));
     sheet.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); toggleHelp(false); } });
     helpLayer.append(backdrop, sheet); root.append(helpLayer);
     close.focus();
@@ -1948,12 +1948,12 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       Boolean(repository&&!standalone?.active&&drafting.state?.revision&&(core.exportManuscript||core.saveMarkdownExport))&&{key:'export-manuscript',label:'Export manuscript…',sub:'PDF, EPUB, Markdown, HTML or DOCX',run:()=>{void markdownExport.open(drafting.state!.project,{kind:'project'});}},
       Boolean(repository&&!standalone?.active&&core.revealRepository) && {key: 'reveal-source-folder', label: 'Open source folder in Finder', sub: 'Show this project\'s Markdown files on your Mac', run: () => { void revealSourceFolder(); }},
       Boolean(searchScope()) && {key: 'find-manuscript', label: 'Find in manuscript', sub: 'Search scene text locally, including the open buffer', right: formatKeys('⌘⇧F'), run: openManuscriptSearch},
-      Boolean(activeWriter()) && {key: 'ask', label: 'Ask Heinlein about selection', sub: 'Opens Questions with the highlighted passage', right: formatKeys('⌘J'), run: () => askShortcut()},
+      Boolean(activeWriter()) && {key: 'ask', label: 'Ask Heinlein about selection', sub: 'Opens Ask Heinlein with the highlighted passage', right: formatKeys('⌘J'), run: () => askShortcut()},
       Boolean(editor || chapterEditor) && {key: 'add-note', label: 'Add note…', sub: 'A note for Heinlein about the highlighted passage, left out of exports', right: formatKeys('⌘⌥M'), run: () => addNote()},
       Boolean(editor || chapterEditor) && !standalone?.active && {key: 'address-notes', label: 'Have Heinlein address notes', sub: 'Revise only what your notes ask for. You review the change first', right: formatKeys('⌘⌥⇧M'), run: () => { void addressNotes(); }},
       Boolean(editor) && {key: 'split', label: 'Split scene at cursor', sub: 'Previews before anything moves', right: formatKeys('⌘⇧B'), run: splitAtCursor},
       Boolean(repository && !standalone?.active) && {key: 'new-scene', label: 'New scene', sub: 'Opens Add scene or manuscript setup', run: () => { void newWriting(); }},
-      proposals.supported && Boolean(repository||standalone?.active) && {key: 'proposals', label: 'Revisions', sub: 'All external and in-app revisions with before/after diffs', run: () => { void openRevisions(); }},
+      proposals.supported && Boolean(repository||standalone?.active) && {key: 'proposals', label: 'Review changes', sub: 'All external and in-app revisions with before/after diffs', run: () => { void openRevisions(); }},
       {key: 'appearance', label: 'Appearance', sub: 'Theme, accent, fonts, size, spacing', right: formatKeys('⌘,'), run: () => { void openAppearance(); }},
       {key: 'larger', label: 'Larger text', right: formatKeys('⌘='), run: () => setZoom('in')},
       {key: 'smaller', label: 'Smaller text', right: formatKeys('⌘−'), run: () => setZoom('out')},
@@ -2477,7 +2477,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       questionButton.title = 'Ask OpenAI while drafting, with only the context you choose';
       const askDrafting = button('Ask Heinlein about selection', () => {void askDraftingSelection();}, 'source-only'); askDrafting.disabled = true;
       askDrafting.setAttribute('aria-keyshortcuts', 'Control+Alt+Enter Meta+Alt+Enter');
-      askDrafting.title = 'Capture the selected passage into Questions (Cmd/Ctrl+Alt+Enter). Nothing is sent automatically.';
+      askDrafting.title = 'Capture the selected passage into Ask Heinlein (Cmd/Ctrl+Alt+Enter). Nothing is sent automatically.';
       const split = button('Split scene at cursor', splitAtCursor, 'source-only');
       split.setAttribute('aria-haspopup', 'dialog'); split.setAttribute('aria-keyshortcuts', 'Control+Shift+B Meta+Shift+B Control+Shift+Enter Meta+Shift+Enter');
       split.title = 'Split scene at cursor (Cmd/Ctrl+Shift+B)';
@@ -2569,7 +2569,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     const sourceHint = 'Edit this chapter as one manuscript. Changes save to the original sheets; --- breaks retain their sheet boundaries.';
     const explanation = el('p', sourceHint, 'muted');
     const toolbar = el('div', '', 'editor-toolbar assembled-toolbar');
-    const revise = button('Revise source passage', () => { void reviseSelection(); }, 'primary source-only');
+    const revise = button('Revise', () => { void reviseSelection(); }, 'primary source-only');
     revise.disabled = true;
     const host = el('div', '', 'markdown-editor assembled-editor');
     const sources = el('details', '', 'chapter-sources'); sources.open = true;

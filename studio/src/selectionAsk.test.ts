@@ -77,7 +77,7 @@ describe('contextual Ask Heinlein selection control', () => {
     await start(); document.dispatchEvent(new Event('scroll')); action!.destroy(); await new Promise(resolve => setTimeout(resolve, 30));
     expect(document.querySelector('.selection-ask-action')).toBeNull(); expect(ask).not.toHaveBeenCalled();
   });
-  it('offers Add note beside Suggest revision and refuses a stale selection', async () => {
+  it('offers Add note beside Revise and refuses a stale selection', async () => {
     const host = document.createElement('div'); const fallback = document.createElement('button'); document.body.append(host, fallback);
     editor = createEditor(host, source, text => {source = text; revision++;}, () => {});
     vi.spyOn(editor.view.dom, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, window.innerWidth, window.innerHeight));
@@ -88,7 +88,7 @@ describe('contextual Ask Heinlein selection control', () => {
     const extras = document.querySelector<HTMLElement>('.selection-ask-extras')!;
     await vi.waitFor(() => expect(extras.hidden).toBe(false));
     const buttons = [...extras.querySelectorAll('button')].map(b => b.textContent);
-    expect(buttons).toEqual(['Suggest revision', 'Add note']);
+    expect(buttons).toEqual(['Revise', 'Add note']);
     extras.querySelector<HTMLButtonElement>('.selection-note-action')!.click();
     expect(note).toHaveBeenCalledOnce(); expect(note.mock.calls[0][0]).toMatchObject({from: 2, to: 12});
     editor.view.dispatch({selection: {anchor: 2, head: 12}}); await vi.waitFor(() => expect(extras.hidden).toBe(false));

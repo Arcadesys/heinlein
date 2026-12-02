@@ -7,9 +7,9 @@ test('review agents can be created by keyboard and reopened at enlarged text wit
   await page.getByRole('button',{name:/^Appearance/}).click();
   await page.getByRole('button',{name:'High contrast',exact:true}).click(); await page.keyboard.press('Escape');
   await page.evaluate(()=>{document.documentElement.style.fontSize='200%';});
-  const open = async () => {await page.getByRole('button',{name:'More actions'}).click();await page.getByRole('button',{name:'Review agents…',exact:true}).click();};
+  const open = async () => {await page.getByRole('button',{name:'More actions'}).click();await page.getByRole('button',{name:'Reviewers…',exact:true}).click();};
   await open();
-  const dialog=page.getByRole('dialog',{name:'Review agents',exact:true});
+  const dialog=page.getByRole('dialog',{name:'Reviewers',exact:true});
   await dialog.getByRole('button',{name:'+ New reviewer',exact:true}).click();
   await dialog.getByRole('combobox',{name:'Start from',exact:true}).selectOption({label:'Emotional punch'});
   await expect(dialog.getByRole('textbox',{name:'Name',exact:true})).toHaveValue('Emotional punch');

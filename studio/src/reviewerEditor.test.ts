@@ -4,7 +4,7 @@ import { createReviewerManager } from './reviewerEditor';
 import type { CustomReviewer, LocalCore } from './localCore';
 const tick = () => new Promise(r => setTimeout(r, 0));
 const find = (name: string) => [...document.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent) === name)!;
-it('creates, duplicates and lists reviewers in the Review agents dialog', async () => {
+it('creates, duplicates and lists reviewers in the Reviewers dialog', async () => {
     document.body.replaceChildren();
     const store: CustomReviewer[] = [];
     const core = {

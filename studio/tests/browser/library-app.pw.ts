@@ -71,8 +71,8 @@ test('library review picker separates context and target without sending',async(
  await dialog.getByRole('button',{name:'Prepare review'}).click();
  const review=page.getByRole('region',{name:'Heinlein Review'}); await expect(review).toBeVisible();
  await expect(review.locator('.review-send-summary')).toHaveText(/^Sends 1 sheet \+ 1 context · /);
- await expect(review.getByRole('checkbox',{name:/Suggest edits in ms\/first.md/})).toBeChecked();
- await expect(review.getByRole('checkbox',{name:/Suggest edits in ms\/second.md/})).not.toBeChecked();
+ await expect(review.getByRole('checkbox',{name:/Revise in ms\/first.md/})).toBeChecked();
+ await expect(review.getByRole('checkbox',{name:/Revise in ms\/second.md/})).not.toBeChecked();
  expect((await new AxeBuilder({page}).include('.heinlein-review-panel').analyze()).violations).toEqual([]);
 });
 test('library reflows with enlarged text and retains a visible focus indicator',async({page})=>{

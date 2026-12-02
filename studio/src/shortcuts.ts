@@ -12,7 +12,7 @@ export const SHORTCUT_GROUPS: {name: string; items: {label: string; keys: string
     {label: 'Next / previous marked suggestion', keys: '⌘⌥] ⌘⌥['}, {label: 'Open marked suggestion at cursor', keys: '⌘⌥O'},
   ]},
   {name: 'Ask', items: [
-    {label: 'Ask Heinlein about selection', keys: '⌘J'}, {label: 'Suggest revision for selection', keys: '⌘⇧J'}, {label: 'Capture selection into Questions', keys: '⌘⌥↵'}, {label: 'Close Questions', keys: 'esc'},
+    {label: 'Ask Heinlein about selection', keys: '⌘J'}, {label: 'Revise selection', keys: '⌘⇧J'}, {label: 'Capture selection into Ask Heinlein', keys: '⌘⌥↵'}, {label: 'Close Ask Heinlein', keys: 'esc'},
   ]},
   {name: 'Notes', items: [
     {label: 'Add note to selection', keys: '⌘⌥M'}, {label: 'Have Heinlein address notes', keys: '⌘⌥⇧M'},

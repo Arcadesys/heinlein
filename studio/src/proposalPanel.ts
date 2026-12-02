@@ -143,7 +143,7 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
       const listing = proposalResult.status === 'fulfilled' ? proposalResult.value : {pending: [], receipts: []};
       const reviews = reviewResult.status === 'fulfilled' ? reviewResult.value : [];
       const revisions = collectRevisions(listing, reviews);
-      const node = dialog('Revisions');
+      const node = dialog('Review changes');
       node.classList.add('revisions-dialog');
       const close = () => remove(node);
       const count = el('p', '', 'revision-count'); count.setAttribute('role', 'status');
@@ -218,7 +218,7 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
       if (!revisions.some(r => r.status === 'pending') && revisions.length) tab = 'done';
       node.append(tabs, content, footer, el('p', 'Revision records retain local decisions, not an authenticated revision ledger.', 'muted')); render();
       display(node, close);
-    } catch (error) { hooks.report(`Revisions could not be loaded: ${String(error)}`, true); }
+    } catch (error) { hooks.report(`Review changes could not be loaded: ${String(error)}`, true); }
     finally { if (current === version) loading = false; }
   }
   function revisionItem(revision: Revision, node: HTMLDialogElement, render: () => void, expanded: boolean, toggle?: () => void) {

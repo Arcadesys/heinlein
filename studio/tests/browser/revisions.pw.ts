@@ -8,10 +8,10 @@ test('unified revisions show exact diffs without reflow and keep both origins in
   const editor=page.locator('.cm-editor');await expect(editor).toBeVisible();
   const before=await editor.boundingBox();
   const sourceBefore=await page.evaluate(()=>(window as any).revisionsFixture.text);
-  const entry=page.getByRole('button',{name:'Revisions',exact:true});
+  const entry=page.getByRole('button',{name:'Review changes',exact:true});
   await expect(entry).toBeVisible();await expect(entry.locator('..')).toHaveClass(/status-pill/);
   await entry.click();
-  const dialog=page.getByRole('dialog',{name:'Revisions',exact:true});await expect(dialog).toBeVisible();
+  const dialog=page.getByRole('dialog',{name:'Review changes',exact:true});await expect(dialog).toBeVisible();
   await expect(dialog.locator('.revision-entry')).toHaveCount(2);
   await expect(dialog.getByRole('heading',{name:'Before',exact:true})).toHaveCount(1);
   await expect(dialog.getByRole('heading',{name:'After',exact:true})).toHaveCount(1);

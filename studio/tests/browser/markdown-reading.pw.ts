@@ -240,7 +240,7 @@ test('An assembled chapter reads part by part, and each mark opens the card for 
   await expect(mark(page, 'example-approve')).toHaveText('were');
   await mark(page, 'example-harbor').click();
   await expect(suggestion(page).locator('[data-finding-id="example-harbor"]')).toBeVisible();
-  const revise = page.getByRole('button', { name: 'Revise source passage', exact: true });
+  const revise = page.getByRole('button', { name: 'Revise', exact: true });
   await expect(revise).toBeHidden();
   const hint = page.locator('.active-document-pane .page > p.muted').first();
   await expect(hint).toHaveText('Reading the current chapter. Switch to Source to edit its sheets together.');

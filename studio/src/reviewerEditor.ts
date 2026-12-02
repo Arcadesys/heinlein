@@ -12,7 +12,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', cls = '') 
 function button(text: string, action: () => void, cls = '') { const n = el('button', text, cls); n.type = 'button'; n.onclick = action; return n; }
 const failure = (error: unknown, fallback: string) => typeof error === 'string' ? error : fallback;
 
-/** The one reviewer editor, used inline in the review panel and in the Review agents dialog. */
+/** The one reviewer editor, used inline in the review panel and in the Reviewers dialog. */
 export function reviewerEditorForm(core: LocalCore, draft: CustomReviewer, on: {saved(reviewer: CustomReviewer): void | Promise<void>; deleted?(): void | Promise<void>; cancel(): void}) {
     const form = el('div', '', 'review-agent-editor');
     form.setAttribute('role', 'group');
@@ -74,7 +74,7 @@ export function reviewerEditorForm(core: LocalCore, draft: CustomReviewer, on: {
     return form;
 }
 
-/** Review agents dialog: list, create, edit, duplicate and delete reviewers that every project shares. */
+/** Reviewers dialog: list, create, edit, duplicate and delete reviewers that every project shares. */
 export function createReviewerManager(core: LocalCore, root: HTMLElement) {
     let dialog: HTMLDialogElement | null = null;
     async function open() {
@@ -82,12 +82,12 @@ export function createReviewerManager(core: LocalCore, root: HTMLElement) {
         const d = document.createElement('dialog');
         dialog = d;
         d.className = 'appearance-dialog review-agents-dialog';
-        d.setAttribute('aria-label', 'Review agents');
+        d.setAttribute('aria-label', 'Reviewers');
         const body = el('div', '', 'review-agents-body');
         const close = button('Return to writing', () => finish());
         const finish = () => { if (d.open && typeof d.close === 'function') d.close(); d.remove(); dialog = null; };
         d.addEventListener('cancel', e => { e.preventDefault(); finish(); });
-        d.append(el('h2', 'Review agents'), close, el('p', 'Reviewers you define here are available in every project. Each review run still sends only the text you choose.', 'review-scope-detail'), body);
+        d.append(el('h2', 'Reviewers'), close, el('p', 'Reviewers you define here are available in every project. Each review run still sends only the text you choose.', 'review-scope-detail'), body);
         root.append(d);
         if (d.showModal) d.showModal(); else d.setAttribute('open', '');
         const show = async (editing?: CustomReviewer) => {
