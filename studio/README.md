@@ -615,7 +615,7 @@ The core regression suite (`tests/browser/regression.pw.ts`, tagged `@regression
 guards the flows writers depend on most: chapters and scenes in reading order,
 typing and saving (including reopening the app and a failed save), new chapters
 and scenes, the highlight box, author notes and "Have Heinlein address notes",
-Ask, Suggest revision with Accept and Keep mine, the shortcut sheet and tooltips.
+Ask, Revise with Accept and Keep mine, the shortcut sheet and tooltips.
 Its project lives in `sessionStorage` and the AI provider is a recording mock, so
 it never touches real files, accounts or models, and any request beyond the local
 dev server fails the test. If your Chromium build differs from Playwright's,

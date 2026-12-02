@@ -7,7 +7,7 @@ import {test,expect,type Page} from '@playwright/test';
  *
  * Covers: the project model (chapters, scenes, reading order, reopen), editing and
  * saving, the highlight box, author notes and "Have Heinlein address notes", Ask,
- * Suggest revision with Accept / Keep mine, and the shortcut sheet.
+ * Revise with Accept / Keep mine, and the shortcut sheet.
  */
 const scene='ms/arrival.md';
 const opening='The ferry came in late, as it always did.\n\nMarlo counted the crates twice.\n';
@@ -28,7 +28,7 @@ async function openProject(page:Page){
 }
 async function openScene(page:Page,title:string){
  await drawer(page).getByText(title,{exact:true}).click();
- await expect(page.getByRole('button',{name:`Close sheet ${title}`,exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:`Close scene ${title}`,exact:true})).toBeVisible();
  await expect(editor(page)).toBeVisible();
 }
 async function typeAtEnd(page:Page,text:string){
@@ -114,14 +114,14 @@ test.describe('core regression',{tag:'@regression'},()=>{
 
  test('project model: a new chapter and a new scene are written to the manuscript and persist',async({page})=>{
   await openProject(page);
-  await drawer(page).getByRole('button',{name:'New group',exact:true}).click();
+  await drawer(page).getByRole('button',{name:'New chapter',exact:true}).click();
   await page.locator(':focus').fill('Storm');
-  await page.getByRole('button',{name:'Create group',exact:true}).click();
+  await page.getByRole('button',{name:'Create chapter',exact:true}).click();
   await expect(drawer(page).locator('.tree-toggle[data-group-id]').last()).toHaveText('Storm');
   await drawer(page).getByRole('button',{name:'New scene',exact:true}).first().click();
   await page.locator(':focus').fill('Lightning');
   await page.getByRole('button',{name:'Create scene',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Close sheet Lightning',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Close scene Lightning',exact:true})).toBeVisible();
   await typeAtEnd(page,'A white flash over the harbor.');
   await save(page);
   const manuscript=await page.evaluate(()=>(window as any).regression.fixture.manuscripts['local-a']);
@@ -142,7 +142,7 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await select(page,'Marlo counted the crates twice.');
   await expect(box).toBeVisible();
   const rows=box.locator('button:visible');
-  await expect(rows.locator('.selection-hint-label')).toHaveText(['Ask Heinlein','Suggest revision','Add note']);
+  await expect(rows.locator('.selection-hint-label')).toHaveText(['Ask Heinlein','Revise','Add note']);
   await expect(rows.locator('kbd')).toHaveText([/^(⌘J|Ctrl\+J)$/,/^(⌘⇧J|Ctrl\+Shift\+J)$/,/^(⌘⌥M|Ctrl\+Alt\+M)$/]);
   for(const row of await rows.all())expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.keyboard.press('Escape');
@@ -167,12 +167,12 @@ test.describe('core regression',{tag:'@regression'},()=>{
   expect(await stored(page)).toContain('{>>make this tenser<<}');
   // A highlight that holds a note offers Address notes in the highlight box.
   await select(page,'Marlo counted the crates twice. {>>make this tenser<<}');
-  await expect(page.getByRole('toolbar',{name:'Actions for the highlighted text'}).locator('.selection-hint-label:visible')).toHaveText(['Ask Heinlein','Suggest revision','Add note','Address notes']);
+  await expect(page.getByRole('toolbar',{name:'Actions for the highlighted text'}).locator('.selection-hint-label:visible')).toHaveText(['Ask Heinlein','Revise','Add note','Address notes']);
   await page.keyboard.press('Escape');
   await page.keyboard.press('ControlOrMeta+Alt+Shift+KeyM');
   await expect(page.getByLabel('Your drafting question')).toHaveValue(/^Address my notes in this passage\./);
   expect(await providerCalls(page)).toEqual([]);
-  await page.getByRole('button',{name:'Suggest edits',exact:true}).click();
+  await page.getByRole('button',{name:'Revise',exact:true}).click();
   await expect.poll(async()=>(await providerCalls(page)).length).toBe(1);
   const [call]=await providerCalls(page);
   expect(call.kind).toBe('revise');expect(call.notesOnly).toBe(true);
@@ -201,7 +201,7 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await expect(saveState(page)).toHaveAttribute('aria-label','Saved on this Mac');
  });
 
- test('Suggest revision: Keep mine leaves the scene alone; Accept applies exactly the reviewed change',async({page})=>{
+ test('Revise: Keep mine leaves the scene alone; Accept applies exactly the reviewed change',async({page})=>{
   await openProject(page);await openScene(page,'Arrival');
   for(const accept of [false,true]){
    await select(page,'Marlo counted the crates twice.');
@@ -210,7 +210,7 @@ test.describe('core regression',{tag:'@regression'},()=>{
    if(!accept)await expect(question).toBeFocused();
    await expect(page.locator('.question-panel')).toContainText('Marlo counted the crates twice.');
    await question.fill('Make it louder');
-   await page.getByRole('button',{name:'Suggest edits',exact:true}).click();
+   await page.getByRole('button',{name:'Revise',exact:true}).click();
    const review=page.locator('button:not([disabled])',{hasText:'Review changes…'});
    await expect(review).toBeVisible();
    expect(await stored(page),'a suggestion alone never edits the file').toBe(opening);
@@ -236,7 +236,7 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await page.keyboard.press('ControlOrMeta+Slash');
   const sheet=page.locator('.help-sheet');
   await expect(sheet).toBeVisible();
-  for(const name of ['Save now','Undo / redo','Ask Heinlein about selection','Suggest revision for selection','Add note to selection','Have Heinlein address notes'])await expect(sheet).toContainText(name);
+  for(const name of ['Save now','Undo / redo','Ask Heinlein about selection','Revise selection','Add note to selection','Have Heinlein address notes'])await expect(sheet).toContainText(name);
   const search=sheet.getByRole('searchbox',{name:'Find a shortcut'});
   await search.fill('note');
   await expect(sheet.locator('.shortcut-row:visible dt')).toHaveText(['Add note to selection','Have Heinlein address notes']);
