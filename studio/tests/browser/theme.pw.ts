@@ -36,10 +36,10 @@ test('synthetic provider: review, keyboard, contrast, persistence, reset and ref
   await expect(page.locator('.cm-content')).toContainText('Synthetic prose — exact words.');
   const source = await page.locator('.cm-content').textContent();
   await openThemes(page); await generate(page);
-  expect(await rootBg(page)).toBe('#0a0a14');
+  expect(await rootBg(page)).toBe('#0b0b11');
   expect(await page.evaluate(key => localStorage.getItem(key), storageKey)).toBeNull();
   await expect(page.getByText('Candidate preview — not saved', {exact: true})).toBeVisible();
-  await expect(page.getByLabel('Theme CSS diff', {exact: true})).toContainText('− #0a0a14');
+  await expect(page.getByLabel('Theme CSS diff', {exact: true})).toContainText('− #0b0b11');
   expect(await page.locator('.theme-live-sample').evaluate(el => getComputedStyle(el).getPropertyValue('--bg').trim())).toBe(dark.bg);
   // Tab into the sample through actual keyboard events; focus remains visibly outlined.
   await page.getByLabel('Theme sample text', {exact: true}).focus(); await page.keyboard.press('Tab');
@@ -75,9 +75,9 @@ test('synthetic provider: review, keyboard, contrast, persistence, reset and ref
   await page.reload(); expect(await rootBg(page)).toBe(light.bg);
   expect(await page.locator('.cm-content').textContent()).toBe(source);
   await openThemes(page); await page.getByRole('button', {name: 'Revert accepted theme'}).click(); expect(await rootBg(page)).toBe(dark.bg);
-  await page.getByRole('button', {name: 'Reset to baseline'}).click(); expect(await rootBg(page)).toBe('#0a0a14');
-  await generate(page); await page.keyboard.press('Escape'); await page.reload(); expect(await rootBg(page)).toBe('#0a0a14');
-  await openThemes(page); await generate(page); await page.getByRole('button', {name: 'Discard candidate'}).click(); expect(await rootBg(page)).toBe('#0a0a14');
+  await page.getByRole('button', {name: 'Reset to baseline'}).click(); expect(await rootBg(page)).toBe('#0b0b11');
+  await generate(page); await page.keyboard.press('Escape'); await page.reload(); expect(await rootBg(page)).toBe('#0b0b11');
+  await openThemes(page); await generate(page); await page.getByRole('button', {name: 'Discard candidate'}).click(); expect(await rootBg(page)).toBe('#0b0b11');
   const requests = await page.evaluate(() => (window as unknown as {themeFixtureRequests: {context: string; history: unknown[]}[]}).themeFixtureRequests);
   expect(requests.every(r => r.context === '' && r.history.length === 0)).toBe(true);
   expect(remote).toEqual([]); expect(errors).toEqual([]);
@@ -88,12 +88,12 @@ test('synthetic failures and unavailable storage preserve accepted theme', async
   await page.getByLabel('Describe your aesthetic', {exact: true}).fill('provider-failure');
   await page.getByRole('button', {name: 'Generate theme candidate', exact: true}).click();
   await expect(page.getByText('Synthetic empty-answer failure. No request retried.', {exact: true})).toBeVisible();
-  await expect(page.getByRole('button', {name: 'Apply theme', exact: true})).toBeDisabled(); expect(await rootBg(page)).toBe('#0a0a14');
+  await expect(page.getByRole('button', {name: 'Apply theme', exact: true})).toBeDisabled(); expect(await rootBg(page)).toBe('#0b0b11');
   expect(await page.evaluate(() => (window as unknown as {themeFixtureRequests: unknown[]}).themeFixtureRequests.length)).toBe(1);
   await generate(page);
   await page.evaluate(key => {const original = Storage.prototype.setItem; Storage.prototype.setItem = function (name, value) {if (name === key) throw new DOMException('Synthetic storage full', 'QuotaExceededError'); original.call(this, name, value);};}, storageKey);
   await page.getByRole('button', {name: 'Apply theme', exact: true}).click();
-  await expect(page.getByText('Synthetic storage full', {exact: true})).toBeVisible(); expect(await rootBg(page)).toBe('#0a0a14');
+  await expect(page.getByText('Synthetic storage full', {exact: true})).toBeVisible(); expect(await rootBg(page)).toBe('#0b0b11');
   await expect(page.getByRole('button', {name: 'Apply theme', exact: true})).toBeEnabled();
   expect(await page.evaluate(key => localStorage.getItem(key), storageKey)).toBeNull();
 });
@@ -120,7 +120,7 @@ test('a stale baseline window visibly rejects a preset after another window acce
   await openThemes(page); await generate(page); await page.getByRole('button', {name: 'Apply theme', exact: true}).click();
   await other.getByRole('button', {name: 'Theme', exact: true}).click(); await other.getByRole('button', {name: 'Paper', exact: true}).click();
   const error = other.getByText('Theme changed in another window. Reopen Studio before applying.', {exact: true}); await expect(error).toBeVisible(); await expect(error).toBeFocused();
-  expect(await rootBg(other)).toBe('#0a0a14'); expect(await other.evaluate(key => JSON.parse(localStorage.getItem(key)!).accepted, storageKey)).toEqual(dark);
+  expect(await rootBg(other)).toBe('#0b0b11'); expect(await other.evaluate(key => JSON.parse(localStorage.getItem(key)!).accepted, storageKey)).toEqual(dark);
   expect(await other.evaluate(() => localStorage.getItem('heinlein-studio-appearance-v1'))).toBeNull();
   await other.close();
 });
