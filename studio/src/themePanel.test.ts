@@ -23,15 +23,15 @@ describe('theme review flow (deterministic provider fixture, not live agent proo
     expect(core.askQuestion).toHaveBeenCalledOnce(); const [request, binding] = core.askQuestion.mock.calls[0] as unknown as [QuestionRequest, unknown];
     expect(request.context).toBe(''); expect(request.history).toEqual([]); expect(request.question).toContain('Warm library');
     expect(binding).toEqual({generation: 4, accountId: 'chosen-account', model: 'chosen-model'});
-    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull(); expect(document.documentElement.style.getPropertyValue('--bg')).toBe('#0b0b11');
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull(); expect(document.documentElement.style.getPropertyValue('--bg')).toBe('#0a0a14');
     expect(document.querySelector<HTMLElement>('.theme-live-sample')!.style.getPropertyValue('--bg')).toBe('#101010');
-    expect(message()).toContain('Candidate preview — not saved'); expect(document.querySelector('[aria-label="Theme CSS diff"]')!.textContent).toContain('− #0b0b11');
+    expect(message()).toContain('Candidate preview — not saved'); expect(document.querySelector('[aria-label="Theme CSS diff"]')!.textContent).toContain('− #0a0a14');
     button('Apply theme').click(); expect(createThemeStore().state.accepted).toEqual(dark); expect(document.documentElement.style.getPropertyValue('--bg')).toBe(dark.bg);
   });
   it('persists across remounts, discards candidates on close, and resets/reverts', () => {
     mount(); paste(); panel.close(); expect(button('Apply theme').disabled).toBe(true); expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
     paste(); button('Apply theme').click(); panel.destroy(); document.body.replaceChildren(); mount(); expect(document.documentElement.style.getPropertyValue('--bg')).toBe(dark.bg);
-    button('Reset to baseline').click(); expect(createThemeStore().state.accepted).toBeNull(); expect(document.documentElement.style.getPropertyValue('--bg')).toBe('#0b0b11');
+    button('Reset to baseline').click(); expect(createThemeStore().state.accepted).toBeNull(); expect(document.documentElement.style.getPropertyValue('--bg')).toBe('#0a0a14');
     button('Revert accepted theme').click(); expect(createThemeStore().state.accepted).toEqual(dark);
     paste(JSON.stringify({...dark, radius: 4})); button('Discard candidate').click(); expect(createThemeStore().state.accepted?.radius).toBe(12);
   });
@@ -39,7 +39,7 @@ describe('theme review flow (deterministic provider fixture, not live agent proo
     mount(); paste('{"css":"@import url(https://attacker.invalid)"}'); expect(message()).toContain('extra fields are rejected');
     expect(document.querySelector('style,script')).toBeNull(); expect(button('Apply theme').disabled).toBe(true);
     paste(); const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {throw new Error('Quota full');});
-    button('Apply theme').click(); expect(message()).toContain('Quota full'); expect(document.documentElement.style.getPropertyValue('--bg')).toBe('#0b0b11'); expect(button('Apply theme').disabled).toBe(false); spy.mockRestore();
+    button('Apply theme').click(); expect(message()).toContain('Quota full'); expect(document.documentElement.style.getPropertyValue('--bg')).toBe('#0a0a14'); expect(button('Apply theme').disabled).toBe(false); spy.mockRestore();
   });
   it.each(['empty', 'incomplete', 'malformed', 'failure', 'usage'])('surfaces %s without retries or fallback', async kind => {
     const core = bridge();
@@ -53,7 +53,7 @@ describe('theme review flow (deterministic provider fixture, not live agent proo
   });
   it('rejects a preset visibly when another window accepted a theme after this baseline panel opened', () => {
     mount(); createThemeStore().apply(dark); expect(panel.usePreset()).toBe(false); expect(message()).toContain('another window'); expect(createThemeStore().state.accepted).toEqual(dark);
-    expect(document.documentElement.style.getPropertyValue('--bg')).toBe('#0b0b11');
+    expect(document.documentElement.style.getPropertyValue('--bg')).toBe('#0a0a14');
   });
   it('rejects an answer after connection generation changes', async () => {
     const core = mount(); aesthetic(); await panel.check(); core.questionStatus.mockResolvedValue({...status(), generation: 5}); button('Generate theme candidate').click();

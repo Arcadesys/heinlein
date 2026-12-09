@@ -2,7 +2,7 @@ import {preferenceStorage} from './preferences';
 // Theme, accent, measure, leading and writing-mode preferences for the full-screen editor.
 // Values reach CSS only as custom properties set through the CSSOM, never as markup.
 export const THEMES = [
-  { id: 'arcades', name: 'Arcades', bg: '#0b0b11', surface: '#14141d', hover: '#1f1f2b', fg: '#ececf0', muted: '#a4a4ba', border: '#3a3a4c', strong: '#6e6e86', chrome: '#101018', light: false, glow: true },
+  { id: 'arcades', name: 'Arcades', bg: '#0a0a14', surface: '#14142a', hover: '#1e1e3a', fg: '#e8e8ec', muted: '#a4a4ba', border: '#3d2a1e', strong: '#a8641f', chrome: '#0e0e1c', light: false, glow: true },
   { id: 'midnight', name: 'Midnight', bg: '#000000', surface: '#0a0a14', hover: '#14142a', fg: '#e8e8ec', muted: '#9a9ab0', border: 'rgba(232,232,236,0.12)', strong: 'rgba(232,232,236,0.3)', chrome: 'rgba(0,0,0,0.85)', light: false, glow: true },
   { id: 'paper', name: 'Paper', bg: '#faf9f7', surface: '#ffffff', hover: '#f0eeeb', fg: '#1a1a2e', muted: '#6b6b80', border: 'rgba(0,0,0,0.10)', strong: 'rgba(0,0,0,0.25)', chrome: 'rgba(250,249,247,0.88)', light: true, glow: true },
   { id: 'contrast', name: 'High contrast', bg: '#000000', surface: '#000000', hover: '#1f1f1f', fg: '#ffffff', muted: '#d6d6de', border: 'rgba(255,255,255,0.55)', strong: '#ffffff', chrome: 'rgba(0,0,0,0.96)', light: false, glow: false },

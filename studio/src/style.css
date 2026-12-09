@@ -1,9 +1,9 @@
-/* Heinlein Studio · Stage layout. Full-screen page, crisp working chrome: small radii, flat bars, solid fills.
+/* Heinlein Studio · Stage layout. Full-screen page, crisp working chrome (small radii, flat bars, solid fills), faint warm glow.
    Colors are Appearance tokens (appearance.ts sets them on :root); these defaults are Arcades + neon pink.
    Sizes are rem so Cmd/Ctrl+= zooms the whole interface, not just the page. */
 :root {
-  --bg: #0b0b11; --surface: #14141d; --surface-hover: #1f1f2b; --fg: #ececf0; --fg-muted: #a4a4ba;
-  --border: #3a3a4c; --border-strong: #6e6e86; --chrome-bg: #101018;
+  --bg: #0a0a14; --surface: #14142a; --surface-hover: #1e1e3a; --fg: #e8e8ec; --fg-muted: #a4a4ba;
+  --border: #3d2a1e; --border-strong: #a8641f; --chrome-bg: #0e0e1c;
   --accent: #ff3cac; --accent-glow: rgba(255, 60, 172, 0.22); --selection: rgba(255, 60, 172, 0.35);
   --gradient: var(--accent); --on-accent: #000000; --warn: #ffaa00; --danger: #ff9b8a;
   --measure: 68ch; --leading-body: 1.75; --type-body: 1.1875rem;
@@ -60,7 +60,7 @@ summary { min-height: 2.75rem; padding: .6rem 0; font-weight: 500; }
 
 /* ---------- Stage ---------- */
 .studio { position: fixed; inset: 0; overflow: hidden; }
-.stage-glow { display: none; } /* Retired: the workspace stays flat so the page and the focus ring carry the contrast. */
+.stage-glow { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(40rem 26rem at 18% 28%, rgba(255, 138, 0, 0.05), transparent 70%), radial-gradient(40rem 26rem at 82% 18%, var(--accent-glow), transparent 70%); opacity: .35; }
 :root[data-theme="contrast"] .stage-glow, :root[data-theme="paper"] .stage-glow { display: none; }
 .workspace { position: absolute; inset: 0; }
 .panel { min-width: 0; }
@@ -1366,4 +1366,6 @@ button:hover { background: var(--surface-hover); }
 .studio > .status-pill > .project-switcher { border-color: var(--border-strong); background: var(--surface); }
 .studio > .status-pill > button[aria-pressed="true"], .studio > .status-pill > button[aria-expanded="true"] { border-color: var(--accent); }
 .pill-bar, .pill-bar-fill { border-radius: 0; }
+/* Arcades keeps its signature: an orange rule under the top bar. Other themes use their own strong border. */
+:root[data-theme="arcades"]:not([data-custom-theme]) .studio > .status-pill { border-bottom: 2px solid #ff8a00; }
 .pill-bar { height: .375rem; }
