@@ -72,6 +72,7 @@ mod standalone_native_acceptance;
 #[cfg(all(feature = "standalone-native-acceptance", target_os = "macos"))]
 mod standalone_picker_acceptance;
 mod update;
+mod update_install;
 #[cfg(all(feature = "update-native-acceptance", target_os = "macos"))]
 mod update_native_acceptance;
 #[cfg(all(feature = "update-native-acceptance", target_os = "macos"))]

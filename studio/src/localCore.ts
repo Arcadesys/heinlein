@@ -7,7 +7,7 @@ import type {PreferenceRequest,PreferenceSnapshot} from './preferences';
 import type {ProjectRequest,ProjectResponse,ProjectResume} from './projects';
 import type {McpAccessRequest,McpAccessView} from './mcpAccess';
 import type {DraftRequest,DraftResponse} from './standaloneDrafts';
-import type {UpdateStatus} from './updatePanel';
+import type {UpdateAction,UpdateStatus} from './updatePanel';
 import type {GitHubRequest,GitHubResponse} from './githubTypes';
 import type {FirstStoryState, PublishingMetadata, PublishingCopy} from './firstStory';
 import { Channel, invoke, isTauri } from '@tauri-apps/api/core';
@@ -117,7 +117,7 @@ export interface LocalCore {
   mcpRequest?(request:McpAccessRequest):Promise<McpAccessView>;
   standalone?(request:DraftRequest):Promise<DraftResponse>;
   available(): boolean;
-  updateRequest?(action: 'status'|'check'|'schedule'|'openRelease'|'buildRelease'):Promise<UpdateStatus>;
+  updateRequest?(action: UpdateAction):Promise<UpdateStatus>;
   githubRequest?(request: GitHubRequest): Promise<GitHubResponse>;
   loadFirstStory?(repositoryId: string): Promise<FirstStoryState>;
   saveFirstStory?(repositoryId: string, guide: FirstStoryState, markProof: boolean): Promise<FirstStoryState>;

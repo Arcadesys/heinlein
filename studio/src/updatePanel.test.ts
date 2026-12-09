@@ -44,35 +44,35 @@ it('automatic checks start once and stop when the studio is destroyed',async()=>
  const f=fixture();f.panel.startChecking();f.panel.startChecking();await vi.advanceTimersByTimeAsync(5000);expect(f.request.mock.calls).toEqual([['status'],['check']]);f.panel.destroy();await vi.advanceTimersByTimeAsync(60*60*1000);expect(f.request).toHaveBeenCalledTimes(2);
  }finally{vi.useRealTimers();}
 });
-it('offers a release build only after discovery and keeps installation explicit',async()=>{
+it('offers an install only after discovery and keeps installation explicit',async()=>{
  const f=fixture();f.request.mockResolvedValue({state:'release-available',channel:'release',availableVersion:'2.0.0'});
  await f.panel.poll();expect(f.request.mock.calls).toEqual([['status'],['check']]);
- await f.panel.open();const build=[...f.panel.element.querySelectorAll('button')].find(b=>b.textContent==='Download and build release')!;expect(build.hidden).toBe(false);
- f.request.mockResolvedValueOnce({state:'release-build-ready',channel:'release',availableVersion:'2.0.0'});
- await f.click('Download and build release');expect(f.request).toHaveBeenLastCalledWith('buildRelease');expect(f.panel.element.textContent).toContain('revealed in Finder');expect(build.hidden).toBe(true);expect(f.quit).not.toHaveBeenCalled();f.panel.destroy();
+ await f.panel.open();const install=[...f.panel.element.querySelectorAll('button')].find(b=>b.textContent==='Download and install')!;expect(install.hidden).toBe(false);
+ f.request.mockResolvedValueOnce({state:'release-install-ready',channel:'release',availableVersion:'2.0.0'});
+ await f.click('Download and install');expect(f.request).toHaveBeenLastCalledWith('installRelease');expect(f.panel.element.textContent).toContain('downloaded and checked');expect(install.hidden).toBe(true);expect(f.quit).not.toHaveBeenCalled();f.panel.destroy();
 });
 
-it('exposes build progress while controls are busy and keeps the finished result between polls',async()=>{
+it('exposes download progress while controls are busy and keeps the finished result between polls',async()=>{
  const f=fixture();
  f.request.mockResolvedValue({state:'release-available',channel:'release',availableVersion:'2.0.0'});
  await f.panel.open();
  let finish!:(value:UpdateStatus)=>void;
  f.request.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}));
- await f.click('Download and build release');
+ await f.click('Download and install');
  const status=f.panel.element.querySelector('[role="status"]')!;
- expect(status.textContent).toContain('Downloading and building');
+ expect(status.textContent).toContain('Downloading and checking');
  expect(status.closest('[aria-busy="true"]')).toBeNull();
  await f.panel.poll();
- expect(f.request.mock.calls).toEqual([['status'],['buildRelease']]);
- finish({state:'release-build-ready',channel:'release',availableVersion:'2.0.0'});
+ expect(f.request.mock.calls).toEqual([['status'],['installRelease']]);
+ finish({state:'release-install-ready',channel:'release',availableVersion:'2.0.0'});
  await tick();
  await f.click('Close updates');
  await f.panel.poll();
- expect(f.request.mock.calls).toEqual([['status'],['buildRelease']]);
+ expect(f.request.mock.calls).toEqual([['status'],['installRelease']]);
  expect(f.panel.notice.textContent).toContain('Update ready');
+ expect(f.quit).not.toHaveBeenCalled();
  f.panel.destroy();
 });
-
 it('the release channel defaults to Stable and switching saves the choice before checking',async()=>{
  const values=new Map<string,string>();const storage={getItem:(k:string)=>values.get(k)??null,setItem:(k:string,v:string)=>{values.set(k,v)}};const flush=vi.fn(async()=>{});
  const request=vi.fn(async():Promise<UpdateStatus>=>({state:'release-current',channel:'release',updateChannel:'stable',currentVersion:'1.11.0',availableVersion:'1.11.0'}));
@@ -86,8 +86,8 @@ it('the release channel defaults to Stable and switching saves the choice before
  radios[1].checked=true;radios[1].dispatchEvent(new Event('change'));await tick();await tick();
  expect(JSON.parse(values.get('heinlein-studio-updates-v1')!)).toEqual({version:1,channel:'canary'});
  expect(flush).toHaveBeenCalledOnce();expect(request).toHaveBeenLastCalledWith('check');
- expect(panel.element.textContent).toContain('canary build is available');
- expect([...panel.element.querySelectorAll('button')].find(b=>b.textContent==='Download and build release')!.hidden).toBe(true);
+ expect(panel.element.textContent).toContain('new canary build');
+ expect([...panel.element.querySelectorAll('button')].find(b=>b.textContent==='Download and install')!.hidden).toBe(false);
  expect([...panel.element.querySelectorAll('button')].some(b=>b.textContent==='Open canary download page'&&!b.hidden)).toBe(true);
  panel.destroy();
 });
@@ -102,4 +102,24 @@ it('a channel that cannot be saved keeps the previous choice and does not check'
 });
 it('source-managed installs do not show the release channel choice',async()=>{
  const f=fixture();await f.panel.open();expect(f.panel.element.querySelector('fieldset')!.hidden).toBe(true);f.panel.destroy();
+});
+it('release updates download, then restart through the guarded quit',async()=>{
+ const f=fixture();const base={channel:'release',updateChannel:'stable',currentVersion:'1.11.0',availableVersion:'1.12.0',availableTag:'v1.12.0'};
+ f.request.mockResolvedValueOnce({state:'release-available',...base});await f.panel.open();
+ const find=(name:string)=>[...f.panel.element.querySelectorAll('button')].find(b=>b.textContent===name)!;
+ expect(find('Download and install').hidden).toBe(false);expect(find('Restart to update').hidden).toBe(true);
+ f.request.mockResolvedValueOnce({state:'release-install-ready',...base});await f.click('Download and install');expect(f.request).toHaveBeenLastCalledWith('installRelease');
+ expect(f.panel.element.textContent).toContain('downloaded and checked');expect(find('Download and install').hidden).toBe(true);expect(f.quit).not.toHaveBeenCalled();
+ expect(f.panel.notice.textContent).toContain('Restart');
+ f.request.mockResolvedValueOnce({state:'release-install-ready',...base});await f.click('Restart to update');await tick();
+ expect(f.request).toHaveBeenLastCalledWith('restartToInstall');expect(f.quit).toHaveBeenCalledOnce();
+});
+it('a failed install explains the reason in plain words and offers a retry',async()=>{
+ const f=fixture();f.request.mockResolvedValueOnce({state:'release-install-failed',step:'verification-failed',channel:'release',updateChannel:'stable',currentVersion:'1.11.0',availableVersion:'1.12.0',availableTag:'v1.12.0'});await f.panel.open();
+ expect(f.panel.element.textContent).toContain('did not pass its safety check');expect([...f.panel.element.querySelectorAll('button')].find(b=>b.textContent==='Download and install')!.hidden).toBe(false);expect(f.quit).not.toHaveBeenCalled();
+});
+it('a refused restart keeps Heinlein open and says what to do',async()=>{
+ const f=fixture();f.request.mockResolvedValue({state:'release-install-ready',channel:'release',updateChannel:'canary',currentVersion:'1.11.0',availableVersion:'1.12.1-canary.5',availableTag:'canary'});await f.panel.open();
+ f.quit.mockRejectedValueOnce(new Error('private'));await f.click('Restart to update');await tick();
+ expect(f.panel.element.textContent).toContain('Heinlein stayed open');expect(f.panel.element.textContent).not.toContain('private');
 });

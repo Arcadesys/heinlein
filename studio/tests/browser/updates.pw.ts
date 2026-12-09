@@ -33,8 +33,9 @@ test('standalone releases announce updates without focus or manuscript reflow',a
  await dialog.getByRole('button',{name:'Open release download page',exact:true}).click();
  await expect(dialog.getByRole('status')).toHaveText('The release download page opened in your browser.');
  expect(await page.evaluate(()=>((window as any).updateFixture.calls))).toContain('openRelease');
- await dialog.getByRole('button',{name:'Download and build release',exact:true}).click();
- await expect(dialog).toContainText('revealed in Finder');expect(await page.evaluate(()=>((window as any).updateFixture.calls))).toContain('buildRelease');
- await page.screenshot({path:testInfo.outputPath('release-build-ready.png')});
- expect((await new AxeBuilder({page}).include('.update-panel').analyze()).violations).toEqual([]);await page.keyboard.press('Escape');await expect(page.getByRole('button',{name:'Update ready…',exact:true})).toBeFocused();expect(errors).toEqual([]);
+ await dialog.getByRole('button',{name:'Download and install',exact:true}).click();
+ await expect(dialog).toContainText('downloaded and checked');expect(await page.evaluate(()=>((window as any).updateFixture.calls))).toContain('installRelease');
+ await expect(dialog.getByRole('button',{name:'Restart to update',exact:true})).toBeVisible();
+ await page.screenshot({path:testInfo.outputPath('release-install-ready.png')});
+ expect((await new AxeBuilder({page}).include('.update-panel').analyze()).violations).toEqual([]);await page.keyboard.press('Escape');await expect(page.getByRole('button',{name:'Update ready. Restart…',exact:true})).toBeFocused();expect(errors).toEqual([]);
 });

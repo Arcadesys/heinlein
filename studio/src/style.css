@@ -642,6 +642,9 @@ dialog { color: var(--fg); }
 .update-panel { box-sizing:border-box; width:min(48rem,calc(100vw - 1rem)); max-width:calc(100vw - 1rem); max-height:calc(100dvh - 1rem); overflow:auto; overflow-wrap:anywhere; color:var(--fg); background:var(--bg); border:2px solid var(--fg); padding:1rem; font-size:1rem; }
 .update-panel button { min-height:48px; max-width:100%; padding:.7rem; margin:.4rem; font:inherit; white-space:normal; }
 .update-panel :focus-visible { outline:3px solid var(--fg); outline-offset:3px; }
+.update-panel button.update-primary { min-height:56px; padding:.85rem 1.4rem; font-size:1.25rem; font-weight:700; color:var(--bg); background:var(--fg); border:2px solid var(--fg); }
+.update-panel button.update-primary[hidden] { display:none; }
+.update-panel > p[role=status] { font-size:1.25rem; line-height:1.5; font-weight:600; }
 .update-channel { margin:.75rem .4rem; padding:.75rem 1rem 1rem; border:2px solid var(--fg); }
 .update-channel[hidden] { display:none; }
 .update-channel legend { padding:0 .4rem; font-weight:700; font-size:1.125rem; }
