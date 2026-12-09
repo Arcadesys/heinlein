@@ -7,6 +7,7 @@ describe('sheet preview', () => {
   });
   it('handles empty and unfinished metadata, and limits Unicode characters', () => {
     expect(sheetPreview('')).toBe('');
+    expect(sheetPreview('Rain. {==She waited.==}{>>colder<<} Bells {>>later<<}.')).toBe('Rain. She waited. Bells.');
     expect(sheetPreview('---\ntitle: private')).toBe('');
     expect(Array.from(sheetPreview('🐈'.repeat(320)))).toHaveLength(300);
   });

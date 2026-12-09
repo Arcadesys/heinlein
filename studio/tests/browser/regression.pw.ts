@@ -157,16 +157,16 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await page.keyboard.press('ControlOrMeta+Alt+KeyM');
   const dialog=page.getByRole('dialog',{name:'Add note'});
   await expect(dialog).toBeVisible();
-  await expect(dialog.locator('blockquote')).toHaveText('Marlo counted the crates twice.');
+  await expect(dialog.locator('.note-dialog-quote')).toHaveText('On “Marlo counted the crates twice.”');
   await dialog.getByRole('textbox').fill('make this tenser');
   await dialog.getByRole('button',{name:'Add note',exact:true}).click();
   await expect(dialog).toBeHidden();
-  await expect(editor(page)).toContainText('Marlo counted the crates twice. {>>make this tenser<<}');
+  await expect(page.locator('.cm-redpen-passage')).toHaveText('Marlo counted the crates twice.');
   await expect(page.locator('.address-notes-action')).toHaveAttribute('aria-label','Have Heinlein address notes. 1 note in this scene.');
   await save(page);
-  expect(await stored(page)).toContain('{>>make this tenser<<}');
+  expect(await stored(page)).toContain('{==Marlo counted the crates twice.==}{>>make this tenser<<}');
   // A highlight that holds a note offers Address notes in the highlight box.
-  await select(page,'Marlo counted the crates twice. {>>make this tenser<<}');
+  await select(page,'{==Marlo counted the crates twice.==}{>>make this tenser<<}');
   await expect(page.getByRole('toolbar',{name:'Actions for the highlighted text'}).locator('.selection-hint-label:visible')).toHaveText(['Ask Heinlein','Revise','Add note','Address notes']);
   await page.keyboard.press('Escape');
   await page.keyboard.press('ControlOrMeta+Alt+Shift+KeyM');
@@ -183,6 +183,51 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await expect.poll(()=>stored(page)).toBe('The ferry came in late, as it always did.\n\nMARLO COUNTED THE CRATES TWICE.\n');
   await expect(editor(page)).toContainText('MARLO COUNTED THE CRATES TWICE.');
   await expect(editor(page)).not.toContainText('{>>');
+  await expect(editor(page)).not.toContainText('{==');
+ });
+
+ test('red pen: notes sit in the margin as numbered marks; Next note jumps, and Mark done keeps the words',async({page})=>{
+  await openProject(page);await openScene(page,'Arrival');
+  await page.getByRole('button',{name:'Close navigation'}).click();
+  await select(page,'came in late');
+  await page.keyboard.press('ControlOrMeta+Alt+KeyM');
+  const dialog=page.getByRole('dialog',{name:'Add note'});
+  await dialog.getByRole('textbox').fill('why late?');
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeHidden();
+  await select(page,'crates');
+  await page.keyboard.press('ControlOrMeta+Alt+KeyM');
+  await dialog.getByRole('textbox').fill('which crates');
+  await page.keyboard.press('Enter');
+  expect(await page.evaluate(()=>(window as any).regression.fixture.documents['local-a']['ms/arrival.md'])).toBe(opening);
+  // Wide enough: each note is a numbered circle in the text and a card in the margin, level with its line.
+  const margin=page.getByRole('list',{name:'Notes in the margin'});
+  await expect(margin.getByRole('listitem')).toHaveText(['1why late?','2which crates']);
+  await expect(page.locator('.cm-redpen-chip')).toHaveText(['1','2']);
+  await expect(editor(page)).toContainText('The ferry came in late1, as it always did.');
+  const [line,card]=await Promise.all([page.locator('.cm-line',{hasText:'Marlo'}).boundingBox(),margin.getByRole('listitem').nth(1).boundingBox()]);
+  // A card sits level with its line, or just below when an earlier card needs the space.
+  expect(card!.y-line!.y).toBeGreaterThan(-6);expect(card!.y-line!.y).toBeLessThan(line!.height+40);
+  // The notes pane collapses to numbered circles in the margin, and expands back.
+  await page.getByRole('button',{name:'Collapse notes to the margin'}).click();
+  await expect(margin.getByRole('listitem')).toHaveText(['1','2']);
+  await expect(margin.getByRole('listitem').first()).toHaveAttribute('aria-label','Note 1: why late?. Edit or mark done.');
+  await page.getByRole('button',{name:'Expand notes in the margin'}).click();
+  await expect(margin.getByRole('listitem')).toHaveText(['1why late?','2which crates']);
+  // Next note / Previous note.
+  await editor(page).focus();await page.keyboard.press('ControlOrMeta+Home');
+  await page.keyboard.press('ControlOrMeta+Alt+ArrowDown');
+  await expect(page.locator('.status').filter({hasText:'Note 1 of 2'})).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+Alt+ArrowDown');
+  await expect(page.locator('.status').filter({hasText:'Note 2 of 2: which crates'})).toBeVisible();
+  // Open a margin note and mark it done: the note and its marks go, the words stay.
+  await margin.getByRole('listitem').first().click();
+  const edit=page.getByRole('dialog',{name:'Edit note 1'});
+  await expect(edit.getByRole('textbox')).toHaveValue('why late?');
+  await edit.getByRole('button',{name:'Mark done'}).click();
+  await expect(margin.getByRole('listitem')).toHaveText(['1which crates']);
+  await save(page);
+  expect(await stored(page)).toBe('The ferry came in late, as it always did.\n\nMarlo counted the {==crates==}{>>which crates<<} twice.\n');
  });
 
  test('Ask Heinlein: the mocked provider answers and the scene does not change',async({page})=>{
@@ -239,7 +284,7 @@ test.describe('core regression',{tag:'@regression'},()=>{
   for(const name of ['Save now','Undo / redo','Ask Heinlein about selection','Revise selection','Add note to selection','Have Heinlein address notes'])await expect(sheet).toContainText(name);
   const search=sheet.getByRole('searchbox',{name:'Find a shortcut'});
   await search.fill('note');
-  await expect(sheet.locator('.shortcut-row:visible dt')).toHaveText(['Add note to selection','Have Heinlein address notes']);
+  await expect(sheet.locator('.shortcut-row:visible dt')).toHaveText(['Add note to selection','Next note','Previous note','Have Heinlein address notes']);
   await search.fill('zzzz');
   await expect(sheet.locator('.shortcut-row:visible')).toHaveCount(0);
   await expect(sheet.getByText(/^No shortcut matches\./)).toBeVisible();
@@ -260,7 +305,9 @@ test.describe('core regression',{tag:'@regression'},()=>{
   const dialog=page.getByRole('dialog',{name:'Add note'});
   await dialog.getByRole('textbox').fill('check the count');
   await dialog.getByRole('button',{name:'Add note',exact:true}).click();
-  await expect(editor(page)).toContainText('{>>check the count<<}');
+  await expect(page.locator('.cm-redpen-passage')).toHaveText('Marlo counted the crates twice.');
+  await save(page);
+  expect(await stored(page)).toContain('{==Marlo counted the crates twice.==}{>>check the count<<}');
   expect(await providerCalls(page)).toEqual([]);
  });
 

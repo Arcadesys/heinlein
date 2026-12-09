@@ -172,4 +172,10 @@ describe('shared frontmatter boundary', () => {
     expect(notes.map(node => node.textContent).join('')).toBe('{>>wait, what<<}');
     expect(content.textContent).toContain('The world was new {>>wait, what<<} here.');
   });
+  it('underlines red-pen marked words and hides their delimiters', () => {
+    const {content} = render('Rain. {==She waited.==}{>>colder<<} Bells.\n');
+    expect([...content.querySelectorAll('.md-redpen-passage')].map(node => node.textContent)).toEqual(['She waited.']);
+    expect([...content.querySelectorAll('.md-redpen-delimiter')].map(node => node.textContent)).toEqual(['{==', '==}']);
+    expect([...content.querySelectorAll('.md-author-comment')].map(node => node.textContent)).toEqual(['{>>colder<<}']);
+  });
 });

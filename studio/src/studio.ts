@@ -34,7 +34,7 @@ import { rowMenu } from './rowMenu';
 import { createNavigationDrawer } from './navigationDrawer';
 import { assembleChapter, chapterSelection, frontmatterEnd, type AssembledChapter } from './assembledChapter';
 import { createManuscriptSearch, editorOffset, type SearchScope, type SearchMatch } from './manuscriptSearch';
-import {StateEffect} from '@codemirror/state';
+import {Prec, StateEffect} from '@codemirror/state';
 import {EditorView, keymap} from '@codemirror/view';
 import { createProposalPanel } from './proposalPanel';
 import {createMcpAccessPanel} from './mcpAccess';
@@ -45,7 +45,8 @@ import { createQuestionPanel, questionBytes, QUESTION_LIMITS } from './questionP
 import { createSelectionAskAction } from './selectionAsk';
 import { aiConnectionReady } from './aiConnection';
 import { openNoteDialog } from './noteDialog';
-import { findAuthorComments, insertNote, noteScope, noteTarget } from './authorComments';
+import { clearMark, editNote, findAuthorComments, findMarks, gotoMark, insertNote, noteScope, noteTarget, type RedPenMark } from './authorComments';
+import { notesExpanded, redPenOpen, setShowMarkup, showingMarkup, toggleMarginNotes } from './redPen';
 import { createSelectionHint, type SelectionHintAction } from './selectionHint';
 import { createDraftingPanel, REPOSITORY_DRAG_TYPE } from './draftingPanel';
 import { openLibraryReviewPicker } from './libraryReviewPicker';
@@ -1284,6 +1285,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     const target = noteTarget(view);
     openNoteDialog(root, {
       quote: target.doc.sliceString(target.from, target.to),
+      anchor: anchorFor(view, target.from, target.to),
       add: note => {
         if (disposed || (editor ?? chapterEditor) !== writer) return 'This document is no longer open. Cancel and try again.';
         const refused = insertNote(view, target, note); if (refused) return refused;
@@ -1292,6 +1294,57 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       },
       closed: () => { if ((editor ?? chapterEditor) === writer) view.focus(); },
     });
+  }
+  /** Where the quick red-pen box opens: just under the marked words, in viewport pixels. */
+  function anchorFor(view: EditorView, from: number, to: number) {
+    const start = view.coordsAtPos(from), end = view.coordsAtPos(to, -1) ?? start;
+    if (!start || !end) return null;
+    return {left: start.left, top: Math.min(start.top, end.top), bottom: Math.max(start.bottom, end.bottom)};
+  }
+  /** Open a red-pen note from its circle or margin card: edit its words, or mark it done. */
+  function openMark(view: EditorView, mark: RedPenMark, number: number) {
+    const writer = editor ?? chapterEditor;
+    if (!writer || writer.view !== view || document.querySelector('dialog.note-dialog[open]')) return;
+    const doc = view.state.doc;
+    const words = mark.passage ? doc.sliceString(mark.passage.from, mark.passage.to) : '';
+    const live = () => !disposed && (editor ?? chapterEditor) === writer && view.state.doc === doc ? null : 'The text changed. Cancel and open the note again.';
+    if (view.state.readOnly) { status.textContent = `Note ${number}: ${mark.note?.text.trim() ?? 'no note'}`; return; }
+    openNoteDialog(root, {
+      quote: words, initial: mark.note?.text ?? '', number,
+      anchor: anchorFor(view, mark.from, mark.to),
+      add: note => live() ?? editNote(view, mark, note) ?? (status.textContent = `Note ${number} saved.`, null),
+      done: () => live() ?? clearMark(view, mark) ?? (status.textContent = `Note ${number} marked done. Your words are unchanged.`, null),
+      closed: () => { if ((editor ?? chapterEditor) === writer) view.focus(); },
+    });
+  }
+  /** Next / previous red-pen mark in the open document. */
+  function stepMark(direction: 1 | -1) {
+    const writer = editor ?? chapterEditor; if (!writer) return;
+    showSourceView();
+    if (!gotoMark(writer.view, direction)) { status.textContent = 'No notes here yet. Highlight words and press Cmd/Ctrl+Option+M to mark them.'; return; }
+    const marks = findMarks(writer.view.state.doc.toString()); const head = writer.view.state.selection.main.from;
+    const index = marks.findIndex(m => (m.passage?.from ?? m.from) === head);
+    const mark = marks[index];
+    if (mark) status.textContent = `Note ${index + 1} of ${marks.length}: ${mark.note?.text.trim() ?? 'no note'}`;
+    writer.view.focus();
+  }
+  function toggleMarkup() {
+    const writer = editor ?? chapterEditor; if (!writer) return;
+    const next = !showingMarkup(writer.view.state);
+    writer.view.dispatch({effects: setShowMarkup.of(next)});
+    status.textContent = next ? 'Showing note markup inline.' : 'Notes are back in the margin.';
+  }
+  /** Red-pen keys and the margin's edit handler for a writing view. */
+  function redPenKeys(view: EditorView) {
+    view.dispatch({effects: StateEffect.appendConfig.of([redPenOpen.of(openMark), Prec.high(keymap.of([
+      {key: 'Mod-Alt-ArrowDown', run: () => { stepMark(1); return true; }},
+      {key: 'Mod-Alt-ArrowUp', run: () => { stepMark(-1); return true; }},
+    ]))])});
+  }
+  function markStepButtons() {
+    const previous = button('↑ Previous note', () => stepMark(-1), 'source-only note-step'); previous.title = `Previous note (${formatKeys('⌘⌥↑')})`;
+    const next = button('↓ Next note', () => stepMark(1), 'source-only note-step'); next.title = `Next note (${formatKeys('⌘⌥↓')})`;
+    return [previous, next];
   }
   /** "Address notes" with a live note count; text only, so the manuscript never reflows. */
   function addressNotesButton(view: EditorView) {
@@ -1950,6 +2003,10 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       Boolean(searchScope()) && {key: 'find-manuscript', label: 'Find in manuscript', sub: 'Search scene text locally, including the open buffer', right: formatKeys('⌘⇧F'), run: openManuscriptSearch},
       Boolean(activeWriter()) && {key: 'ask', label: 'Ask Heinlein about selection', sub: 'Opens Ask Heinlein with the highlighted passage', right: formatKeys('⌘J'), run: () => askShortcut()},
       Boolean(editor || chapterEditor) && {key: 'add-note', label: 'Add note…', sub: 'A note for Heinlein about the highlighted passage, left out of exports', right: formatKeys('⌘⌥M'), run: () => addNote()},
+      Boolean(editor || chapterEditor) && {key: 'next-note', label: 'Next note', sub: 'Jump to the next red-pen note', right: formatKeys('⌘⌥↓'), run: () => stepMark(1)},
+      Boolean(editor || chapterEditor) && {key: 'previous-note', label: 'Previous note', sub: 'Jump to the previous red-pen note', right: formatKeys('⌘⌥↑'), run: () => stepMark(-1)},
+      Boolean(editor || chapterEditor) && {key: 'margin-notes', label: (editor ?? chapterEditor) && !notesExpanded((editor ?? chapterEditor)!.view.state) ? 'Expand notes in the margin' : 'Collapse notes to the margin', sub: 'Show each note’s words, or just its numbered circle', run: () => { const writer = editor ?? chapterEditor; if (writer) toggleMarginNotes(writer.view); }},
+      Boolean(editor || chapterEditor) && {key: 'note-markup', label: (editor ?? chapterEditor) && showingMarkup((editor ?? chapterEditor)!.view.state) ? 'Put notes back in the margin' : 'Show note markup inline', sub: 'See the {== ==} and {>> <<} marks in your text', run: toggleMarkup},
       Boolean(editor || chapterEditor) && !standalone?.active && {key: 'address-notes', label: 'Have Heinlein address notes', sub: 'Revise only what your notes ask for. You review the change first', right: formatKeys('⌘⌥⇧M'), run: () => { void addressNotes(); }},
       Boolean(editor) && {key: 'split', label: 'Split scene at cursor', sub: 'Previews before anything moves', right: formatKeys('⌘⇧B'), run: splitAtCursor},
       Boolean(repository && !standalone?.active) && {key: 'new-scene', label: 'New scene', sub: 'Opens Add scene or manuscript setup', run: () => { void newWriting(); }},
@@ -2525,7 +2582,8 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       if (recoveryPending && draft) showRecoveryChoice(doc, draft, host);
       if (/\.(md|markdown)$/i.test(doc.path)) {
         const target = editor.view;
-        toolbar.append(button('Add note…', () => addNote(), 'source-only'));
+        toolbar.append(button('Add note…', () => addNote(), 'source-only'), ...markStepButtons());
+        redPenKeys(target);
         const addressable = Boolean(repository && !standalone?.active && !doc.generatedCompatibility);
         if (addressable) toolbar.append(addressNotesButton(target));
         mountNoteHint(target, {canAddress: addressable, ask: () => askShortcut(), revise: suggestRevisionForSelection});
@@ -2592,7 +2650,8 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     const reader = createEditor(host, assembled.text, () => {}, () => {void saveCurrent();});
     chapterEditor = reader; reader.setEditable(Boolean(writer));
     if (writer) {
-      revise.after(chapterNote, addressNotesButton(reader.view));
+      revise.after(chapterNote, ...markStepButtons(), addressNotesButton(reader.view));
+      redPenKeys(reader.view);
       mountNoteHint(reader.view, {canAddress: true, ask: () => askShortcut(), revise: () => { void reviseSelection(); }});
       reader.view.dispatch({effects: StateEffect.appendConfig.of(keymap.of([{key: 'Mod-Alt-m', run: () => { addNote(); return true; }}, {key: 'Mod-Alt-Shift-m', run: () => { void addressNotes(); return true; }}, {key: 'Mod-Shift-j', run: () => { void reviseSelection(); return true; }}]))});
     }

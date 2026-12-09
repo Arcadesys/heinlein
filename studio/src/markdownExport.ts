@@ -42,8 +42,10 @@ export function stripComments(body: string): string {
     out += body.slice(cursor, open > cursor && body[open - 1] === ' ' ? open - 1 : open);
     cursor = open + match[0].length;
   }
-  return out + body.slice(cursor);
+  // Red-pen marks: drop the `{==` `==}` around the marked words, keep the words exactly.
+  return (out + body.slice(cursor)).replace(MARK, '$1');
 }
+const MARK = /\{==((?:(?!==\}|\{==|\{>>|<<\}|\r?\n[ \t]*\r?\n|\r[ \t]*\r)[\s\S])*?)==\}/g;
 
 /** Read-only snapshot: no save, recovery, organization, or network calls. */
 export async function prepareMarkdownExport(core: LocalCore, repositoryId: string, title: string, scope: ExportScope,

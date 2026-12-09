@@ -75,6 +75,7 @@ describe('read-only Markdown export',()=>{
   });
   it('removes private author comments and the one space before each, leaving the prose intact',()=>{
     expect(stripComments('new {>>x<<}.')).toBe('new.');
+    expect(stripComments('Rain. {==She waited.==}{>>colder<<} Bells.')).toBe('Rain. She waited. Bells.');
     expect(stripComments('Start{>>tight<<} end')).toBe('Start end');
     expect(stripComments('two  {>>x<<}.')).toBe('two .');
     expect(stripComments('a {>>one<<} {>>two<<} b')).toBe('a b');
