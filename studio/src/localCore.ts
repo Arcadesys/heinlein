@@ -19,7 +19,8 @@ export interface Document { path: string; text: string; sizeBytes: number; front
 export interface RecoveryDraft { id: string; path: string; baseHash: string; text: string; updatedAt: number; actor?: 'author'; client?: 'studio' }
 export interface Chapter { number: number; title: string; path: string; source: string; scenes: {path: string}[] }
 export interface Manuscript { path: string; project: string; schemaVersion: number; volumes: {number: number; title: string; path: string; chapters: Chapter[]}[] }
-export interface DraftingGroup { id: string; title: string }
+/** `kind: 'book'` marks a top-level group as one book of a series; chapters leave it out. */
+export interface DraftingGroup { id: string; title: string; kind?: 'book' }
 export interface DraftingScene { id: string; title: string; path: string; groupId: string | null; reference?: boolean }
 export interface LibraryEntry { id: string; kind: 'group' | 'scene'; parentId: string | null }
 export interface DraftingState {

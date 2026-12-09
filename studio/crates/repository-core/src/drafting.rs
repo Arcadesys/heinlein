@@ -39,6 +39,16 @@ pub struct DraftingScene {
 pub struct DraftingGroup {
     pub id: String,
     pub title: String,
+    /// `Some(Book)` marks a top-level group as one book of a series. Absent for
+    /// ordinary chapters, so single-book manuscripts are written unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<GroupKind>,
+}
+/// What an author-facing group is. Chapters are the default and are never written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GroupKind {
+    Book,
 }
 /// Ordered entries in the author's library. `parent_id` identifies a group;
 /// `None` is the project root. Entry order is sibling order.
@@ -485,6 +495,15 @@ fn validate_manifest(value: &Manifest) -> Result<()> {
             }
             match entry.kind {
                 LibraryEntryKind::Group if !groups.contains(&entry.id) => {
+                    return Err(Error::InvalidManifest)
+                }
+                // A book is the top of a series; it never sits inside another group.
+                LibraryEntryKind::Group
+                    if entry.parent_id.is_some()
+                        && value.groups.iter().any(|group| {
+                            group.id == entry.id && group.kind == Some(GroupKind::Book)
+                        }) =>
+                {
                     return Err(Error::InvalidManifest)
                 }
                 LibraryEntryKind::Scene => {
@@ -1662,6 +1681,7 @@ impl Repository {
                 manifest.groups.push(DraftingGroup {
                     id: uuid(),
                     title: name,
+                    kind: None,
                 });
                 plan.preview.summary = "Create an optional scene group".into();
             }
@@ -2038,6 +2058,7 @@ impl Repository {
                         let group = DraftingGroup {
                             id: uuid(),
                             title: format!("{} / {}", volume.title, chapter.title),
+                            kind: None,
                         };
                         title(&group.title)?;
                         for scene in chapter.scenes {
@@ -3278,10 +3299,12 @@ mod tests {
                 let group = DraftingGroup {
                     id: uuid(),
                     title: "Parent".into(),
+                    kind: None,
                 };
                 let nested = DraftingGroup {
                     id: uuid(),
                     title: "Nested".into(),
+                    kind: None,
                 };
                 let a = initial.scenes[0].id.clone();
                 let b = initial.scenes[1].id.clone();
@@ -3631,10 +3654,12 @@ mod tests {
         let parent = DraftingGroup {
             id: uuid(),
             title: "Parent".into(),
+            kind: None,
         };
         let child = DraftingGroup {
             id: uuid(),
             title: "Child".into(),
+            kind: None,
         };
         let entries = vec![
             LibraryEntry {
@@ -3725,6 +3750,65 @@ mod tests {
             fs::read_to_string(f.repo.root().join(MANIFEST)).unwrap(),
             "external edit"
         );
+    }
+
+    #[test]
+    fn book_groups_round_trip_and_stay_at_the_top() {
+        let f = Fixture::new();
+        f.initialize();
+        f.create("ms/a.md");
+        let initial = f.repo.load_drafting().unwrap();
+        let book = DraftingGroup {
+            id: uuid(),
+            title: "Book One".into(),
+            kind: Some(GroupKind::Book),
+        };
+        let chapter = DraftingGroup {
+            id: uuid(),
+            title: "Chapter 1".into(),
+            kind: None,
+        };
+        let entries = vec![
+            LibraryEntry {
+                id: book.id.clone(),
+                kind: LibraryEntryKind::Group,
+                parent_id: None,
+            },
+            LibraryEntry {
+                id: chapter.id.clone(),
+                kind: LibraryEntryKind::Group,
+                parent_id: Some(book.id.clone()),
+            },
+            LibraryEntry {
+                id: initial.scenes[0].id.clone(),
+                kind: LibraryEntryKind::Scene,
+                parent_id: Some(chapter.id.clone()),
+            },
+        ];
+        let change = |groups: Vec<DraftingGroup>, entries: Vec<LibraryEntry>| {
+            DraftingChange::OrganizeLibrary {
+                groups,
+                scene_titles: vec![LibrarySceneTitle {
+                    id: initial.scenes[0].id.clone(),
+                    title: initial.scenes[0].title.clone(),
+                }],
+                entries,
+            }
+        };
+        // A book nested inside a chapter is refused.
+        let mut nested = entries.clone();
+        nested[0].parent_id = Some(chapter.id.clone());
+        nested[1].parent_id = None;
+        assert!(matches!(
+            f.preview(change(vec![book.clone(), chapter.clone()], nested)),
+            Err(Error::InvalidManifest)
+        ));
+        f.apply(change(vec![book.clone(), chapter.clone()], entries.clone()));
+        let saved = fs::read_to_string(f.repo.root().join(MANIFEST)).unwrap();
+        assert_eq!(saved.matches("\"kind\": \"book\"").count(), 1, "{saved}");
+        let reopened = Repository::open(f.repo.root()).unwrap().load_drafting().unwrap();
+        assert_eq!(reopened.groups, vec![book, chapter]);
+        assert_eq!(reopened.library, entries);
     }
 
     #[test]

@@ -221,3 +221,17 @@ moves are true no-ops and do not rewrite the manifest or create an undo journal.
 The original end-of-scene-list target also uses this typed planner: its label
 explicitly means document end with No chapter. Repository-file drops retain the
 separate import-settings flow; import-only handlers never advertise scene moves.
+
+## Books in a series
+
+A trilogy or series stays one project: Project > Book > Chapter > Scene. A book is
+an ordinary top-level group whose manifest entry carries `"kind": "book"`.
+Chapters leave `kind` out, so single-book manuscripts are written byte-for-byte
+as before. Validation refuses a book whose Library parent is not the project
+root. The Library labels book rows with the word "Book", offers "Make this a
+book" / "Make this a chapter" on top-level groups, "Export book…" (the existing
+recursive group export), and a "New book" button once a project has a book.
+The navigator nests chapters (and parts such as seasons) under their book and
+opens the current scene's book, part and chapter. Word counts already roll up
+through nested groups. Older Studio builds reject a manifest that contains
+`kind`, so a series project needs this build or newer.

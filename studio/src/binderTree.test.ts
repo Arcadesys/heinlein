@@ -54,4 +54,20 @@ describe('binder tree', () => {
   it('hides itself with no manuscript', () => {
     setup(null, null); expect(document.querySelector<HTMLElement>('.binder-tree')!.hidden).toBe(true);
   });
+  it('nests chapters under labeled books for a series', () => {
+    const series: DraftingState = {manifestPath: 'ms/manuscript.json', revision: 'r', project: 'Trilogy', untrackedPaths: [], missingPaths: [],
+      groups: [{id: 'b1', title: 'Bait and Switch', kind: 'book'}, {id: 'c1', title: 'Chapter 1'}, {id: 'b2', title: 'The Painted Cat', kind: 'book'},
+        {id: 'p1', title: 'Summer'}, {id: 'c2', title: '1'}],
+      scenes: [{id: 's1', title: 'Fishing boat', path: 'ms/a.md', groupId: 'c1'}, {id: 's2', title: 'Porch', path: 'ms/b.md', groupId: 'c2'}],
+      library: [{id: 'b1', kind: 'group', parentId: null}, {id: 'c1', kind: 'group', parentId: 'b1'}, {id: 's1', kind: 'scene', parentId: 'c1'},
+        {id: 'b2', kind: 'group', parentId: null}, {id: 'p1', kind: 'group', parentId: 'b2'}, {id: 'c2', kind: 'group', parentId: 'p1'}, {id: 's2', kind: 'scene', parentId: 'c2'}]} as DraftingState;
+    setup('ms/b.md', series);
+    const books = [...document.querySelectorAll('.binder-book > .binder-chapter-toggle')];
+    expect(books.map(t => t.querySelector('.binder-title')!.textContent)).toEqual(['Bait and Switch', 'The Painted Cat']);
+    expect(books[0].textContent).toContain('Book'); expect(books[0].textContent).toContain('1 chapter');
+    // The current scene opens its book, its part and its chapter, and nothing else.
+    expect(books.map(t => t.getAttribute('aria-expanded'))).toEqual(['false', 'true']);
+    expect(document.querySelector('[aria-current="true"]')!.textContent).toContain('Porch');
+    expect(document.querySelector('.binder-list > li')!.textContent).not.toContain('Fishing boat');
+  });
 });

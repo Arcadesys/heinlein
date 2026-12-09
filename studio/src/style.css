@@ -1411,3 +1411,9 @@ button:hover { background: var(--surface-hover); }
 @media (prefers-reduced-motion: reduce) {
   .studio > .status-pill > *, .studio .navigator, .conversation-rail-toggle, .corner-actions { transition: none !important; transform: none !important; }
 }
+
+/* Books in a series: the top level of the Library and navigator. Large, high contrast, labeled in words. */
+.binder-book > .binder-chapter-toggle { font-size:1.125rem; font-weight:700; border-color:var(--border-strong); background:var(--surface); }
+.binder-book-label, .tree-book-label { flex:0 0 auto; padding:.1rem .5rem; border:2px solid currentColor; border-radius:var(--radius); font-size:.8125rem; font-weight:700; text-transform:uppercase; letter-spacing:.04em; }
+.binder-nested { margin:.25rem 0 .5rem .9rem; padding-inline-start:.75rem; border-inline-start:2px solid var(--border-strong); }
+.tree-book > .tree-row > .tree-toggle { font-size:1.125rem; font-weight:700; display:inline-flex; align-items:center; gap:.5rem; }
