@@ -21,6 +21,7 @@ pub(crate) struct Runtime {
     #[cfg(all(feature = "update-native-acceptance", target_os = "macos"))]
     synthetic: Option<std::sync::Arc<super::update_native_script::Script>>,
     exiting: std::sync::atomic::AtomicBool,
+    staged: Mutex<Option<super::update_install::Staged>>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -30,6 +31,10 @@ pub(crate) enum Action {
     Schedule,
     OpenRelease,
     BuildRelease,
+    /// Download, check and unpack the available release beside the running app.
+    InstallRelease,
+    /// Hand the unpacked release to the installer; the page then quits normally.
+    RestartToInstall,
 }
 #[derive(Serialize, Deserialize, Debug, Clone)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -263,6 +268,7 @@ impl Runtime {
                 direct_bundle: None,
                 direct_download: None,
                 exiting: std::sync::atomic::AtomicBool::new(false),
+                staged: Mutex::new(None),
             }))
         }
         #[cfg(not(target_os = "macos"))]
@@ -402,7 +408,10 @@ impl Runtime {
             Action::Status => "status",
             Action::Check => "check",
             Action::Schedule => "schedule",
-            Action::OpenRelease | Action::BuildRelease => {
+            Action::OpenRelease
+            | Action::BuildRelease
+            | Action::InstallRelease
+            | Action::RestartToInstall => {
                 return Err("Release downloads do not replace managed source apps".into())
             }
         };
@@ -525,10 +534,7 @@ struct Release {
     prerelease: bool,
     assets: Vec<ReleaseAsset>,
 }
-#[derive(Deserialize)]
-struct ReleaseAsset {
-    name: String,
-}
+type ReleaseAsset = super::update_install::Asset;
 fn release_status(release: Release, installed: &str) -> Result<Status, String> {
     let version = release
         .tag_name
@@ -654,6 +660,42 @@ fn check_release(channel: Channel) -> Result<Status, String> {
             fetch_release(&format!("tags/{CANARY_TAG}"))
                 .and_then(|release| canary_status(release, installed)),
         ),
+    }
+}
+/// Downloads and checks the release that `status` offers, beside the running app.
+fn install_release(status: &Status) -> Result<super::update_install::Staged, String> {
+    let version = status
+        .available_version
+        .as_deref()
+        .ok_or("Release version unavailable")?;
+    let tag = status
+        .available_tag
+        .as_deref()
+        .ok_or("Release version unavailable")?;
+    if tag != CANARY_TAG && tag != format!("v{version}") {
+        return Err("Release version unavailable".into());
+    }
+    let release = fetch_release(&format!("tags/{tag}"))?;
+    if release.tag_name != tag || release.draft {
+        return Err("Release unavailable".into());
+    }
+    let target = super::update_install::running_bundle()?;
+    super::update_install::prepare(&target, tag, version, &release.assets)
+}
+/// A short, path-free reason the page can explain in plain words.
+fn install_failure_step(reason: &str) -> &'static str {
+    if reason.contains("cannot write") {
+        "location-locked"
+    } else if reason.contains("Applications folder") {
+        "move-to-applications"
+    } else if reason.contains("checksum")
+        || reason.contains("signature")
+        || reason.contains("not Heinlein")
+        || reason.contains("different version")
+    {
+        "verification-failed"
+    } else {
+        "download-failed"
     }
 }
 fn build_release(version: &str) -> Result<PathBuf, String> {
@@ -817,6 +859,58 @@ pub(crate) async fn update_request(
                 .map_err(|_| "Update status unavailable")? = Some(next.clone());
             return Ok(next);
         }
+        if matches!(action, Action::InstallRelease | Action::RestartToInstall) {
+            let runtime = app.state::<Runtime>();
+            let _gate = runtime.idle()?;
+            if !runtime.release_enabled || runtime.exiting.load(std::sync::atomic::Ordering::SeqCst)
+            {
+                return Err("Automatic installs are unavailable for this copy of Heinlein".into());
+            }
+            let previous = runtime
+                .release_status
+                .lock()
+                .map_err(|_| "Update status unavailable")?
+                .clone()
+                .filter(|status| status.update_channel.as_deref() == Some(channel.label()))
+                .ok_or("Check for updates first")?;
+            let next = if matches!(action, Action::RestartToInstall) {
+                if previous.state != "release-install-ready" {
+                    return Err("Download the update first".into());
+                }
+                let staged = runtime.staged.lock().map_err(|_| "Update status unavailable")?;
+                let staged = staged.as_ref().ok_or("Download the update first")?;
+                super::update_install::start_installer(staged)?;
+                previous
+            } else {
+                if !matches!(
+                    previous.state.as_str(),
+                    "release-available" | "release-install-failed"
+                ) {
+                    return Err("Check for updates first".into());
+                }
+                match install_release(&previous) {
+                    Ok(staged) => {
+                        *runtime.staged.lock().map_err(|_| "Update status unavailable")? =
+                            Some(staged);
+                        Status {
+                            state: "release-install-ready".into(),
+                            step: None,
+                            ..previous
+                        }
+                    }
+                    Err(reason) => Status {
+                        state: "release-install-failed".into(),
+                        step: Some(install_failure_step(&reason).into()),
+                        ..previous
+                    },
+                }
+            };
+            *runtime
+                .release_status
+                .lock()
+                .map_err(|_| "Update status unavailable")? = Some(next.clone());
+            return Ok(next);
+        }
         if matches!(action, Action::OpenRelease) {
             let runtime = app.state::<Runtime>();
             let _gate = runtime.idle()?;
@@ -936,6 +1030,7 @@ mod tests {
             prerelease: false,
             assets: vec![ReleaseAsset {
                 name: format!("Heinlein-Studio-{version}-macos-arm64.dmg"),
+                ..ReleaseAsset::default()
             }],
         }
     }
@@ -982,12 +1077,15 @@ mod tests {
             assets: vec![
                 ReleaseAsset {
                     name: format!("Heinlein-Studio-{version}-macos-arm64.dmg"),
+                    ..ReleaseAsset::default()
                 },
                 ReleaseAsset {
                     name: format!("Heinlein-Studio-{version}-macos-arm64.zip"),
+                    ..ReleaseAsset::default()
                 },
                 ReleaseAsset {
                     name: "SHA256SUMS".into(),
+                    ..ReleaseAsset::default()
                 },
             ],
         }
@@ -1059,6 +1157,7 @@ mod tests {
         let mut value = canary("1.11.1-canary.1");
         value.assets.push(ReleaseAsset {
             name: "Heinlein-Studio-1.11.1-canary.2-macos-arm64.dmg".into(),
+            ..ReleaseAsset::default()
         });
         assert!(canary_status(value, "1.11.0").is_err());
         // The stable check still refuses the canary prerelease.

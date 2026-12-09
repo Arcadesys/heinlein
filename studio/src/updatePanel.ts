@@ -2,6 +2,7 @@ import type {LocalCore} from './localCore';
 import {flushPreferences,preferenceStorage,type PreferenceStorage} from './preferences';
 export interface UpdateStatus {state:string;commit?:string|null;tree?:string|null;availableCommit?:string|null;availableTree?:string|null;generation?:number|null;step?:string|null;channel?:string|null;currentVersion?:string|null;availableVersion?:string|null;updateChannel?:string|null;availableTag?:string|null}
 export type UpdateChannel='stable'|'canary';
+export type UpdateAction='status'|'check'|'schedule'|'openRelease'|'installRelease'|'restartToInstall';
 /** Read natively before every release check, so the choice also governs the check at launch. */
 export const UPDATE_CHANNEL_KEY='heinlein-studio-updates-v1';
 export function readUpdateChannel(storage:Pick<PreferenceStorage,'getItem'>):UpdateChannel{
@@ -10,9 +11,9 @@ export function readUpdateChannel(storage:Pick<PreferenceStorage,'getItem'>):Upd
 const messages:Record<string,string>={
   'release-not-checked':'No release check yet. Checks contact the public Heinlein release page without using your GitHub account.',
   'release-current':'No newer published Heinlein Studio release is available. Local builds can be newer than published downloads.',
-  'release-available':'A newer Heinlein Studio release is available. Download and build it on this Mac, or open the release download page.',
-  'release-build-ready':'The release built successfully and was revealed in Finder. Save and quit before copying it to Applications. The running app has not been replaced.',
-  'release-build-failed':'The release could not be built. Check Python, Git, Node/npm, Rust and Apple build tools, then try again. The running app has not been replaced.',
+  'release-available':'A new version of Heinlein Studio is ready. Choose Download and install. Your writing stays where it is.',
+  'release-install-ready':'The update is downloaded and checked. Choose Restart to update. Heinlein saves, closes, puts the new version in place, and opens again.',
+  'release-install-failed':'The update could not be installed. Nothing was changed. Try again, or use the download page.',
   'release-check-failed':'The release check failed. Keep writing offline and try Check for updates again later.',
   unavailable:'Updates are available in the managed macOS app. Local writing remains available.',
   'not-checked':'No update check yet. Checks contact only the Heinlein main-source repository.',
@@ -29,6 +30,12 @@ const messages:Record<string,string>={
   'signature-failed':'App integrity verification failed. Keep the previous app and resolve the installation before updating.',
   busy:'Another launch or update check is in progress. Wait, then check again.',
 };
+const installFailures:Record<string,string>={
+  'download-failed':'The update could not download. Check your internet connection and try again. Nothing was changed.',
+  'verification-failed':'The download did not pass its safety check, so Heinlein threw it away. Nothing was changed. Try again later, or use the download page.',
+  'location-locked':'Heinlein cannot replace itself in the folder it is in. Use the download page, then drag the new app into Applications.',
+  'move-to-applications':'Move Heinlein Studio into your Applications folder, open it from there, then try again.',
+};
 export function createUpdatePanel(core:LocalCore,options:{quit:()=>Promise<void>;storage?:()=>PreferenceStorage;flush?:()=>Promise<void>}){
   const storage=options.storage??preferenceStorage,flush=options.flush??flushPreferences;
   const element=document.createElement('dialog');element.className='update-panel';element.setAttribute('aria-labelledby','update-panel-title');
@@ -42,7 +49,7 @@ export function createUpdatePanel(core:LocalCore,options:{quit:()=>Promise<void>
   let latest:UpdateStatus|null=null,destroyed=false,timer:ReturnType<typeof setTimeout>|undefined,interval:ReturnType<typeof setInterval>|undefined;
   function announce(value:UpdateStatus){
     if(destroyed)return;latest=value;
-    const label=value.state==='release-build-ready'?'Update ready…':value.state==='available'||value.state==='release-available'?'Update available…':value.state==='scheduled'?'Update scheduled…':/failed|rolled-back|recovery-required/.test(value.state)?'Update needs attention…':'';
+    const label=value.state==='release-install-ready'?'Update ready. Restart…':value.state==='available'||value.state==='release-available'?'Update available…':value.state==='scheduled'?'Update scheduled…':/failed|rolled-back|recovery-required/.test(value.state)?'Update needs attention…':'';
     notice.hidden=!label;announcement.textContent=label;
   }
   noticeButton.onclick=()=>{void open()};
@@ -66,23 +73,29 @@ export function createUpdatePanel(core:LocalCore,options:{quit:()=>Promise<void>
   const check=button('Check for updates',async()=>load('check'));
   const schedule=button('Update on next launch',async()=>load('schedule'));
   const download=button('Open release download page',async()=>load('openRelease'));
-  const build=button('Download and build release',async()=>load('buildRelease'));
+  const install=button('Download and install',async()=>load('installRelease'));install.classList.add('update-primary');
+  const restart=button('Restart to update',async()=>{
+    await load('restartToInstall');
+    status.textContent='Saving your work and restarting Heinlein…';
+    try{await options.quit()}catch{status.textContent='Heinlein stayed open because something still needs saving. Save your work, then choose Restart to update again.'}
+  });restart.classList.add('update-primary');
   const quit=button('Save and quit when ready',async()=>{try{await options.quit()}catch{status.textContent='Heinlein could not quit safely. Keep the app open and finish any save or GitHub operation. If a renewed connection was not saved, close Updates, open GitHub projects and choose Retry saved GitHub connection before quitting again.'}});
   function render(value:UpdateStatus){
     const canaryBuild=value.availableTag==='canary';
-    status.textContent=(canaryBuild&&value.state==='release-available'?'A newer canary build is available. Open the canary download page to get it.':messages[value.state])??'The update could not finish safely. Keep writing with the previous app, then explicitly check again.';
+    status.textContent=(value.state==='release-install-failed'&&value.step&&installFailures[value.step])||(canaryBuild&&value.state==='release-available'?'A new canary build of Heinlein Studio is ready. Choose Download and install. Your writing stays where it is.':messages[value.state])||'The update could not finish safely. Keep writing with the previous app, then explicitly check again.';
     channelChoice.hidden=value.channel!=='release';if(!channelChoice.hidden)syncChannel();
     download.textContent=value.updateChannel==='canary'?'Open canary download page':'Open release download page';
-    details.textContent=value.channel==='release'?`${value.updateChannel==='canary'?'Canary':'Stable'} channel · Installed ${value.currentVersion??'unknown'}${value.availableVersion?` · Latest published ${value.availableVersion}`:''}. Checks contact only the public Heinlein release service. Your writing and GitHub account are not sent. Building downloads the published release source into a separate temporary folder and requires Python, Git, Node/npm, Rust and Apple build tools. Builds may take several minutes. Save and quit before installing the result; the running app stays in place.`:`Main-source channel${value.commit?` · Installed ${value.commit.slice(0,12)}`:''}${value.availableCommit?` · Available ${value.availableCommit.slice(0,12)}`:''}${value.generation!=null?` · Install ${value.generation}`:''}. Saved GitHub credentials stay in the same OS store. macOS may ask you to allow access after an ad-hoc signed update; this is not a sign-out.`;
-    build.hidden=value.channel!=='release'||canaryBuild||!['release-available','release-build-failed'].includes(value.state);
-    if(build.hidden&&document.activeElement===build)heading.focus();
+    details.textContent=value.channel==='release'?`${value.updateChannel==='canary'?'Canary':'Stable'} channel · Installed ${value.currentVersion??'unknown'}${value.availableVersion?` · Latest published ${value.availableVersion}`:''}. Updates come only from Heinlein's public release page, and each download is checked before it is installed. Your writing and GitHub account are not sent. After an update, macOS may ask once to let Heinlein use its saved GitHub sign-in.`:`Main-source channel${value.commit?` · Installed ${value.commit.slice(0,12)}`:''}${value.availableCommit?` · Available ${value.availableCommit.slice(0,12)}`:''}${value.generation!=null?` · Install ${value.generation}`:''}. Saved GitHub credentials stay in the same OS store. macOS may ask you to allow access after an ad-hoc signed update; this is not a sign-out.`;
+    install.hidden=value.channel!=='release'||!['release-available','release-install-failed'].includes(value.state);
+    restart.hidden=value.state!=='release-install-ready';
+    for(const b of [install,restart])if(b.hidden&&document.activeElement===b)heading.focus();
     download.hidden=value.channel!=='release';explanation.hidden=value.channel==='release';
     unavailable=value.state==='unavailable';schedule.hidden=value.state!=='available';quit.hidden=value.state!=='scheduled';check.disabled=unavailable;
   }
-  async function load(action:'status'|'check'|'schedule'|'openRelease'|'buildRelease'){
+  async function load(action:UpdateAction){
     const current=generation;
     if(!core.updateRequest){render({state:'unavailable'});return;}
-    status.textContent=action==='openRelease'?'Opening the release download page…':action==='check'?'Checking for Heinlein updates…':action==='buildRelease'?'Downloading and building the release… This may take several minutes. Keep Heinlein open until the build finishes.':'Reading update status…';
+    status.textContent=action==='openRelease'?'Opening the release download page…':action==='check'?'Checking for Heinlein updates…':action==='installRelease'?'Downloading and checking the update… This can take a minute. Keep writing if you like.':action==='restartToInstall'?'Getting ready to restart…':'Reading update status…';
     const value=await core.updateRequest(action);
     announce(value);if(element.open&&current===generation){
       render(value);
@@ -91,8 +104,8 @@ export function createUpdatePanel(core:LocalCore,options:{quit:()=>Promise<void>
   }
   function act(run:()=>Promise<void>){
     if(busy)return pending;
-    const view=generation;busy=true;[check,schedule,quit,download,build].forEach(b=>b.disabled=true);controls.setAttribute('aria-busy','true');
-    pending=run().catch(()=>{announce({state:'release-check-failed'});if(element.open&&view===generation)status.textContent='The update check is unavailable. Your running app, writing and saved accounts are unchanged. Try again later.'}).finally(()=>{busy=false;[check,schedule,quit,download,build].forEach(b=>b.disabled=false);check.disabled=unavailable;controls.removeAttribute('aria-busy')});return pending;
+    const view=generation;busy=true;[check,schedule,quit,download,install,restart].forEach(b=>b.disabled=true);controls.setAttribute('aria-busy','true');
+    pending=run().catch(()=>{announce({state:'release-check-failed'});if(element.open&&view===generation)status.textContent='The update check is unavailable. Your running app, writing and saved accounts are unchanged. Try again later.'}).finally(()=>{busy=false;[check,schedule,quit,download,install,restart].forEach(b=>b.disabled=false);check.disabled=unavailable;controls.removeAttribute('aria-busy')});return pending;
   }
   async function chooseChannel(value:UpdateChannel){
     try{storage().setItem(UPDATE_CHANNEL_KEY,JSON.stringify({version:1,channel:value}));await flush();}
@@ -101,11 +114,11 @@ export function createUpdatePanel(core:LocalCore,options:{quit:()=>Promise<void>
   }
   exit.onclick=close;
   const explanation=document.createElement('p');explanation.textContent='Updates build the trusted Heinlein main source locally. Nothing replaces the app while it is running. You can defer an update and keep writing; quitting uses the normal save and recovery checks. Python, Node/npm, Rust and Apple build tools are required.';
-  controls.append(check,schedule,download,build,quit);element.append(heading,exit,status,channelChoice,details,explanation,controls);build.hidden=true;schedule.hidden=true;quit.hidden=true;download.hidden=true;
+  controls.append(install,restart,check,schedule,download,quit);element.append(heading,exit,status,channelChoice,details,explanation,controls);install.hidden=true;restart.hidden=true;schedule.hidden=true;quit.hidden=true;download.hidden=true;
   element.addEventListener('cancel',event=>{event.preventDefault();close()});
   async function open(action:'status'|'check'='status'){if(element.open){if(action==='check')await act(()=>load('check'));return;}openedFrom=document.activeElement as HTMLElement;const view=++generation;element.showModal();heading.focus();await pending;if(element.open&&view===generation)await act(()=>load(action))}
   async function poll(){
-    if(destroyed||busy||element.open||!core.updateRequest||latest?.state==='scheduled'||latest?.state==='release-build-ready')return;
+    if(destroyed||busy||element.open||!core.updateRequest||latest?.state==='scheduled'||latest?.state==='release-install-ready')return;
     await act(async()=>{
       status.textContent='Checking for Heinlein updates…';
       const value=await core.updateRequest!('status');announce(value);
