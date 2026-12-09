@@ -67,3 +67,27 @@ it('splits nested sheets beside their source without exposing a path field',asyn
  [...root.querySelectorAll<HTMLButtonElement>('dialog button')].find(node=>node.textContent==='Preview split')!.click();await vi.waitFor(()=>expect(preview).toHaveBeenCalledOnce());
  const change=preview.mock.calls[0][2] as Extract<import('./localCore').DraftingChange,{kind:'splitScene'}>;expect(change.path).toMatch(/^ms\/nested\/sheet-[0-9a-f-]+\.md$/);
 });
+it('turns a top-level chapter into a book and back, labeled in words', async () => {
+  const state: DraftingState = {manifestPath:'ms/manuscript.json',revision:'r',project:'Trilogy',
+    groups:[{id:'g',title:'Bait and Switch'},{id:'c',title:'Chapter 1'}],
+    scenes:[{id:'a',title:'A',path:'ms/a.md',groupId:'c'}],
+    library:[{id:'g',kind:'group',parentId:null},{id:'c',kind:'group',parentId:'g'},{id:'a',kind:'scene',parentId:'c'}],untrackedPaths:[],missingPaths:[]};
+  const preview = vi.fn(async (_repo:string,_revision:string|null,_change:unknown) => ({id:'p',summary:'Book',changes:[],warnings:[]}));
+  const core = {loadDrafting:async()=>state,previewDraftingChange:preview,applyDraftingChange:async()=>({state,undoId:'u'}),undoDraftingChange:async()=>state,readDocument:async()=>({text:'Synthetic'})} as unknown as LocalCore;
+  const root = document.createElement('main'); document.body.append(root);
+  const panel = createDraftingPanel(core,{root,repository:()=>({id:'repo',name:'Trilogy',manifests:[]}),run:async action=>action(),show:()=>{},open:()=>{},changed:async()=>{},report:()=>{}});
+  root.append(panel.element); await panel.load();
+  // Only a top-level group can become a book.
+  expect(document.querySelector('.row-menu-items[aria-label="Actions for Chapter 1"]')?.textContent ?? '').not.toContain('Make this a book');
+  rowAction('Bait and Switch','Make this a book').click();
+  await vi.waitFor(() => expect(preview).toHaveBeenCalledOnce());
+  expect(preview.mock.calls[0][2]).toMatchObject({kind:'organizeLibrary',groups:[{id:'g',title:'Bait and Switch',kind:'book'},{id:'c',title:'Chapter 1'}]});
+  state.groups[0] = {id:'g',title:'Bait and Switch',kind:'book'}; await panel.load();
+  const book = root.querySelector<HTMLElement>('.tree-book .tree-toggle')!;
+  expect(book.textContent).toContain('Book'); expect(book.getAttribute('aria-label')).toBe('Book: Bait and Switch');
+  expect([...root.querySelectorAll('.tree-add')].map(node => node.textContent)).toContain('New book');
+  expect(rowAction('Bait and Switch','Delete book…')).toBeTruthy();
+  rowAction('Bait and Switch','Make this a chapter').click();
+  await vi.waitFor(() => expect(preview).toHaveBeenCalledTimes(2));
+  expect((preview.mock.calls[1][2] as {groups:unknown[]}).groups[0]).toEqual({id:'g',title:'Bait and Switch'});
+});

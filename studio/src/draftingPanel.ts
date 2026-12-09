@@ -1,5 +1,5 @@
 import {GROUP_DRAG_TYPE as LEGACY_GROUP_DRAG_TYPE,moveIntent,moveTargetLabel,type MoveSource,type MoveTarget} from './manuscriptMoves';
-import type { DraftingChange, DraftingFileChange, DraftingPreview, DraftingScene, DraftingSelection, DraftingState, LibraryEntry, LocalCore, RepositorySession } from './localCore';
+import type { DraftingChange, DraftingFileChange, DraftingGroup, DraftingPreview, DraftingScene, DraftingSelection, DraftingState, LibraryEntry, LocalCore, RepositorySession } from './localCore';
 import { rowMenu } from './rowMenu';
 import {withReferenceSheets} from './sheetManagement';
 import './referenceSheets.css';
@@ -389,20 +389,34 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
   function organization(entries: LibraryEntry[], groups = state!.groups, scenes = state!.scenes): DraftingChange {
     return {kind: 'organizeLibrary', groups, sceneTitles: scenes.map(({id, title}) => ({id, title})), entries};
   }
-  function createLibraryGroup() {
-    form('New chapter', (body, submit) => {
-      const name = field(body, 'Chapter name', 'Untitled chapter');
-      submitButton(body, 'Create chapter', () => {
+  function createLibraryGroup(book = false) {
+    form(book ? 'New book' : 'New chapter', (body, submit) => {
+      const name = field(body, book ? 'Book title' : 'Chapter name', book ? 'Untitled book' : 'Untitled chapter');
+      submitButton(body, book ? 'Create book' : 'Create chapter', () => {
         const id = crypto.randomUUID();
-        submit(organization([...libraryEntries(), {id, kind: 'group', parentId: selectedGroup}], [...state!.groups, {id, title: name.value.trim()}]));
+        // Books always sit at the top of the Library.
+        submit(organization([...libraryEntries(), {id, kind: 'group', parentId: book ? null : selectedGroup}],
+          [...state!.groups, book ? {id, title: name.value.trim(), kind: 'book'} : {id, title: name.value.trim()}]));
       });
     });
+  }
+  /** Turn a top-level chapter into a book, or a book back into a chapter. Only the label changes; no text moves. */
+  function setBook(id: string, book: boolean) {
+    const group = state?.groups.find(item => item.id === id); if (!group) return;
+    const groups = state!.groups.map(item => {
+      if (item.id !== id) return item;
+      const {kind: _kind, ...rest} = item;
+      return book ? {...rest, kind: 'book' as const} : rest;
+    });
+    void changeManuscript(organization(libraryEntries(), groups), undefined, undefined, true,
+      book ? `${group.title} is now a book` : `${group.title} is now a chapter`, {id, kind: 'group', parentId: null});
   }
   function renameLibraryItem(id: string, kind: 'group' | 'scene') {
     const old = kind === 'group' ? state!.groups.find(item => item.id === id) : state!.scenes.find(item => item.id === id);
     if (!old) return;
-    form(kind === 'group' ? 'Rename chapter' : 'Rename scene', (body, submit) => {
-      const name = field(body, kind === 'group' ? 'Chapter name' : 'Scene title', old.title);
+    const book = kind === 'group' && (old as DraftingGroup).kind === 'book';
+    form(book ? 'Rename book' : kind === 'group' ? 'Rename chapter' : 'Rename scene', (body, submit) => {
+      const name = field(body, book ? 'Book title' : kind === 'group' ? 'Chapter name' : 'Scene title', old.title);
       submitButton(body, 'Rename', () => submit(organization(libraryEntries(),
         state!.groups.map(group => group.id === id && kind === 'group' ? {...group, title: name.value.trim()} : group),
         state!.scenes.map(scene => scene.id === id && kind === 'scene' ? {...scene, title: name.value.trim()} : scene))));
@@ -411,6 +425,10 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
   function moveLibraryItems(ids: string[], parentId: string | null, beforeId: string | null = null): Promise<void> {
     const entries = libraryEntries(); const idSet = new Set(ids);
     if (beforeId && idSet.has(beforeId)) return Promise.resolve();
+    if (parentId && state?.groups.some(group => idSet.has(group.id) && group.kind === 'book')) {
+      hooks.report('A book stays at the top level. It can move earlier or later, but not inside another book or chapter.', true);
+      return Promise.resolve();
+    }
     const ordered = (state?.libraryLegacy ? state.scenes : orderedSheets(null, entries)).map(scene => scene.id);
     const moving = entries.filter(entry => idSet.has(entry.id)).sort((a, b) => {
       const ai = ordered.indexOf(a.id), bi = ordered.indexOf(b.id);
@@ -701,7 +719,8 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
     const groupRow = (entry: LibraryEntry, depth: number) => {
       const group = state!.groups.find(item => item.id === entry.id); if (!group) return null;
       const expanded = !collapsedGroups.has(group.id);
-      const row = el('li', '', 'tree-group'); const line = el('div', '', 'tree-row'); line.style.setProperty('--depth', String(depth));
+      const isBook = group.kind === 'book'; const noun = isBook ? 'book' : 'chapter';
+      const row = el('li', '', isBook ? 'tree-group tree-book' : 'tree-group'); const line = el('div', '', 'tree-row'); line.style.setProperty('--depth', String(depth));
       const expand=button(expanded?'▾':'▸',()=>{if(expanded)collapsedGroups.add(group.id);else collapsedGroups.delete(group.id);render();[...element.querySelectorAll<HTMLButtonElement>('[data-expand-group]')].find(node=>node.dataset.expandGroup===group.id)?.focus();},'tree-group-expand');
       expand.dataset.expandGroup=group.id;expand.setAttribute('aria-label',`${expanded?'Collapse':'Expand'} ${group.title}`);expand.setAttribute('aria-expanded',String(expanded));
       const toggle = button(group.title, () => {selectedGroup=group.id;hooks.selectGroup?.(group.id);}, 'tree-toggle');
@@ -732,12 +751,18 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
       const siblings = entries.filter(item => item.parentId === entry.parentId); const at = siblings.findIndex(item => item.id === group.id);
       const earlier = button('Move earlier', () => reorderLibraryItem(group.id, -1)); earlier.disabled = at <= 0;
       const later = button('Move later', () => reorderLibraryItem(group.id, 1)); later.disabled = at === siblings.length - 1;
+      if (isBook) {
+        const label = el('span', 'Book', 'tree-book-label'); label.setAttribute('aria-hidden', 'true');
+        toggle.prepend(label); toggle.setAttribute('aria-label', `Book: ${group.title}`);
+      }
       line.prepend(expand,toggle, badge, rowMenu(`Actions for ${group.title}`, [
-        button('New scene here', () => { selectedGroup = group.id; newSheet(); }),
+        ...(isBook ? [] : [button('New scene here', () => { selectedGroup = group.id; newSheet(); })]),
         button('New chapter inside', () => { selectedGroup = group.id; createLibraryGroup(); }),
-        ...(hooks.exportGroup ? [button('Export chapter…', () => hooks.exportGroup!(group.id, group.title))] : []),
-        button('Rename…', () => renameLibraryItem(group.id, 'group')), button('Move to…', () => moveGroup(group.id)), earlier, later,
-        button('Delete chapter…', () => deleteGroup(group.id)),
+        ...(hooks.exportGroup ? [button(`Export ${noun}…`, () => hooks.exportGroup!(group.id, group.title))] : []),
+        button('Rename…', () => renameLibraryItem(group.id, 'group')),
+        ...(isBook ? [] : [button('Move to…', () => moveGroup(group.id))]), earlier, later,
+        ...(entry.parentId === null ? [button(isBook ? 'Make this a chapter' : 'Make this a book', () => setBook(group.id, !isBook))] : []),
+        button(`Delete ${noun}…`, () => deleteGroup(group.id)),
       ]));
       row.append(line);
       if (expanded) { const children = el('ul'); draw(group.id, children, depth + 1); if (children.childElementCount) row.append(children); }
@@ -794,6 +819,8 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
     if (state.groupMoveIssue) { const issue = el('p', state.groupMoveIssue, 'muted'); issue.id = 'manuscript-group-move-issue'; element.append(issue); }
     const footer = el('div', '', 'tree-footer');
     footer.append(button('New scene', () => { selectedGroup = null; newSheet(); }, 'tree-add'), button('New chapter', () => { selectedGroup = null; createLibraryGroup(); }, 'tree-add'));
+    // Series projects get a New book button; single-book projects stay uncluttered.
+    if (state.groups.some(group => group.kind === 'book')) footer.append(button('New book', () => { selectedGroup = null; createLibraryGroup(true); }, 'tree-add'));
     // Dropping on the footer places scenes and groups at the end of the project, outside any group.
     footer.addEventListener('dragover', event => { if (event.dataTransfer?.types.some(type => type === GROUP_DRAG_TYPE || type === SCENE_DRAG_TYPE || type === REPOSITORY_DRAG_TYPE)) { event.preventDefault(); event.dataTransfer!.dropEffect = 'move'; } });
     footer.addEventListener('drop', event => {

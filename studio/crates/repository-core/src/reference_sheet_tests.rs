@@ -71,6 +71,7 @@ fn reference_discovery_is_read_only_grouped_stable_and_can_become_regular() {
     manifest.groups.push(DraftingGroup {
         id: group_id.clone(),
         title: "Chapter".into(),
+        kind: None,
     });
     manifest.scenes[0].group_id = Some(group_id.clone());
     f.put(MANIFEST, &manifest_text(&manifest).unwrap());

@@ -15,7 +15,7 @@ pub use drafting::LiteralScene;
 pub mod workspace_update;
 pub use drafting::{
     parse_workspace_manifest, DraftingChange, DraftingChangeView, DraftingExternalFile,
-    DraftingGroup, DraftingPlan, DraftingPreview, DraftingScene, DraftingState, DraftingUndo,
+    DraftingGroup, DraftingPlan, GroupKind, DraftingPreview, DraftingScene, DraftingState, DraftingUndo,
     Manifest as WorkspaceManifest, SceneDestination,
 };
 pub use publishing_copy::{
