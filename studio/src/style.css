@@ -780,7 +780,6 @@ dialog { color: var(--fg); }
 .project-first > .status-pill { background:var(--bg); }
 .project-first > .status-pill .pill-save:not([data-state="error"]) { color:var(--fg); }
 :root[data-fade-chrome] .studio.typing > .status-pill.chrome:not(:hover):not(:focus-within) { opacity:1; }
-:root[data-fade-chrome] .studio.typing > .status-pill.chrome:not(:hover):not(:focus-within) > :not(.project-switcher):not(.pill-save):not(.pill-goal):not(.word-count-entry) { opacity:.12; }
 /* Primary manuscript creation controls follow the project-library target sizes. */
 .drafting-actions button { min-height:44px; font-size:1rem; }
 .drafting-dialog :is(button,input,select) { min-height:44px; font-size:1rem; }
@@ -1283,7 +1282,6 @@ body:has(.question-panel-integrated) .selection-ask-action, body:has(.question-p
 .project-library .project-create-form input { width:100%; min-width:0; box-sizing:border-box; min-height:48px; font:inherit; }
 
 .studio > .status-pill .fullscreen-toggle { min-height:48px; font-size:1rem; font-weight:700; white-space:normal; }
-:root[data-fade-chrome] .studio.typing > .status-pill.chrome > .fullscreen-toggle { opacity:1; }
 
 /* Document chrome: quiet defaults, large controls, and a distinct keyboard ring. */
 .document-workspace .document-tabs { column-gap:.5rem; row-gap:4px; border-block-end:1px solid var(--fg-muted); }
@@ -1373,12 +1371,12 @@ button:hover { background: var(--surface-hover); }
 /* ---------- Slide away while typing ----------
    With "Slide menus away while typing" on (data-fade-chrome), the first keystroke slides the
    scene list out to the left and clears the top bar down to the project name, save state and
-   goal. Moving the pointer or tabbing into any control brings everything back. The prose never
+   goal. Moving the pointer, Tab, Escape or a command shortcut brings everything back (a resting pointer does not hold menus open). The prose never
    moves: the space stays reserved. */
 .studio > .status-pill > *, .studio .navigator, .conversation-rail-toggle, .corner-actions { transition: opacity .2s ease, transform .2s ease, visibility 0s; }
-:root[data-fade-chrome] .studio.typing > .status-pill.chrome:not(:hover):not(:focus-within) > :not(.project-switcher):not(.pill-save):not(.pill-goal):not(.word-count-entry) { opacity: 0; transform: translateY(-.75rem); }
-:root[data-fade-chrome] .studio.typing .navigator:not(:hover):not(:focus-within) { opacity: 0; transform: translateX(-1.5rem); visibility: hidden; transition: opacity .2s ease, transform .2s ease, visibility 0s .2s; }
-:root[data-fade-chrome] .studio.typing :is(.conversation-rail-toggle, .corner-actions):not(:hover):not(:focus-within) { opacity: 0; transform: translateY(.75rem); }
+:root[data-fade-chrome] .studio.typing > .status-pill.chrome:not(:focus-within) > :not(.project-switcher):not(.pill-save):not(.pill-goal):not(.word-count-entry) { opacity: 0; transform: translateY(-.75rem); }
+:root[data-fade-chrome] .studio.typing .navigator:not(:focus-within) { opacity: 0; transform: translateX(-1.5rem); visibility: hidden; transition: opacity .2s ease, transform .2s ease, visibility 0s .2s; }
+:root[data-fade-chrome] .studio.typing :is(.conversation-rail-toggle, .corner-actions):not(:focus-within) { opacity: 0; transform: translateY(.75rem); }
 @media (prefers-reduced-motion: reduce) {
   .studio > .status-pill > *, .studio .navigator, .conversation-rail-toggle, .corner-actions { transition: none !important; transform: none !important; }
 }
