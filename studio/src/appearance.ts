@@ -66,6 +66,8 @@ export function appearanceVariables(value: Appearance): Record<string, string> {
     '--border': theme.border, '--border-strong': theme.strong, '--chrome-bg': theme.chrome,
     '--accent': accent, '--accent-glow': theme.glow ? rgba(accent, theme.light ? 0.12 : 0.22) : 'transparent',
     '--selection': rgba(accent, theme.light ? 0.22 : 0.35),
+    // Red-pen notes: at least 6:1 on the theme background, so ink reads without relying on hue.
+    '--redpen': theme.light ? '#b3261e' : '#ff6b5e',
     '--measure': WIDTHS.find(item => item.id === value.width)!.value,
     '--leading-body': String(LEADINGS.find(item => item.id === value.leading)!.value),
   };

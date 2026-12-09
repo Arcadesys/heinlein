@@ -1,5 +1,5 @@
-import {RangeSetBuilder, type Text} from '@codemirror/state';
-import {Decoration, ViewPlugin, type DecorationSet, type EditorView, type ViewUpdate} from '@codemirror/view';
+import {type Text} from '@codemirror/state';
+import {type EditorView} from '@codemirror/view';
 
 /**
  * Author notes use CriticMarkup comments: `{>>note<<}`. They are private
@@ -12,6 +12,50 @@ const NOTE_PATTERN = /\{>>(?:(?!<<\}|\n[ \t]*\n|\r\n[ \t]*\r\n)[\s\S])*?<<\}/g;
 
 export function findAuthorComments(text: string): {from: number; to: number}[] {
   return [...text.matchAll(NOTE_PATTERN)].map(match => ({from: match.index!, to: match.index! + match[0].length}));
+}
+
+/**
+ * A red-pen mark: the words it is about, wrapped in CriticMarkup highlight
+ * delimiters, followed directly by the note: `{==passage==}{>>note<<}`.
+ * Older notes have no marked passage; a highlight whose note was removed is
+ * still a mark, so the author can clear it.
+ */
+export const PASSAGE_OPEN = '{==';
+export const PASSAGE_CLOSE = '==}';
+const PASSAGE_PATTERN = /\{==(?:(?!==\}|\{==|\{>>|<<\}|\n[ \t]*\n|\r\n[ \t]*\r\n)[\s\S])*?==\}/g;
+export interface RedPenMark {
+  /** The whole mark, delimiters included. */
+  from: number; to: number;
+  /** The marked words, without `{==` and `==}`. */
+  passage: {from: number; to: number} | null;
+  /** The note, delimiters included, and its words. */
+  note: {from: number; to: number; text: string} | null;
+}
+export function findMarks(text: string): RedPenMark[] {
+  const notes = findAuthorComments(text);
+  const inNote = (at: number) => notes.some(n => at >= n.from && at < n.to);
+  const passages = [...text.matchAll(PASSAGE_PATTERN)].map(m => ({from: m.index!, to: m.index! + m[0].length})).filter(p => !inNote(p.from));
+  const marks: RedPenMark[] = [];
+  const paired = new Set<number>();
+  for (const p of passages) {
+    const note = notes.find(n => n.from === p.to);
+    if (note) paired.add(note.from);
+    marks.push({from: p.from, to: note ? note.to : p.to, passage: {from: p.from + PASSAGE_OPEN.length, to: p.to - PASSAGE_CLOSE.length},
+      note: note ? {...note, text: text.slice(note.from + NOTE_OPEN.length, note.to - NOTE_CLOSE.length)} : null});
+  }
+  for (const n of notes) if (!paired.has(n.from)) marks.push({from: n.from, to: n.to, passage: null, note: {...n, text: text.slice(n.from + NOTE_OPEN.length, n.to - NOTE_CLOSE.length)}});
+  return marks.sort((a, b) => a.from - b.from);
+}
+
+/** Manuscript text with every mark removed: notes go, marked words stay. */
+export function withoutMarks(text: string): string {
+  let out = '', cursor = 0;
+  for (const mark of findMarks(text)) {
+    if (mark.passage) out += text.slice(cursor, mark.from) + text.slice(mark.passage.from, mark.passage.to);
+    else out += text.slice(cursor, mark.from).replace(/ $/, '');
+    cursor = mark.to;
+  }
+  return out + text.slice(cursor);
 }
 
 /** Why a note can't be inserted as written, or null when it can. */
@@ -28,19 +72,6 @@ export function noteInsertion(note: string): string {
   return ` ${NOTE_OPEN}${note.trim().replace(/\r\n?/g, '\n')}${NOTE_CLOSE}`;
 }
 
-// Colour and background only: a note must never change line metrics or reflow text.
-const mark = Decoration.mark({class: 'cm-author-comment', attributes: {title: 'Note for Heinlein. Not published.'}});
-function build(view: EditorView): DecorationSet {
-  const builder = new RangeSetBuilder<Decoration>();
-  for (const {from, to} of findAuthorComments(view.state.doc.toString())) builder.add(from, to, mark);
-  return builder.finish();
-}
-export const authorCommentMarks = ViewPlugin.fromClass(class {
-  decorations: DecorationSet;
-  constructor(view: EditorView) { this.decorations = build(view); }
-  update(update: ViewUpdate) { if (update.docChanged) this.decorations = build(update.view); }
-}, {decorations: plugin => plugin.decorations});
-
 export interface NoteTarget { doc: Text; from: number; to: number }
 /** Capture where a note will go: after the highlighted passage, or at the cursor. */
 export function noteTarget(view: EditorView): NoteTarget {
@@ -55,15 +86,76 @@ export function insertNote(view: EditorView, target: NoteTarget, note: string): 
   if (view.state.readOnly) return 'This document is read-only.';
   const now = view.state.selection.main;
   if (view.state.doc !== target.doc || now.from !== target.from || now.to !== target.to) return 'The text or selection changed. Cancel, highlight the passage again, and add the note.';
-  view.dispatch({changes: {from: target.to, insert: noteInsertion(note)}, selection: {anchor: target.from, head: target.to}, userEvent: 'input.note', scrollIntoView: true});
+  const doc = view.state.doc.toString();
+  const wrap = markablePassage(doc, target.from, target.to);
+  if (wrap) {
+    const body = note.trim().replace(/\r\n?/g, '\n');
+    view.dispatch({changes: [{from: wrap.from, insert: PASSAGE_OPEN}, {from: wrap.to, insert: `${PASSAGE_CLOSE}${NOTE_OPEN}${body}${NOTE_CLOSE}`}],
+      // The pen moves on: the cursor lands after the mark, ready to keep writing.
+      selection: {anchor: wrap.to + PASSAGE_OPEN.length + PASSAGE_CLOSE.length + NOTE_OPEN.length + body.length + NOTE_CLOSE.length}, userEvent: 'input.note', scrollIntoView: true});
+    return null;
+  }
+  // A cursor, or a highlight that can't be marked: the note goes after it (or after the mark it sits in).
+  const inside = findMarks(doc).find(m => target.to > m.from && target.to < m.to);
+  const at = inside ? inside.to : target.to;
+  view.dispatch({changes: {from: at, insert: noteInsertion(note)}, selection: {anchor: target.from, head: target.to}, userEvent: 'input.note', scrollIntoView: true});
   return null;
+}
+
+/**
+ * The words a new mark wraps: the highlight without surrounding spaces, when it
+ * stays within one paragraph and touches no other mark. Null when it can't be wrapped.
+ */
+export function markablePassage(doc: string, from: number, to: number): {from: number; to: number} | null {
+  const raw = doc.slice(from, to);
+  const start = from + (raw.length - raw.trimStart().length), end = to - (raw.length - raw.trimEnd().length);
+  if (end <= start) return null;
+  const words = doc.slice(start, end);
+  if (/\n[ \t]*\n|\r\n[ \t]*\r\n/.test(words) || /\{==|==\}|\{>>|<<\}/.test(words)) return null;
+  if (findMarks(doc).some(m => start < m.to && end > m.from)) return null;
+  return {from: start, to: end};
+}
+
+/** Change a mark's note words. Returns a refusal, or null. */
+export function editNote(view: EditorView, mark: RedPenMark, note: string): string | null {
+  const problem = noteProblem(note); if (problem) return problem;
+  if (view.state.readOnly) return 'This document is read-only.';
+  const current = findMarks(view.state.doc.toString()).find(m => m.from === mark.from && m.to === mark.to);
+  if (!current) return 'The text changed. Cancel and open the note again.';
+  const body = note.trim().replace(/\r\n?/g, '\n');
+  if (current.note) view.dispatch({changes: {from: current.note.from + NOTE_OPEN.length, to: current.note.to - NOTE_CLOSE.length, insert: body}, userEvent: 'input.note'});
+  else view.dispatch({changes: {from: current.to, insert: `${NOTE_OPEN}${body}${NOTE_CLOSE}`}, userEvent: 'input.note'});
+  return null;
+}
+
+/** "Done": remove the note and its marks, keeping the marked words exactly. */
+export function clearMark(view: EditorView, mark: RedPenMark): string | null {
+  if (view.state.readOnly) return 'This document is read-only.';
+  const doc = view.state.doc.toString();
+  const current = findMarks(doc).find(m => m.from === mark.from && m.to === mark.to);
+  if (!current) return 'The text changed. Cancel and open the note again.';
+  const changes = current.passage
+    ? [{from: current.from, to: current.passage.from}, {from: current.passage.to, to: current.to}]
+    : [{from: current.from > 0 && doc[current.from - 1] === ' ' ? current.from - 1 : current.from, to: current.to}];
+  view.dispatch({changes, userEvent: 'delete.note'});
+  return null;
+}
+
+/** Move to the next (1) or previous (-1) mark, wrapping around. False when there are none. */
+export function gotoMark(view: EditorView, direction: 1 | -1): boolean {
+  const marks = findMarks(view.state.doc.toString()); if (!marks.length) return false;
+  const head = view.state.selection.main.from;
+  const next = direction > 0 ? marks.find(m => m.from > head) ?? marks[0] : [...marks].reverse().find(m => m.from < head) ?? marks[marks.length - 1];
+  const range = next.passage ?? {from: next.from, to: next.from};
+  view.dispatch({selection: {anchor: range.from, head: range.to}, scrollIntoView: true, userEvent: 'select.mark'});
+  return true;
 }
 
 /**
  * The fixed request for "Have Heinlein address notes". Sent with `notesOnly`,
  * so the native host also rejects any edit outside the annotated paragraphs.
  */
-export const ADDRESS_NOTES_QUESTION = 'Address my notes in this passage. Change only what each note asks for, and nothing else. Delete each note you address; leave any note you cannot address.';
+export const ADDRESS_NOTES_QUESTION = 'Address my notes in this passage. Change only what each note asks for, and nothing else. Delete each note you address, together with the {== and ==} marks around the words it is about; leave any note you cannot address.';
 
 /** Offset after a leading `---` frontmatter block (0 when none, -1 when unclosed). */
 function bodyStart(text: string): number {

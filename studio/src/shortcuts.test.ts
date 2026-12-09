@@ -21,7 +21,7 @@ describe('shortcut sheet', () => {
     const search = sheet.querySelector<HTMLInputElement>('input[type="search"]')!;
     search.value = 'note'; search.dispatchEvent(new Event('input'));
     const visible = [...sheet.querySelectorAll<HTMLElement>('.shortcut-row')].filter(row => !row.hidden).map(row => row.querySelector('dt')!.textContent);
-    expect(visible).toEqual(['Add note to selection', 'Have Heinlein address notes']);
+    expect(visible).toEqual(['Add note to selection', 'Next note', 'Previous note', 'Have Heinlein address notes']);
     search.value = 'zzz'; search.dispatchEvent(new Event('input'));
     expect(sheet.querySelector<HTMLElement>('.shortcut-none')!.hidden).toBe(false);
   });

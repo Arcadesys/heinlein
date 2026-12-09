@@ -1329,13 +1329,35 @@ body:has(.question-panel-integrated) .selection-ask-action, body:has(.question-p
 /* The floating save/error toast must always use the viewport, never an animated parent. */
 .studio.writing-controls-hidden > .notice-slot { display:none; }
 
-/* Author notes ({>>…<<}): colour and background only, so text never reflows. */
-.cm-author-comment, .md-author-comment { color: var(--fg-muted); background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 3px; }
-.note-dialog { max-width: 34rem; }
-.note-dialog-quote { margin: .75rem 0; padding: .5rem .75rem; border-left: 3px solid var(--accent); background: var(--surface-hover); white-space: pre-wrap; max-height: 10rem; overflow: auto; }
+/* Red-pen notes. Inline ink and underlines only change colour and decoration, so
+   the prose never reflows; every mark also has a shape (underline, numbered
+   circle, margin bar), never colour alone. Ink is --redpen (6:1 or better). */
+.cm-author-comment, .md-author-comment { color: var(--redpen, var(--fg-muted)); background: color-mix(in srgb, var(--redpen, var(--accent)) 12%, transparent); font-weight: 600; }
+.cm-redpen-delimiter { color: var(--fg-muted); font-weight: 400; }
+.cm-redpen-passage, .md-redpen-passage { text-decoration: underline 3px var(--redpen); text-decoration-skip-ink: none; text-underline-offset: .22em; }
+.md-redpen-delimiter { display: none; }
+.cm-redpen-bars { position: absolute; top: 0; left: -1.25rem; width: 5px; pointer-events: none; }
+.cm-redpen-bars > span { position: absolute; left: 0; width: 5px; background: var(--redpen); border-radius: 1px; }
+.writing-controls-hidden .cm-redpen-bars { visibility: hidden; }
+.cm-redpen-chip { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 1.55em; height: 1.55em; margin: 0 .15em; vertical-align: .12em; border: 2px solid var(--redpen); border-radius: 50%; color: var(--redpen); font: 700 .72em/1 var(--font-ui, Inter, system-ui, sans-serif); cursor: pointer; }
+.cm-redpen-chip:hover { background: var(--redpen); color: var(--bg); }
+.cm-redpen-margin { position: absolute; top: 0; z-index: 2; border-left: 2px dashed color-mix(in srgb, var(--redpen) 55%, transparent); padding-left: .9rem; min-height: 100%; box-sizing: border-box; }
+.cm-redpen-margin[hidden] { display: none; }
+.cm-redpen-note { position: absolute; left: .9rem; right: 0; display: flex; gap: .5rem; align-items: flex-start; padding: .15rem .3rem; border: 2px solid transparent; border-radius: 4px; background: none; color: var(--redpen); font: 600 1.0625rem/1.4 var(--font-ui, Inter, system-ui, sans-serif); text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; }
+.cm-redpen-note:hover, .cm-redpen-note:focus-visible { border-color: var(--redpen); outline: none; }
+.cm-redpen-number { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 1.6rem; height: 1.6rem; border: 2px solid var(--redpen); border-radius: 50%; font: 700 .85rem/1 var(--font-ui, Inter, system-ui, sans-serif); }
+.cm-redpen-words.muted { color: var(--fg-muted); font-style: italic; }
+.writing-controls-hidden .cm-redpen-margin { visibility: hidden; }
+
+/* The quick red-pen box: opens beside the marked line, not as a page-blocking dialog. */
+.note-dialog { position: fixed; margin: 0; inset: auto; width: min(34rem, calc(100vw - 2rem)); padding: .9rem 1rem 1rem; background: var(--surface); color: var(--fg); border: 3px solid var(--redpen); border-radius: 4px; box-shadow: 0 12px 40px rgba(0,0,0,.45); z-index: 50; }
+.note-dialog h2 { margin: 0 0 .5rem; font-size: 1.05rem; color: var(--redpen); }
+.note-dialog-quote { margin: 0 0 .55rem; font-size: .95rem; overflow-wrap: anywhere; }
 .note-dialog-label { display: grid; gap: .35rem; font-weight: 600; }
-.note-dialog-input { width: 100%; font: inherit; font-weight: 400; resize: vertical; }
+.note-dialog-input { width: 100%; font: inherit; font-size: 1.2rem; font-weight: 400; resize: vertical; border: 2px solid var(--fg-muted); border-radius: 4px; padding: .5rem .6rem; background: var(--bg); color: var(--fg); box-sizing: border-box; }
+.note-dialog-help { margin: .45rem 0 0; color: var(--fg-muted); font-size: .95rem; }
 .note-dialog .dialog-actions { display: flex; gap: .5rem; justify-content: flex-end; margin-top: .75rem; }
+.note-dialog .dialog-actions .note-done { margin-right: auto; }
 
 /* Action box beside highlighted text. Large, high-contrast text; each shortcut
    is printed, never shown by colour alone. Fixed-position, so text never reflows. */

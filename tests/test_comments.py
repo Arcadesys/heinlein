@@ -16,6 +16,9 @@ needs_pandoc = pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc
     ("source", "expected"),
     [
         ("new {>>x<<}.", "new."),
+        ("Rain. {==She waited.==}{>>colder<<} Bells.", "Rain. She waited. Bells."),
+        ("{==kept==} words", "kept words"),
+        ("{==no\n\nclose==}", "{==no\n\nclose==}"),
         ("Start{>>tight<<} end", "Start end"),
         ("two  {>>x<<}.", "two ."),
         ("a {>>one<<} {>>two<<} b", "a b"),

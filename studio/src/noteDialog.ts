@@ -3,37 +3,57 @@ import {noteProblem} from './authorComments';
 export interface NoteDialogHooks {
   /** The highlighted passage, or empty for a note at the cursor. */
   quote: string;
-  /** Insert the note. Return a message to keep the dialog open, or null when done. */
+  /** Insert (or save) the note. Return a message to keep the box open, or null when done. */
   add(note: string): string | null;
   closed?(): void;
+  /** Editing an existing note: its current words. */
+  initial?: string;
+  /** Editing: the note's number, shown in the title. */
+  number?: number;
+  /** Editing: remove the note and its marks, keeping the words. */
+  done?(): string | null;
+  /** Viewport rectangle of the marked text; the box opens just below it (or above, near the bottom). */
+  anchor?: {left: number; top: number; bottom: number} | null;
 }
 
-const QUOTE_LIMIT = 600;
+const QUOTE_LIMIT = 90;
 
-/** A modal for writing one author note. It edits nothing until Add note succeeds. */
+/**
+ * The quick red-pen box. It opens beside the marked line rather than over the
+ * page, edits nothing until the note is saved, and closes itself on Return.
+ */
 export function openNoteDialog(root: HTMLElement, hooks: NoteDialogHooks) {
-  const dialog = document.createElement('dialog'); dialog.className = 'appearance-dialog note-dialog'; dialog.setAttribute('aria-labelledby', 'note-dialog-title');
-  const title = document.createElement('h2'); title.id = 'note-dialog-title'; title.textContent = 'Add note';
-  const intro = document.createElement('p'); intro.className = 'muted';
-  intro.textContent = 'Heinlein reads notes as instructions when you ask for edits. Notes stay in your source and are left out of every export.';
-  const quote = document.createElement('blockquote'); quote.className = 'note-dialog-quote';
-  const passage = hooks.quote.trim();
-  quote.textContent = !passage ? 'At cursor' : passage.length > QUOTE_LIMIT ? `${passage.slice(0, QUOTE_LIMIT)}…` : passage;
-  if (!passage) quote.classList.add('muted');
+  const editing = hooks.initial !== undefined;
+  const dialog = document.createElement('dialog'); dialog.className = 'note-dialog'; dialog.setAttribute('aria-labelledby', 'note-dialog-title');
+  const title = document.createElement('h2'); title.id = 'note-dialog-title';
+  title.textContent = editing ? `Edit note${hooks.number ? ` ${hooks.number}` : ''}` : 'Add note';
+  const passage = hooks.quote.trim().replace(/\s+/g, ' ');
+  const quote = document.createElement('p'); quote.className = 'note-dialog-quote muted';
+  quote.textContent = !passage ? 'At the cursor' : `On “${passage.length > QUOTE_LIMIT ? `${passage.slice(0, QUOTE_LIMIT)}…` : passage}”`;
   const label = document.createElement('label'); label.className = 'note-dialog-label'; label.textContent = 'Note for Heinlein';
-  const input = document.createElement('textarea'); input.rows = 4; input.className = 'note-dialog-input';
-  input.placeholder = 'wait, what / something more than this';
+  const input = document.createElement('textarea'); input.rows = 2; input.className = 'note-dialog-input';
+  input.placeholder = 'colder / cut this / wait, what?';
+  if (editing) input.value = hooks.initial!.trim();
   label.append(input);
+  const help = document.createElement('p'); help.className = 'note-dialog-help';
+  help.textContent = 'Return saves · Shift+Return new line · Esc cancels. Never exported.';
   const error = document.createElement('p'); error.className = 'note-dialog-error error'; error.setAttribute('role', 'alert'); error.hidden = true;
   const actions = document.createElement('div'); actions.className = 'dialog-actions';
-  const add = document.createElement('button'); add.type = 'button'; add.className = 'primary'; add.textContent = 'Add note';
+  const add = document.createElement('button'); add.type = 'button'; add.className = 'primary'; add.textContent = editing ? 'Save note' : 'Add note';
   const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
-  actions.append(add, cancel);
-  dialog.append(title, intro, quote, label, error, actions);
+  if (hooks.done) {
+    const done = document.createElement('button'); done.type = 'button'; done.className = 'note-done'; done.textContent = 'Mark done';
+    done.title = 'Remove this note and its underline. Your words stay exactly as they are.';
+    done.addEventListener('click', () => { const refused = hooks.done!(); if (refused) show(refused); else close(); });
+    actions.append(done);
+  }
+  actions.append(cancel, add);
+  dialog.append(title, quote, label, help, error, actions);
 
   let done = false;
   const close = () => {
     if (done) return; done = true;
+    document.removeEventListener('pointerdown', outside, true);
     if (dialog.open && typeof dialog.close === 'function') dialog.close();
     dialog.remove(); hooks.closed?.();
   };
@@ -43,15 +63,30 @@ export function openNoteDialog(root: HTMLElement, hooks: NoteDialogHooks) {
     const refused = hooks.add(input.value); if (refused) { show(refused); return; }
     close();
   };
+  // A click elsewhere on the page cancels, like putting the pen down.
+  const outside = (event: Event) => { if (!dialog.contains(event.target as Node)) close(); };
   add.addEventListener('click', submit);
   cancel.addEventListener('click', close);
   dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
+  dialog.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } });
   input.addEventListener('input', () => { error.hidden = true; });
   input.addEventListener('keydown', event => {
-    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.isComposing) { event.preventDefault(); submit(); }
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); submit(); }
   });
   root.append(dialog);
-  if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
-  input.focus();
+  if (typeof dialog.show === 'function') dialog.show(); else dialog.setAttribute('open', '');
+  place(dialog, hooks.anchor ?? null);
+  document.addEventListener('pointerdown', outside, true);
+  input.focus(); if (editing) input.select();
   return {element: dialog, close};
+}
+
+function place(dialog: HTMLElement, anchor: NoteDialogHooks['anchor']) {
+  const width = dialog.offsetWidth || 480, height = dialog.offsetHeight || 220;
+  const viewW = window.innerWidth || 1024, viewH = window.innerHeight || 768;
+  if (!anchor) { dialog.style.left = `${Math.max(16, (viewW - width) / 2)}px`; dialog.style.top = `${Math.max(16, viewH * 0.25)}px`; return; }
+  const below = anchor.bottom + 10, above = anchor.top - height - 10;
+  const top = below + height <= viewH - 12 || above < 12 ? below : above;
+  dialog.style.left = `${Math.min(Math.max(16, anchor.left), Math.max(16, viewW - width - 16))}px`;
+  dialog.style.top = `${Math.max(12, Math.min(top, viewH - height - 12))}px`;
 }

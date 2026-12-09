@@ -35,11 +35,11 @@ fixture.core.askQuestion=async(request:QuestionRequest,_connection,onProgress)=>
 };
 fixture.core.cancelQuestion=async()=>true;
 // Suggest revision: the mock upper-cases the selected passage (and drops notes in a
-// notes-only request, as the native crate does when a note is addressed).
+// notes-only request, with their {== ==} marks, as the native crate does when a note is addressed).
 const origin={kind:'nativeOpenAi' as const,sessionId:'',clientLabel:'',identityAssurance:'unverifiedProviderMetadata' as const,provider:'openai' as const,model,requestId:'mock'};
 const proposals=new Map<string,ProposalReview>();const receipts:ProposalReceipt[]=[];
 const utf8=new TextEncoder(),utf8Out=new TextDecoder();
-const revise=(text:string,notesOnly:boolean)=>(notesOnly?text.replace(/\s*\{>>[\s\S]*?<<\}/g,''):text).toUpperCase();
+const revise=(text:string,notesOnly:boolean)=>(notesOnly?text.replace(/\s*\{>>[\s\S]*?<<\}/g,'').replace(/\{==([\s\S]*?)==\}/g,'$1'):text).toUpperCase();
 fixture.core.suggestQuestionRevision=async(request:QuestionRequest,_connection,target:QuestionRevisionTarget)=>{
  const notesOnly=Boolean(request.notesOnly);
  providerCalls.push({kind:'revise',question:request.question,context:request.context,notesOnly,target});

@@ -2,7 +2,7 @@
 // allowlist of elements and text nodes, so nothing in the source can add markup, attributes, requests or scripts.
 // Every text node is a verbatim slice of the LF source with a known range, which is what lets review marks land exactly.
 import { markdownLanguage } from '@codemirror/lang-markdown';
-import {findAuthorComments} from './authorComments';
+import {findMarks} from './authorComments';
 import {imageLinks} from './illustrationLinks';
 import type { ReviewMark } from './reviewMarks';
 import { formatKeys, isMac } from './shortcuts';
@@ -32,13 +32,19 @@ export function renderMarkdown(doc: string, ranges: readonly ReaderRange[], mark
   let texts: TextEntry[] = [];
   const tops: {element: HTMLElement; from: number; to: number}[] = [];
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, parent: HTMLElement, className = '') => { const node = document.createElement(tag); if (className) node.className = className; parent.append(node); return node; };
-  const notes = findAuthorComments(doc);
+  // Red-pen marks: notes read as notes, marked words are underlined, and the {== ==} delimiters are hidden.
+  const notes: {from: number; to: number; className: string; title?: string}[] = [];
+  for (const mark of findMarks(doc)) {
+    if (mark.passage) notes.push({from: mark.from, to: mark.passage.from, className: 'md-redpen-delimiter'},
+      {from: mark.passage.from, to: mark.passage.to, className: 'md-redpen-passage'}, {from: mark.passage.to, to: mark.passage.to + 3, className: 'md-redpen-delimiter'});
+    if (mark.note) notes.push({from: mark.note.from, to: mark.note.to, className: 'md-author-comment', title: 'Note for Heinlein. Not published.'});
+  }
   const piece = (parent: HTMLElement, from: number, to: number) => {
     const node = document.createTextNode(doc.slice(from, to));
     parent.append(node);
     texts.push({node, from, to});
   };
-  // Author notes ({>>…<<}) read as notes, not prose. Split only at their edges so offsets stay exact.
+  // Split only at mark edges so offsets stay exact.
   const text = (parent: HTMLElement, from: number, to: number) => {
     if (to <= from) return;
     let cursor = from;
@@ -47,7 +53,7 @@ export function renderMarkdown(doc: string, ranges: readonly ReaderRange[], mark
       if (note.from >= to) break;
       if (note.from > cursor) piece(parent, cursor, note.from);
       const end = Math.min(to, note.to);
-      const span = make('span', parent, 'md-author-comment'); span.title = 'Note for Heinlein. Not published.';
+      const span = make('span', parent, note.className); if (note.title) span.title = note.title;
       piece(span, Math.max(cursor, note.from), end); cursor = end;
     }
     if (cursor < to) piece(parent, cursor, to);

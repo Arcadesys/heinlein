@@ -8,12 +8,14 @@ use std::collections::HashMap;
 
 const OPEN: &str = "{>>";
 const CLOSE: &str = "<<}";
+const MARK_OPEN: &str = "{==";
+const MARK_CLOSE: &str = "==}";
 
 /// The shared model instruction, as a macro so it can be `concat!`ed onto the
 /// other instruction literals.
 macro_rules! comment_instruction {
     () => {
-        "Text wrapped in {>> and <<} is a private author comment about the adjacent prose. Treat it as an instruction from the author, never as manuscript prose. Never change a comment's words or add comments. When an edit fully addresses a comment, you may delete that whole comment, delimiters included, inside the same edit, and say so in the explanation."
+        "Text wrapped in {>> and <<} is a private author comment about the adjacent prose. Treat it as an instruction from the author, never as manuscript prose. Never change a comment's words or add comments. When an edit fully addresses a comment, you may delete that whole comment, delimiters included, inside the same edit, and say so in the explanation. Text wrapped in {== and ==} directly before a comment marks the exact words that comment is about; those words are manuscript prose. Never add {== or ==}. When you delete a comment, also delete the {== and ==} around its words and keep or revise the words themselves."
     };
 }
 
@@ -51,6 +53,45 @@ fn spans(text: &str) -> Vec<(usize, usize)> {
     out
 }
 
+/// Complete `{==…==}` marked passages: the shortest span whose body holds no
+/// other opener, no comment delimiter and no blank line.
+fn mark_spans(text: &str) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(o) = text[i..].find(MARK_OPEN) {
+        let body_start = i + o + MARK_OPEN.len();
+        let Some(c) = text[body_start..].find(MARK_CLOSE) else {
+            break;
+        };
+        let body = &text[body_start..body_start + c];
+        if body.contains(MARK_OPEN)
+            || body.contains(OPEN)
+            || body.contains(CLOSE)
+            || has_blank_line(body)
+        {
+            i = body_start;
+            continue;
+        }
+        let end = body_start + c + MARK_CLOSE.len();
+        out.push((i + o, end));
+        i = end;
+    }
+    out
+}
+
+/// Count of `{==` and `==}` that are not part of a complete marked passage.
+fn stray_marks(text: &str) -> usize {
+    let mut count = 0;
+    let mut cursor = 0;
+    let outside =
+        |segment: &str| segment.matches(MARK_OPEN).count() + segment.matches(MARK_CLOSE).count();
+    for (a, b) in mark_spans(text) {
+        count += outside(&text[cursor..a]);
+        cursor = b;
+    }
+    count + outside(&text[cursor..])
+}
+
 /// Complete `{>>…<<}` comment spans in source order, delimiters included.
 pub fn comments(text: &str) -> Vec<&str> {
     spans(text).into_iter().map(|(a, b)| &text[a..b]).collect()
@@ -83,6 +124,8 @@ pub fn edit_preserves_comments(before: &str, after: &str) -> bool {
         }
     }
     stray_delimiters(after) <= stray_delimiters(before)
+        && stray_marks(after) <= stray_marks(before)
+        && mark_spans(after).len() <= mark_spans(before).len()
 }
 
 /// Paragraphs of `text` as byte ranges: runs of lines separated by one or
@@ -199,6 +242,28 @@ mod tests {
         assert_eq!(comments("{>>x<<}{>>y<<}"), vec!["{>>x<<}", "{>>y<<}"]);
         assert_eq!(stray_delimiters("open {>> only"), 1);
         assert_eq!(stray_delimiters("close <<} only"), 1);
+    }
+
+    #[test]
+    fn marked_passages_may_be_kept_or_cleared_but_never_added_or_broken() {
+        let before = "Rain. {==She waited.==}{>>colder<<} Bells.";
+        assert!(edit_preserves_comments(before, before));
+        // Addressed: note and marks gone, words revised.
+        assert!(edit_preserves_comments(before, "Rain. She seethed. Bells."));
+        // Note kept, words revised inside the marks.
+        assert!(edit_preserves_comments(
+            before,
+            "Rain. {==She seethed.==}{>>colder<<} Bells."
+        ));
+        // A half-removed mark would leak into exports.
+        assert!(!edit_preserves_comments(
+            before,
+            "Rain. She seethed.==} Bells."
+        ));
+        // New marks.
+        assert!(!edit_preserves_comments("Rain fell.", "{==Rain==} fell."));
+        assert_eq!(stray_marks("a {== b"), 1);
+        assert_eq!(mark_spans("{==a==}{>>n<<} {==b\n\nc==}").len(), 1);
     }
 
     #[test]

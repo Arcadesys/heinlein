@@ -5,6 +5,9 @@
 function plainInline(text: string): string {
   const span = String.raw`(\S(?:.*?\S)?)`;
   return text
+    // Red-pen marks: drop the note, keep the marked words.
+    .replace(/ ?\{>>[\s\S]*?<<\}/g, '')
+    .replace(/\{==([\s\S]*?)==\}/g, '$1')
     .replace(/^(?: {0,3}>)+\s?/, '')
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/`+([^`]*)`+/g, '$1')
