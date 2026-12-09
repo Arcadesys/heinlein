@@ -15,23 +15,35 @@ import {findMarks, NOTE_CLOSE, NOTE_OPEN, PASSAGE_CLOSE, type RedPenMark} from '
 /** Opens a note to edit or clear it. Provided by the host; marks are read-only without one. */
 export const redPenOpen = Facet.define<(view: EditorView, mark: RedPenMark, number: number) => void>();
 const MARGIN_MIN = 180;
+/** Collapsed to the margin, notes are just their numbered circles, so they fit beside narrower pages too. */
+const MARGIN_MIN_COLLAPSED = 52;
+const PREFERENCE = 'heinlein-margin-notes';
+function storedExpanded() { try { return localStorage.getItem(PREFERENCE) !== 'collapsed'; } catch { return true; } }
 const MARGIN_GAP = 28;
 
 export const setMarginRoom = StateEffect.define<boolean>();
 export const setShowMarkup = StateEffect.define<boolean>();
-interface Mode {room: boolean; markup: boolean}
+export const setNotesExpanded = StateEffect.define<boolean>();
+interface Mode {room: boolean; markup: boolean; expanded: boolean}
 const mode = StateField.define<Mode>({
-  create: () => ({room: false, markup: false}),
+  create: () => ({room: false, markup: false, expanded: storedExpanded()}),
   update(value, transaction) {
     for (const effect of transaction.effects) {
       if (effect.is(setMarginRoom) && effect.value !== value.room) value = {...value, room: effect.value};
       if (effect.is(setShowMarkup) && effect.value !== value.markup) value = {...value, markup: effect.value};
+      if (effect.is(setNotesExpanded) && effect.value !== value.expanded) value = {...value, expanded: effect.value};
     }
     return value;
   },
 });
 export function collapsed(state: EditorState) { const m = state.field(mode, false); return Boolean(m && m.room && !m.markup); }
 export function showingMarkup(state: EditorState) { return Boolean(state.field(mode, false)?.markup); }
+export function notesExpanded(state: EditorState) { return state.field(mode, false)?.expanded ?? true; }
+/** Expand the margin notes to their full words, or collapse them to numbered circles. Remembered. */
+export function toggleMarginNotes(view: EditorView, expanded = !notesExpanded(view.state)) {
+  try { localStorage.setItem(PREFERENCE, expanded ? 'expanded' : 'collapsed'); } catch { /* private mode: this session only */ }
+  view.dispatch({effects: setNotesExpanded.of(expanded)});
+}
 
 function label(mark: RedPenMark, number: number) {
   return mark.note ? `Note ${number}: ${mark.note.text.trim()}` : `Mark ${number}, no note`;
@@ -108,9 +120,10 @@ const margin = ViewPlugin.fromClass(class {
     window.addEventListener('resize', this.schedule);
   }
   observer: ResizeObserver | null;
+  toggle: HTMLElement | null = null;
   bars: HTMLElement;
   update(update: ViewUpdate) {
-    if (update.docChanged || update.geometryChanged || update.viewportChanged || update.transactions.some(t => t.effects.some(e => e.is(setMarginRoom) || e.is(setShowMarkup)))) this.schedule();
+    if (update.docChanged || update.geometryChanged || update.viewportChanged || update.transactions.some(t => t.effects.some(e => e.is(setMarginRoom) || e.is(setShowMarkup) || e.is(setNotesExpanded)))) this.schedule();
   }
   schedule = () => {
     this.view.requestMeasure({key: this, read: view => this.read(view), write: (measure, view) => this.write(measure, view)});
@@ -131,29 +144,43 @@ const margin = ViewPlugin.fromClass(class {
   }
   write({room, marks, tops, bars, lineHeight}: {room: number; marks: RedPenMark[]; tops: number[]; bars: number[]; lineHeight: number}, view: EditorView) {
     this.bars.replaceChildren(...bars.map(top => { const bar = document.createElement('span'); bar.style.top = `${top + lineHeight * 0.18}px`; bar.style.height = `${lineHeight * 0.64}px`; return bar; }));
-    const fits = room >= MARGIN_MIN;
+    // Expanded notes need a wide margin; when it is narrower they fold to numbered circles on their own.
+    const wanted = notesExpanded(view.state), cramped = wanted && room < MARGIN_MIN;
+    const expanded = wanted && !cramped;
+    const fits = room >= MARGIN_MIN_COLLAPSED;
     if (fits !== view.state.field(mode).room) queueMicrotask(() => { if (!this.destroyed) view.dispatch({effects: setMarginRoom.of(fits)}); });
     const show = fits && collapsed(view.state);
     this.dom.hidden = !show || !marks.length;
     if (this.dom.hidden) { this.dom.replaceChildren(); return; }
-    this.dom.style.width = `${Math.min(room - 8, 340)}px`; this.dom.style.left = `calc(100% + ${MARGIN_GAP}px)`;
-    const signature = JSON.stringify(marks.map(m => [m.from, m.note?.text ?? null]));
+    this.dom.style.width = expanded ? `${Math.min(room - 8, 340)}px` : ''; this.dom.style.left = `calc(100% + ${MARGIN_GAP}px)`;
+    this.dom.classList.toggle('collapsed', !expanded);
+    const signature = JSON.stringify([expanded, cramped, marks.map(m => [m.from, m.note?.text ?? null])]);
     if (this.dom.dataset.signature !== signature) {
       this.dom.dataset.signature = signature;
-      this.dom.replaceChildren(...marks.map((mark, index) => {
+      const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'cm-redpen-toggle';
+      toggle.textContent = expanded ? 'Collapse ›' : '‹';
+      toggle.setAttribute('aria-label', expanded ? 'Collapse notes to the margin' : 'Expand notes in the margin');
+      toggle.title = cramped ? 'Not enough room to expand notes here. Close navigation or widen the window.' : expanded ? 'Collapse notes to numbered circles in the margin' : 'Expand notes to show their words';
+      toggle.setAttribute('aria-expanded', String(expanded));
+      if (cramped) toggle.setAttribute('aria-disabled', 'true');
+      toggle.addEventListener('mousedown', event => event.preventDefault());
+      toggle.addEventListener('click', () => { if (!cramped) toggleMarginNotes(view); });
+      this.toggle = toggle;
+      this.dom.replaceChildren(toggle, ...marks.map((mark, index) => {
         const item = document.createElement('button'); item.type = 'button'; item.className = 'cm-redpen-note'; item.setAttribute('role', 'listitem');
         const number = document.createElement('span'); number.className = 'cm-redpen-number'; number.textContent = String(index + 1); number.setAttribute('aria-hidden', 'true');
         const words = document.createElement('span'); words.className = 'cm-redpen-words'; words.textContent = mark.note ? mark.note.text.trim() : 'No note';
         if (!mark.note) words.classList.add('muted');
-        item.append(number, words);
+        item.append(number); if (expanded) item.append(words); else item.title = words.textContent ?? '';
         item.setAttribute('aria-label', `${label(mark, index + 1)}. Edit or mark done.`);
         item.addEventListener('mousedown', event => event.preventDefault());
         item.addEventListener('click', () => open(view, mark.from));
         return item;
       }));
     }
-    let floor = 0;
-    [...this.dom.children].forEach((child, index) => {
+    // Cards start under the Collapse / Expand control at the top of the margin.
+    let floor = this.toggle ? this.toggle.offsetHeight + 10 : 0;
+    [...this.dom.querySelectorAll<HTMLElement>('.cm-redpen-note')].forEach((child, index) => {
       const element = child as HTMLElement; const top = Math.max(tops[index], floor);
       element.style.top = `${top}px`; floor = top + element.offsetHeight + 8;
     });

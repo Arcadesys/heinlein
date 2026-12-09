@@ -205,8 +205,15 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await expect(margin.getByRole('listitem')).toHaveText(['1why late?','2which crates']);
   await expect(page.locator('.cm-redpen-chip')).toHaveText(['1','2']);
   await expect(editor(page)).toContainText('The ferry came in late1, as it always did.');
-  const [line,card]=await Promise.all([page.locator('.cm-line',{hasText:'ferry'}).boundingBox(),margin.getByRole('listitem').first().boundingBox()]);
-  expect(Math.abs(line!.y-card!.y)).toBeLessThan(12);
+  const [line,card]=await Promise.all([page.locator('.cm-line',{hasText:'Marlo'}).boundingBox(),margin.getByRole('listitem').nth(1).boundingBox()]);
+  // A card sits level with its line, or just below when an earlier card needs the space.
+  expect(card!.y-line!.y).toBeGreaterThan(-6);expect(card!.y-line!.y).toBeLessThan(line!.height+40);
+  // The notes pane collapses to numbered circles in the margin, and expands back.
+  await page.getByRole('button',{name:'Collapse notes to the margin'}).click();
+  await expect(margin.getByRole('listitem')).toHaveText(['1','2']);
+  await expect(margin.getByRole('listitem').first()).toHaveAttribute('aria-label','Note 1: why late?. Edit or mark done.');
+  await page.getByRole('button',{name:'Expand notes in the margin'}).click();
+  await expect(margin.getByRole('listitem')).toHaveText(['1why late?','2which crates']);
   // Next note / Previous note.
   await editor(page).focus();await page.keyboard.press('ControlOrMeta+Home');
   await page.keyboard.press('ControlOrMeta+Alt+ArrowDown');

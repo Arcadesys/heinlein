@@ -1346,6 +1346,12 @@ body:has(.question-panel-integrated) .selection-ask-action, body:has(.question-p
 .cm-redpen-note { position: absolute; left: .9rem; right: 0; display: flex; gap: .5rem; align-items: flex-start; padding: .15rem .3rem; border: 2px solid transparent; border-radius: 4px; background: none; color: var(--redpen); font: 600 1.0625rem/1.4 var(--font-ui, Inter, system-ui, sans-serif); text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; }
 .cm-redpen-note:hover, .cm-redpen-note:focus-visible { border-color: var(--redpen); outline: none; }
 .cm-redpen-number { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 1.6rem; height: 1.6rem; border: 2px solid var(--redpen); border-radius: 50%; font: 700 .85rem/1 var(--font-ui, Inter, system-ui, sans-serif); }
+.cm-redpen-margin.collapsed { width: 2.6rem; padding-left: .5rem; }
+.cm-redpen-margin.collapsed .cm-redpen-note { left: .35rem; right: auto; padding: .15rem; }
+.cm-redpen-toggle { position: absolute; top: 0; left: .9rem; min-height: 2.25rem; padding: .25rem .7rem; border: 2px solid var(--redpen); border-radius: 4px; background: var(--bg); color: var(--redpen); font: 700 1rem/1 var(--font-ui, Inter, system-ui, sans-serif); cursor: pointer; white-space: nowrap; }
+.cm-redpen-margin.collapsed .cm-redpen-toggle { left: .35rem; width: 2.25rem; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 1.5rem; }
+.cm-redpen-toggle[aria-disabled="true"] { border-style: dashed; cursor: not-allowed; }
+.cm-redpen-toggle:hover, .cm-redpen-toggle:focus-visible { background: var(--redpen); color: var(--bg); outline: none; }
 .cm-redpen-words.muted { color: var(--fg-muted); font-style: italic; }
 .writing-controls-hidden .cm-redpen-margin { visibility: hidden; }
 

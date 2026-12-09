@@ -46,7 +46,7 @@ import { createSelectionAskAction } from './selectionAsk';
 import { aiConnectionReady } from './aiConnection';
 import { openNoteDialog } from './noteDialog';
 import { clearMark, editNote, findAuthorComments, findMarks, gotoMark, insertNote, noteScope, noteTarget, type RedPenMark } from './authorComments';
-import { redPenOpen, setShowMarkup, showingMarkup } from './redPen';
+import { notesExpanded, redPenOpen, setShowMarkup, showingMarkup, toggleMarginNotes } from './redPen';
 import { createSelectionHint, type SelectionHintAction } from './selectionHint';
 import { createDraftingPanel, REPOSITORY_DRAG_TYPE } from './draftingPanel';
 import { openLibraryReviewPicker } from './libraryReviewPicker';
@@ -2005,6 +2005,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       Boolean(editor || chapterEditor) && {key: 'add-note', label: 'Add note…', sub: 'A note for Heinlein about the highlighted passage, left out of exports', right: formatKeys('⌘⌥M'), run: () => addNote()},
       Boolean(editor || chapterEditor) && {key: 'next-note', label: 'Next note', sub: 'Jump to the next red-pen note', right: formatKeys('⌘⌥↓'), run: () => stepMark(1)},
       Boolean(editor || chapterEditor) && {key: 'previous-note', label: 'Previous note', sub: 'Jump to the previous red-pen note', right: formatKeys('⌘⌥↑'), run: () => stepMark(-1)},
+      Boolean(editor || chapterEditor) && {key: 'margin-notes', label: (editor ?? chapterEditor) && !notesExpanded((editor ?? chapterEditor)!.view.state) ? 'Expand notes in the margin' : 'Collapse notes to the margin', sub: 'Show each note’s words, or just its numbered circle', run: () => { const writer = editor ?? chapterEditor; if (writer) toggleMarginNotes(writer.view); }},
       Boolean(editor || chapterEditor) && {key: 'note-markup', label: (editor ?? chapterEditor) && showingMarkup((editor ?? chapterEditor)!.view.state) ? 'Put notes back in the margin' : 'Show note markup inline', sub: 'See the {== ==} and {>> <<} marks in your text', run: toggleMarkup},
       Boolean(editor || chapterEditor) && !standalone?.active && {key: 'address-notes', label: 'Have Heinlein address notes', sub: 'Revise only what your notes ask for. You review the change first', right: formatKeys('⌘⌥⇧M'), run: () => { void addressNotes(); }},
       Boolean(editor) && {key: 'split', label: 'Split scene at cursor', sub: 'Previews before anything moves', right: formatKeys('⌘⇧B'), run: splitAtCursor},
