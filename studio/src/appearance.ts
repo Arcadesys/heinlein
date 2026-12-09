@@ -2,7 +2,7 @@ import {preferenceStorage} from './preferences';
 // Theme, accent, measure, leading and writing-mode preferences for the full-screen editor.
 // Values reach CSS only as custom properties set through the CSSOM, never as markup.
 export const THEMES = [
-  { id: 'arcades', name: 'Arcades', bg: '#0a0a14', surface: '#14142a', hover: '#1e1e3a', fg: '#e8e8ec', muted: '#9a9ab0', border: 'rgba(255,138,0,0.2)', strong: 'rgba(255,138,0,0.45)', chrome: 'rgba(10,10,20,0.85)', light: false, glow: true },
+  { id: 'arcades', name: 'Arcades', bg: '#0a0a14', surface: '#14142a', hover: '#1e1e3a', fg: '#e8e8ec', muted: '#a4a4ba', border: '#3d2a1e', strong: '#a8641f', chrome: '#0e0e1c', light: false, glow: true },
   { id: 'midnight', name: 'Midnight', bg: '#000000', surface: '#0a0a14', hover: '#14142a', fg: '#e8e8ec', muted: '#9a9ab0', border: 'rgba(232,232,236,0.12)', strong: 'rgba(232,232,236,0.3)', chrome: 'rgba(0,0,0,0.85)', light: false, glow: true },
   { id: 'paper', name: 'Paper', bg: '#faf9f7', surface: '#ffffff', hover: '#f0eeeb', fg: '#1a1a2e', muted: '#6b6b80', border: 'rgba(0,0,0,0.10)', strong: 'rgba(0,0,0,0.25)', chrome: 'rgba(250,249,247,0.88)', light: true, glow: true },
   { id: 'contrast', name: 'High contrast', bg: '#000000', surface: '#000000', hover: '#1f1f1f', fg: '#ffffff', muted: '#d6d6de', border: 'rgba(255,255,255,0.55)', strong: '#ffffff', chrome: 'rgba(0,0,0,0.96)', light: false, glow: false },
@@ -57,6 +57,16 @@ function rgba(hex: string, alpha: number) {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 }
+function luminance(hex: string) {
+  const n = parseInt(hex.slice(1), 16);
+  const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255].map(v => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+/** Black or white, whichever has more contrast against the accent. */
+export function textOn(accent: string) {
+  const l = luminance(accent);
+  return (l + 0.05) / 0.05 >= 1.05 / (l + 0.05) ? '#000000' : '#ffffff';
+}
 /** The custom properties a preference set resolves to; exported for tests and previews. */
 export function appearanceVariables(value: Appearance): Record<string, string> {
   const theme = THEMES.find(item => item.id === value.theme)!;
@@ -66,6 +76,8 @@ export function appearanceVariables(value: Appearance): Record<string, string> {
     '--border': theme.border, '--border-strong': theme.strong, '--chrome-bg': theme.chrome,
     '--accent': accent, '--accent-glow': theme.glow ? rgba(accent, theme.light ? 0.12 : 0.22) : 'transparent',
     '--selection': rgba(accent, theme.light ? 0.22 : 0.35),
+    // Solid accent fills (primary buttons) take whichever of near-black or white reads better on them.
+    '--on-accent': textOn(accent),
     '--measure': WIDTHS.find(item => item.id === value.width)!.value,
     '--leading-body': String(LEADINGS.find(item => item.id === value.leading)!.value),
   };

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EditorView } from '@codemirror/view';
-import { DEFAULT_APPEARANCE, appearanceVariables, applyAppearance, parseAppearance } from './appearance';
+import { ACCENTS, DEFAULT_APPEARANCE, THEMES, appearanceVariables, applyAppearance, parseAppearance } from './appearance';
+import { contrast } from './themeTokens';
 import { createPalette, filterItems, fuzzyMatch, scopeFor, type PaletteItem } from './palette';
 import { formatKeys } from './shortcuts';
 import { paragraphAround } from './focusMode';
@@ -28,6 +29,17 @@ describe('appearance preferences', () => {
     expect(node.dataset.theme).toBe('midnight');
     expect(node.hasAttribute('data-focus-mode')).toBe(true);
     expect(node.hasAttribute('data-fade-chrome')).toBe(false);
+  });
+  it('keeps primary-button text readable (>= 4.5:1) on every built-in theme and accent', () => {
+    for (const theme of THEMES) for (const accent of ACCENTS) {
+      const vars = appearanceVariables({...DEFAULT_APPEARANCE, theme: theme.id, accent: accent.id});
+      expect(contrast(vars['--accent'], vars['--on-accent']), `${theme.id}/${accent.id}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  it('gives the default theme control edges of at least 3:1 against the page', () => {
+    const vars = appearanceVariables(DEFAULT_APPEARANCE);
+    expect(contrast(vars['--border-strong'], vars['--bg'])).toBeGreaterThanOrEqual(3);
+    expect(contrast(vars['--border-strong'], vars['--surface'])).toBeGreaterThanOrEqual(3);
   });
   it('offers Courier New as a text font', () => { expect(FONT_PRESETS.text).toContain('Courier New'); });
 });

@@ -42,7 +42,7 @@ export function createThemePanel(core: LocalCore, baseline: () => Appearance, ta
     const accepted = store.state.accepted;
     renderTheme(target, accepted, baseline()); renderTheme(preview, candidate ?? accepted, baseline());
     previewLabel.textContent = candidate ? 'Candidate preview — not saved' : 'Accepted theme sample';
-    const before = accepted ? themeVariables(accepted) : {...appearanceVariables(baseline()), '--warn': '#ffaa00', '--danger': '#ff9b8a', '--radius': '12px', '--radius-sm': '8px', '--gradient': 'linear-gradient(135deg, #ff8a00, var(--accent))', '--on-accent': '#ffffff'};
+    const before = accepted ? themeVariables(accepted) : {...appearanceVariables(baseline()), '--warn': '#ffaa00', '--danger': '#ff9b8a', '--radius': '6px', '--radius-sm': '4px', '--gradient': 'var(--accent)'};
     diff.textContent = candidate ? themeDiff(Object.fromEntries(Object.keys(themeVariables(candidate)).map(key => [key, before[key] ?? '(baseline)'])), themeVariables(candidate)) : 'Generate or paste a candidate to review its CSS diff.';
     css.textContent = candidate ? themeCSS(candidate) : 'No candidate.';
     apply.disabled = !candidate || !!pending; discard.disabled = !candidate;
