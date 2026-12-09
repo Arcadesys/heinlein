@@ -8,17 +8,17 @@
 .heinlein-head h2 { margin: 0; font: 600 .9375rem/1.3 var(--font-ui, var(--ui-fallback)); color: var(--fg); overflow-wrap: anywhere; }
 .heinlein-head h2:focus { outline: none; }
 .heinlein-tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); }
-.heinlein-head .heinlein-tabs button { min-height: 2rem; margin: 0; padding: .3rem clamp(8px, .875rem, 14px); border: 0; border-radius: 6px; background: transparent; color: var(--fg-muted); font: 500 .8125rem/1.3 var(--font-ui, var(--ui-fallback)); text-align: center; text-decoration: none; white-space: normal; overflow-wrap: normal; word-break: normal; }
+.heinlein-head .heinlein-tabs button { min-height: 2rem; margin: 0; padding: .3rem clamp(8px, .875rem, 14px); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg-muted); font: 500 .8125rem/1.3 var(--font-ui, var(--ui-fallback)); text-align: center; text-decoration: none; white-space: normal; overflow-wrap: normal; word-break: normal; }
 .heinlein-head .heinlein-tabs button:hover { color: var(--fg); background: var(--surface); }
 .heinlein-head .heinlein-tabs button[aria-pressed="true"] { background: var(--surface-hover); color: var(--fg); font-weight: 600; }
 .heinlein-head .heinlein-tabs button:focus-visible { outline-offset: 1px; }
-.heinlein-head .heinlein-status { margin-inline-start: auto; display: inline-flex; align-items: center; gap: .375rem; min-height: 2rem; padding: .3rem clamp(6px, .5rem, 10px); border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--fg-muted); font: 500 .75rem/1.3 var(--font-ui, var(--ui-fallback)); white-space: normal; overflow-wrap: normal; }
+.heinlein-head .heinlein-status { margin-inline-start: auto; display: inline-flex; align-items: center; gap: .375rem; min-height: 2rem; padding: .3rem clamp(6px, .5rem, 10px); border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--fg-muted); font: 500 .75rem/1.3 var(--font-ui, var(--ui-fallback)); white-space: normal; overflow-wrap: normal; }
 .heinlein-head .heinlein-status:hover, .heinlein-head .heinlein-status[aria-expanded="true"] { color: var(--fg); background: var(--surface-hover); border-color: transparent; }
 .heinlein-head .heinlein-status-dot { flex: none; width: .5rem; height: .5rem; border-radius: 50%; background: var(--heinlein-ready, #5fd38d); }
 /* Not colour alone: attention is a hollow warning ring, checking a muted dot. */
 .heinlein-head .heinlein-status[data-state="attention"] .heinlein-status-dot { background: transparent; box-shadow: inset 0 0 0 2px var(--warn); }
 .heinlein-head .heinlein-status[data-state="checking"] .heinlein-status-dot { background: var(--fg-muted); }
-.heinlein-head button.heinlein-close { display: inline-grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; min-width: 2.25rem; min-height: 2.25rem; margin: 0; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--fg-muted); }
+.heinlein-head button.heinlein-close { display: inline-grid; place-items: center; flex: none; width: 2.25rem; height: 2.25rem; min-width: 2.25rem; min-height: 2.25rem; margin: 0; padding: 0; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--fg-muted); }
 .heinlein-head button.heinlein-close:hover { color: var(--fg); background: var(--surface-hover); border-color: transparent; }
 .heinlein-head .heinlein-close svg { width: .875rem; height: .875rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 
@@ -49,7 +49,7 @@
 /* ---- Thread ------------------------------------------------------------------------------ */
 .heinlein-pane .question-transcript { display: flex; flex-direction: column; gap: 1.5rem; overflow: visible; max-height: none; }
 .heinlein-pane .question-turn { margin: 0; padding: 0; border: 0; }
-.heinlein-pane .question-turn > .question-user-message { display: block; width: fit-content; max-width: 85%; margin: 0 0 .875rem auto; padding: .625rem .75rem; max-height: none; overflow: visible; background: var(--surface-hover); border: 0; border-radius: 12px 12px 4px 12px; color: var(--fg); font: 400 .875rem/1.5 var(--font-ui, var(--ui-fallback)); white-space: pre-wrap; }
+.heinlein-pane .question-turn > .question-user-message { display: block; width: fit-content; max-width: 85%; margin: 0 0 .875rem auto; padding: .625rem .75rem; max-height: none; overflow: visible; background: var(--surface-hover); border: 0; border-radius: var(--radius) var(--radius) 4px var(--radius); color: var(--fg); font: 400 .875rem/1.5 var(--font-ui, var(--ui-fallback)); white-space: pre-wrap; }
 .heinlein-pane .heinlein-answer-label { margin: 0 0 .5rem; font: 500 .6875rem/1.2 var(--font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--fg-muted); }
 .heinlein-pane .question-turn > .rendered-markdown { margin: 0 0 .5rem; padding: 0; max-height: none; overflow: visible; border: 0; background: transparent; font: 400 .9375rem/1.65 var(--font-text, var(--text-fallback)); color: var(--fg); }
 .heinlein-pane .question-turn > .muted, .heinlein-pane .question-response-details { font-size: .8125rem; }
@@ -85,11 +85,11 @@
 
 /* Account card: avatar, name and model pill, with a state badge. */
 .heinlein-account { display: flex; align-items: center; gap: .75rem; min-width: 0; }
-.heinlein-account-avatar { display: grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--gradient); color: #fff; font: 700 1.05rem/1 var(--font-ui, var(--ui-fallback)); }
+.heinlein-account-avatar { display: grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--accent); color: var(--on-accent); font: 700 1.05rem/1 var(--font-ui, var(--ui-fallback)); }
 .heinlein-account[data-state="attention"] .heinlein-account-avatar { background: var(--surface-hover); color: var(--fg-muted); box-shadow: inset 0 0 0 1px var(--border-strong); }
 .heinlein-account-text { display: grid; gap: .25rem; min-width: 0; flex: 1; justify-items: start; }
 .heinlein-account-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--fg); }
-.heinlein-account-model { padding: .0625rem .5rem; border-radius: 999px; background: var(--accent-glow); color: var(--fg); font: 500 .75rem/1.4 var(--font-mono, monospace); }
+.heinlein-account-model { padding: .0625rem .5rem; border-radius: var(--radius-sm); background: var(--accent-glow); color: var(--fg); font: 500 .75rem/1.4 var(--font-mono, monospace); }
 .heinlein-account-model[hidden] { display: none; }
 .heinlein-account-state { flex: none; display: inline-flex; align-items: center; gap: .375rem; color: var(--fg-muted); font-size: .75rem; }
 .heinlein-account-state::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: var(--heinlein-ready, #5fd38d); }
@@ -107,7 +107,7 @@
 .heinlein-step[data-state="done"]:not(:last-child)::before { background: var(--accent); }
 .heinlein-step-marker { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 50%; border: 2px solid var(--border-strong); color: var(--fg-muted); font: 700 .8125rem/1 var(--font-ui, var(--ui-fallback)); }
 .heinlein-step[data-state="current"] .heinlein-step-marker { border-color: var(--accent); color: var(--fg); box-shadow: 0 0 0 4px var(--accent-glow); }
-.heinlein-step[data-state="done"] .heinlein-step-marker { border-color: transparent; background: var(--gradient); color: #fff; }
+.heinlein-step[data-state="done"] .heinlein-step-marker { border-color: transparent; background: var(--accent); color: var(--on-accent); }
 .heinlein-step-body { display: grid; gap: .5rem; min-width: 0; padding-top: .25rem; }
 .heinlein-step-title { font-weight: 600; color: var(--fg); }
 .heinlein-step[data-state="todo"] .heinlein-step-title { color: var(--fg-muted); }
@@ -125,12 +125,12 @@
 .heinlein-composer .question-passage-quote { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin: 0; padding: .125rem 0 .125rem .625rem; border-inline-start: 2px solid var(--accent); color: var(--fg-muted); font: italic 400 .875rem/1.5 var(--font-text, var(--text-fallback)); white-space: pre-wrap; overflow-wrap: anywhere; }
 .heinlein-chips { display: flex; flex-wrap: wrap; gap: .375rem; }
 .heinlein-chips:not(:has(> :not([hidden]))) { display: none; }
-.heinlein-chip { display: inline-flex; align-items: center; gap: .125rem; max-width: 100%; min-height: 1.75rem; padding: .125rem .25rem .125rem .625rem; border: 1px solid var(--accent); border-radius: 999px; background: var(--accent-glow); color: var(--fg); font: 500 .75rem/1.3 var(--font-ui, var(--ui-fallback)); overflow-wrap: anywhere; }
+.heinlein-chip { display: inline-flex; align-items: center; gap: .125rem; max-width: 100%; min-height: 1.75rem; padding: .125rem .25rem .125rem .625rem; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent-glow); color: var(--fg); font: 500 .75rem/1.3 var(--font-ui, var(--ui-fallback)); overflow-wrap: anywhere; }
 .heinlein-chip:not(:has(> .heinlein-chip-remove:not([hidden]))) { padding-inline-end: .625rem; }
 .heinlein-composer .heinlein-chip-remove { display: inline-grid; place-items: center; flex: none; width: 1.5rem; height: 1.5rem; min-width: 1.5rem; min-height: 1.5rem; margin: 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; }
 .heinlein-composer .heinlein-chip-remove:hover { background: var(--surface-hover); }
 .heinlein-chip-remove svg { width: .5625rem; height: .5625rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
-.heinlein-composer .heinlein-chip-add { display: inline-flex; align-items: center; gap: .25rem; min-height: 1.75rem; margin: 0; padding: .125rem .625rem; border: 1px dashed var(--border-strong); border-radius: 999px; background: transparent; color: var(--fg-muted); font: 500 .75rem/1.3 var(--font-ui, var(--ui-fallback)); }
+.heinlein-composer .heinlein-chip-add { display: inline-flex; align-items: center; gap: .25rem; min-height: 1.75rem; margin: 0; padding: .125rem .625rem; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); background: transparent; color: var(--fg-muted); font: 500 .75rem/1.3 var(--font-ui, var(--ui-fallback)); }
 .heinlein-composer .heinlein-chip-add:hover { color: var(--fg); border-color: var(--accent); }
 .heinlein-composer > label { display: block; }
 .heinlein-composer textarea { display: block; width: 100%; min-height: 4rem; max-height: 12rem; margin: 0; padding: .625rem .75rem; resize: vertical; background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--fg); font: 400 .9375rem/1.5 var(--font-ui, var(--ui-fallback)); }
@@ -165,9 +165,9 @@
 
 /* Diff chips live inside the existing overlay; editor geometry is untouched. */
 .question-diff-chips { display: flex; flex-wrap: wrap; align-items: start; gap: .5rem; margin-block: .75rem; }
-.question-diff-chip { max-width: 100%; min-width: 0; border: 1px solid var(--border-strong); border-radius: .75rem; background: var(--surface); }
+.question-diff-chip { max-width: 100%; min-width: 0; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); }
 .question-diff-chip summary { padding: .625rem .75rem; min-height: 2.75rem; box-sizing: border-box; cursor: pointer; overflow-wrap: anywhere; font: 500 .875rem/1.5 var(--font-ui, var(--ui-fallback)); color: var(--fg); }
-.question-diff-chip summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: .75rem; }
+.question-diff-chip summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: var(--radius); }
 .question-diff-chip[open] { flex-basis: 100%; }
 .question-chip-exact { padding: 0 .75rem .75rem; }
 .question-chip-exact strong { display: block; margin-block: .5rem .25rem; font-size: .8125rem; }

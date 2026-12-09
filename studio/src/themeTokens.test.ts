@@ -22,7 +22,7 @@ describe('theme boundary', () => {
     const host = document.createElement('div'); host.textContent = 'Exact — words'; host.style.setProperty('--font-text', 'Georgia');
     renderTheme(host, dark, DEFAULT_APPEARANCE); expect(host.style.getPropertyValue('--gradient')).toBe(dark.accent); expect(host.style.getPropertyValue('--on-accent')).toBe('#000000');
     expect(themeCSS(dark)).toContain('.theme-scope {'); expect(themeCSS(dark)).not.toMatch(/url|@import|content:/);
-    renderTheme(host, null, DEFAULT_APPEARANCE); expect(host.style.getPropertyValue('--on-accent')).toBe(''); expect(host.style.getPropertyValue('--font-text')).toBe('Georgia'); expect(host.textContent).toBe('Exact — words');
+    renderTheme(host, null, DEFAULT_APPEARANCE); expect(host.style.getPropertyValue('--on-accent')).toBe('#000000'); expect(host.style.getPropertyValue('--font-text')).toBe('Georgia'); expect(host.textContent).toBe('Exact — words');
   });
   it('derives a visible, readable selection for equal backgrounds and rejects impossible palettes', () => {
     const equal = {...dark, bg: '#000000', surface: '#000000', hover: '#000000'};
