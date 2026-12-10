@@ -1304,7 +1304,7 @@ body:has(.question-panel-integrated) .selection-ask-action, body:has(.question-p
 .document-workspace .editor-toolbar .md-view-toggle { gap:0; border:1px solid var(--fg-muted); border-radius:var(--radius-sm); padding:2px; }
 .document-workspace .editor-toolbar .md-view-toggle button { border:1px solid transparent; border-radius:var(--radius-sm); background:transparent; font-weight:500; }
 .document-workspace .editor-toolbar .md-view-toggle button[aria-pressed="true"] { background:var(--hover); font-weight:700; text-decoration:underline; text-decoration-thickness:3px; text-underline-offset:.35em; }
-.document-workspace .editor-toolbar button[aria-controls="drafting-questions"] { border:1px solid var(--fg-muted); border-radius:var(--radius-sm); background:transparent; min-block-size:48px; flex:0 0 10ch; inline-size:10ch; max-inline-size:10ch; font-weight:600; }
+.document-workspace .editor-toolbar button[aria-controls="drafting-questions"] { border:1px solid var(--fg-muted); border-radius:var(--radius-sm); background:transparent; min-block-size:48px; flex:0 0 18ch; inline-size:18ch; max-inline-size:18ch; font-weight:600; }
 .document-workspace :is(.document-tabs button,.editor-toolbar button):hover { background:var(--hover); }
 .document-workspace :is(.document-tabs button,.editor-toolbar button):focus-visible { outline:3px solid var(--fg); outline-offset:2px; }
 

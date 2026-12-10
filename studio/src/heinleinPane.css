@@ -208,3 +208,16 @@
 .heinlein-claude > label { display: grid; gap: .375rem; font-size: .9375rem; color: var(--fg); }
 .heinlein-claude input[type="password"], .heinlein-claude select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; font-size: 1rem; }
 .heinlein-claude .question-actions button { min-height: 44px; }
+
+/* ---- Address my notes ------------------------------------------------------------------- */
+/* A large, high-contrast choice on the request: the whole row is the target, text stays full strength. */
+.heinlein-address-notes, .question-panel .question-composer label.heinlein-address-notes { display: flex; align-items: flex-start; gap: .75rem; min-height: 48px; margin: 0; padding: .625rem .75rem; border: 2px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg); color: var(--fg); cursor: pointer; }
+.heinlein-address-notes[hidden], .question-panel .question-composer label.heinlein-address-notes[hidden] { display: none; }
+.heinlein-address-notes:has(input:checked) { border-color: var(--redpen, var(--accent)); }
+.heinlein-address-notes:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+:root .question-panel .heinlein-address-notes input[type="checkbox"] { flex: none; width: 1.5rem; height: 1.5rem; margin: .125rem 0 0; accent-color: var(--redpen, var(--accent)); }
+.heinlein-address-notes-text { display: grid; gap: .125rem; }
+.heinlein-address-notes-text strong { font: 600 1rem/1.35 var(--font-ui, var(--ui-fallback)); }
+.heinlein-address-notes-hint { color: var(--fg); font: 400 .875rem/1.45 var(--font-ui, var(--ui-fallback)); }
+:root .question-panel .heinlein-address-notes input[type="checkbox"]::before { width: 1rem; height: 1rem; }
+:root .question-panel .heinlein-address-notes input[type="checkbox"]:checked { background: var(--fg); border-color: var(--fg); }

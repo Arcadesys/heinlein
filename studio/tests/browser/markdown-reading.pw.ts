@@ -161,7 +161,7 @@ test('Selecting in Reading cannot ask, split, undo or find through the hidden ed
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(status).toContainText('Switch to Source');
   expect(await source(page)).toBe(before);
-  await expect(page.getByRole('button', { name: /^Heinlein(?: ·.*)?$/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Ask Heinlein(?: ·.*)?$/ })).toBeVisible();
 });
 test('Toggling keeps one writer: unsaved text shows in Reading, caret and bytes survive, and marks stop after an edit', async ({ page }) => {
   await start(page);

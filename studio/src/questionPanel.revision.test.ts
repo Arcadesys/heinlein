@@ -151,21 +151,40 @@ describe('Have Heinlein address notes', () => {
     const digest = await webcrypto.subtle.digest('SHA-256', new TextEncoder().encode(source));
     state = {...state, source, sourceHash: [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join(''), from: 0, to: source.length};
   });
-  it('fills the fixed request, sends it notes-only, and reports which notes were addressed', async () => {
+  const notesBox = () => document.querySelector<HTMLInputElement>('.heinlein-address-notes input[type="checkbox"]')!;
+  it('checks Address my notes, sends the fixed request notes-only, and reports which notes were addressed', async () => {
     const bridge = core();
     bridge.suggestQuestionRevision.mockImplementation(async (request: QuestionRequest) => ({...answer(request), replacementText: 'Sleet fell.\n\nShe waited. {>>slower<<}'}));
     await start(bridge);
     expect(panel.presetAddressNotes()).toBe(true);
-    expect(document.querySelector<HTMLTextAreaElement>('[aria-label="Your drafting question"]')!.value).toBe(ADDRESS_NOTES_QUESTION);
+    expect(notesBox().checked).toBe(true); expect(notesBox().closest('label')!.hidden).toBe(false);
+    // The message box stays the writer's own: empty, with optional guidance as its placeholder.
+    expect(document.querySelector<HTMLTextAreaElement>('[aria-label="Your drafting question"]')!.value).toBe('');
     expect(bridge.suggestQuestionRevision).not.toHaveBeenCalled();
     button('Send to OpenAI').click(); await vi.waitFor(() => expect(button('Review proposed revision')).toBeDefined());
     expect(bridge.suggestQuestionRevision.mock.calls[0][0].notesOnly).toBe(true);
+    expect(bridge.suggestQuestionRevision.mock.calls[0][0].question).toBe(ADDRESS_NOTES_QUESTION);
+    expect(notesBox().checked).toBe(false);
     expect(panel.element.textContent).toContain('Heinlein addressed 1 of 2 notes');
     expect(review).not.toHaveBeenCalled();
   });
-  it('sends an edited request as an ordinary suggestion', async () => {
-    const bridge = await start(); panel.presetAddressNotes(); write('Make it rhyme');
+  it('adds the writer\'s guidance to a notes-only request', async () => {
+    const bridge = await start(); panel.presetAddressNotes(); write('Keep the rhythm');
+    button('Send to OpenAI').click(); await vi.waitFor(() => expect(bridge.suggestQuestionRevision).toHaveBeenCalledTimes(1));
+    const request = bridge.suggestQuestionRevision.mock.calls[0][0];
+    expect(request.notesOnly).toBe(true);
+    expect(request.question).toBe(`${ADDRESS_NOTES_QUESTION}\n\nAlso from the writer: Keep the rhythm`);
+  });
+  it('sends an ordinary suggestion once Address my notes is unchecked', async () => {
+    const bridge = await start(); panel.presetAddressNotes();
+    notesBox().click(); expect(notesBox().checked).toBe(false); write('Make it rhyme');
     button('Send to OpenAI').click(); await vi.waitFor(() => expect(bridge.suggestQuestionRevision).toHaveBeenCalledTimes(1));
     expect(bridge.suggestQuestionRevision.mock.calls[0][0].notesOnly).toBeUndefined();
+    expect(bridge.suggestQuestionRevision.mock.calls[0][0].question).toBe('Make it rhyme');
+  });
+  it('offers Address my notes only for a passage that holds notes', async () => {
+    state = {...state, source: 'Rain fell.', from: 0, to: 10};
+    await start(); mode('revision');
+    expect(notesBox().closest('label')!.hidden).toBe(true);
   });
 });

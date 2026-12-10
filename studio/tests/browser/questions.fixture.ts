@@ -36,6 +36,11 @@ if (new URLSearchParams(location.search).has('claude')) {
   const claudeStatus={configured:true,model:'claude-opus-5-5',selectedModel:'claude-opus-5-5',models,accounts:[{id:'anthropic-0123abcd',label:'Claude · key ending 1a2b',signedIn:true,planEnabled:true}],activeAccountId:'anthropic-0123abcd',generation:1,usageLimited:false,signInPending:false,message:'Connected to Claude (Claude Opus 5.5). Requests use your Anthropic API key and are billed to your Anthropic account.',provider:'anthropic' as const,claude:{configured:true,active:true,keyHint:'1a2b',models,selectedModel:'claude-opus-5-5'}};
   Object.assign(core,{questionStatus:async()=>claudeStatus,connectClaudeKey:async()=>claudeStatus,selectQuestionProvider:async()=>claudeStatus,selectClaudeModel:async()=>claudeStatus,refreshClaudeModels:async()=>claudeStatus,removeClaudeKey:async()=>claudeStatus});
 }
+// ?claude-setup: nothing connected yet, on a host that supports Claude keys (no network).
+if (new URLSearchParams(location.search).has('claude-setup')) {
+  const none={configured:false,model:null,selectedModel:null,models:[],accounts:[],activeAccountId:null,generation:0,usageLimited:false,signInPending:false,message:'Connect Claude or ChatGPT to ask Heinlein.',provider:'openAi' as const,claude:{configured:false,active:false,keyHint:null,models:[],selectedModel:null}};
+  Object.assign(core,{questionStatus:async()=>none,connectClaudeKey:async()=>none,selectQuestionProvider:async()=>none,selectClaudeModel:async()=>none,refreshClaudeModels:async()=>none,removeClaudeKey:async()=>none});
+}
 // Synthetic Appearance preferences match the supplied dark, high-contrast reference.
 localStorage.setItem('heinlein-studio-appearance-v1', JSON.stringify({theme:'contrast',accent:'gold',width:'wide',leading:'airy',fade:false,focus:false}));
 localStorage.setItem('heinlein-studio-fonts-v1', JSON.stringify({text:'JetBrains Mono'}));

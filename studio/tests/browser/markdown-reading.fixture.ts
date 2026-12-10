@@ -148,7 +148,7 @@ function mountGuide() {
 }
 void app.selectRepository(async () => session).then(() => app.showDocument(params.get('doc') ?? 'opening.md')).then(async () => {
   if (params.has('chapterReview')) return;
-  [...document.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.startsWith('Heinlein')&&!b.textContent?.includes('Review'))?.click();
+  [...document.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.startsWith('Ask Heinlein')&&!b.textContent?.includes('Review'))?.click();
   document.querySelector<HTMLButtonElement>('.question-panel .heinlein-tabs button:nth-child(2)')?.click();
   mountGuide();
   const panel = document.querySelector<HTMLElement>('.heinlein-review-panel')!;

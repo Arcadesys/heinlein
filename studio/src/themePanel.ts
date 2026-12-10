@@ -62,7 +62,7 @@ export function createThemePanel(core: LocalCore, baseline: () => Appearance, ta
       configuration = core.available() && core.questionStatus ? await core.questionStatus() : null;
       if (disposed) return;
       const account = configuration?.accounts.find(item => item.id === configuration?.activeAccountId)?.label;
-      connection.textContent = configuration?.configured ? `Selected: ${account ?? 'ChatGPT account'} · ${configuration.model}${configuration.usageLimited ? ' · Usage limited' : ''}.` : 'Native ChatGPT generation unavailable. Configure the selected account/model in Ask Heinlein, or use another coding agent below.';
+      connection.textContent = configuration?.configured ? `Selected: ${account ?? (configuration.provider === 'anthropic' ? 'Claude' : 'ChatGPT account')} · ${configuration.model}${configuration.usageLimited ? ' · Usage limited' : ''}.` : 'No AI connection is ready. Connect Claude or ChatGPT in Ask Heinlein, or use another coding agent below.';
     } catch {configuration = null; if (!disposed) connection.textContent = 'Could not read the selected connection. Open Ask Heinlein to check it, or use another coding agent.';}
     finally {checking = false; refresh();}
   }

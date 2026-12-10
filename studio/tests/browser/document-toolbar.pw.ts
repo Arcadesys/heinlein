@@ -6,7 +6,7 @@ for(const high of [false,true])test(`simple document toolbar preserves wraps and
  const tabs=page.locator('.document-tabs'),bar=page.locator('.document-command-bar');
  await expect(tabs.getByRole('button',{name:'Document actions',exact:true})).toBeVisible();
  await expect(tabs.getByRole('button',{name:'Document details',exact:true})).toBeHidden();await expect(tabs.getByRole('button',{name:/^Close current document/})).toHaveCount(0);
- await expect(bar.getByRole('button')).toHaveText(['Source','Reading','Heinlein']);
+ await expect(bar.getByRole('button')).toHaveText(['Source','Reading','Ask Heinlein']);
  await expect(page.getByRole('button',{name:'Close sheet Harvest Moon',exact:true})).toHaveText('Close');
  const signature=()=>page.locator('.active-document-pane .cm-content').evaluate(el=>({width:el.getBoundingClientRect().width,lines:[...el.querySelectorAll('.cm-line')].map(line=>{const range=document.createRange();range.selectNodeContents(line);const top=line.getBoundingClientRect().top;return[...range.getClientRects()].map(r=>[Math.round(r.width*100)/100,Math.round((r.top-top)*100)/100]);})}));
  const after=await signature();

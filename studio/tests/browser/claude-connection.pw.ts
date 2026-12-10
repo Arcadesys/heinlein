@@ -33,3 +33,20 @@ for (const zoom of [100, 200]) {
     await page.screenshot({path: info.outputPath(`claude-card-${zoom}.png`)});
   });
 }
+
+test('with nothing connected, Heinlein offers Claude first and names both choices', async ({page}, info) => {
+  await page.goto('/tests/browser/questions.html?claude-setup');
+  await expect(page.locator('.cm-content')).toBeVisible();
+  await page.keyboard.press('Control+j');
+  const pane = page.locator('.question-panel.heinlein-pane');
+  await expect(pane.locator('.question-settings-toggle .heinlein-status-label')).toHaveText('Connect Claude or ChatGPT');
+  const choice = pane.getByRole('group', {name: 'Answer with'});
+  await expect(choice).toBeVisible();
+  await expect(choice.getByRole('radio')).toHaveCount(2);
+  expect(await choice.getByRole('radio').first().getAttribute('value')).toBe('anthropic');
+  await choice.getByRole('radio', {name: /Claude/}).check();
+  const card = pane.getByRole('region', {name: 'Claude connection'});
+  await expect(card.getByLabel('Anthropic API key')).toBeVisible();
+  await expect(card.getByLabel('Anthropic API key')).toHaveAttribute('type', 'password');
+  await page.screenshot({path: info.outputPath('claude-setup.png')});
+});
