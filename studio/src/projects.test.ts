@@ -64,3 +64,25 @@ it('creates a named local project only after an explicit location action and kee
 it('keeps the creation form open with an actionable host error',async()=>{
  const f=setup([]);f.hooks.createLocal.mockRejectedValue(Error('A folder with this name already exists.'));await library!.open();button('New project…').click();await tick();library!.element.querySelector<HTMLInputElement>('input')!.value='Existing';button('Choose location and create project…').click();await tick();expect(library!.element.open).toBe(true);expect(library!.element.textContent).toContain('already exists');expect(button('Choose location and create project…').disabled).toBe(false);
 });
+it('removes a project from the list in two clicks, with a safety check and a keep-folder option',async()=>{
+ const f=setup([local,managed]);await library!.open();
+ f.request.mockImplementation((async(r:{action:string})=>r.action==='removalCheck'?{...structuredClone(local),removal:{current:false,warnings:['This folder is not connected to Git or GitHub. Its writing may exist only on this Mac.'],folder:'/Writing/River',folderExists:true}}:r.action==='remove'?null:[structuredClone(managed)]) as never);
+ button('Remove River notebook…').click();await tick();
+ expect(library!.element.querySelector('h2')?.textContent).toBe('Remove River notebook?');
+ expect(library!.element.textContent).toContain('⚠ Check before removing');expect(library!.element.textContent).toContain('not connected to Git');expect(library!.element.textContent).toContain('Nothing on GitHub is deleted');
+ expect(f.request).not.toHaveBeenCalledWith(expect.objectContaining({action:'remove'}));
+ button('Remove anyway: Move folder to Trash and remove').click();await tick();await tick();
+ expect(f.request).toHaveBeenCalledWith({action:'remove',id:'local-stable',revision:4,moveToTrash:true});
+ expect(names()).toEqual(['Lantern chapters']);expect(library!.element.textContent).toContain('Removed River notebook. Its folder is in the Trash.');
+});
+it('never deletes the GitHub repository and refuses the open project',async()=>{
+ const f=setup([managed]);await library!.open();
+ f.request.mockImplementation((async(r:{action:string})=>r.action==='removalCheck'?{...structuredClone(managed),removal:{current:false,warnings:[],folder:'/Heinlein/x',folderExists:true}}:[structuredClone(managed)]) as never);
+ button('Remove Lantern chapters…').click();await tick();
+ expect(library!.element.textContent).toContain('The GitHub repository synthetic/lantern is not deleted');expect(library!.element.textContent).toContain('✓ No unsent changes found');
+ expect(button('Move copy to Trash and remove')).toBeTruthy();expect(button('Remove from list only (keep folder)')).toBeUndefined();
+ button('Cancel').click();await tick();expect(f.request).not.toHaveBeenCalledWith(expect.objectContaining({action:'remove'}));
+ f.request.mockImplementation((async(r:{action:string})=>r.action==='removalCheck'?{...structuredClone(managed),removal:{current:true,warnings:[],folder:null,folderExists:true}}:[structuredClone(managed)]) as never);
+ button('Remove Lantern chapters…').click();await tick();
+ expect(library!.element.textContent).toContain('This project is open now');expect(button('Move copy to Trash and remove')).toBeUndefined();
+});

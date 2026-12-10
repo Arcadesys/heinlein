@@ -757,6 +757,13 @@ dialog { color: var(--fg); }
 .project-library .project-row-actions button { margin:0; }
 .project-library .project-settings-link { color:var(--fg); border-color:var(--fg-muted); }
 .project-library .project-unavailable { padding-inline-start:.6rem; border-inline-start:3px solid var(--warn); font-weight:600; }
+.project-library .project-remove-link { color:var(--fg); border-color:var(--fg-muted); }
+.project-library .project-remove-safety h3 { font-size:1.25rem; }
+.project-library .project-remove-safety[data-state="warning"], .project-library .project-remove-warning { padding-inline-start:.75rem; border-inline-start:.4rem solid var(--warn); font-weight:600; }
+.project-library .project-remove-safety[data-state="safe"] { padding-inline-start:.75rem; border-inline-start:.4rem solid var(--fg); }
+.project-library .project-remove-warnings { margin:.25rem 0 .5rem; padding-inline-start:1.25rem; font-size:1.05rem; line-height:1.5; }
+.project-library .project-danger { color:var(--bg); background:var(--fg); border:2px solid var(--fg); font-weight:700; background-image:none; }
+.project-library .project-danger:hover { color:var(--bg); background:var(--fg); border-color:var(--warn); }
 .project-library .project-drafts { margin-top:1.25rem; padding-top:.25rem; border-top:1px solid var(--fg-muted); }
 .project-library .project-footer { margin-top:1rem; }
 .project-library .project-quiet { border-color:transparent; color:var(--fg); text-decoration:underline; text-underline-offset:.2em; }

@@ -61,6 +61,7 @@ mod quit;
 #[cfg(target_os = "macos")]
 mod quit_macos;
 mod recents;
+mod trash;
 #[cfg(test)]
 mod review_integration_tests;
 mod review_state;

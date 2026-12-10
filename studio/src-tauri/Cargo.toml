@@ -39,11 +39,13 @@ repository-core = { path = "../crates/repository-core" }
 proposal-store = { path = "../crates/proposal-store" }
 heinlein-local-mcp = { path = "../crates/local-mcp" }
 drafting-questions = { path = "../crates/drafting-questions" }
+git2 = { version = "0.21", default-features = false, features = ["https", "vendored-libgit2", "vendored-openssl"] }
 heinlein-chatgpt-auth = { path = "../crates/chatgpt-auth" }
 heinlein-claude-auth = { path = "../crates/claude-auth" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 raw-window-handle = "0.6"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSFileManager", "NSURL", "NSString", "NSError"] }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["fs", "process"] }
