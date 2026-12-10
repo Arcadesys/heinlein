@@ -344,6 +344,28 @@ impl Store {
         self.write(v)?;
         Ok(result)
     }
+    /// Take a project off the list. Files are handled by the caller.
+    pub fn remove(&self, id: &str, revision: u64) -> Result<Project> {
+        let _lock = self
+            .dir
+            .lock("library.lock")
+            .map_err(|_| "Project library is busy")?;
+        let mut v = self.load()?;
+        let at = v
+            .projects
+            .iter()
+            .position(|p| p.id == id)
+            .ok_or("Unknown project")?;
+        if v.projects[at].revision != revision {
+            return Err("Project settings changed in another window. Refresh and try again".into());
+        }
+        let gone = v.projects.remove(at);
+        if v.last_opened_project_id.as_deref() == Some(id) {
+            v.last_opened_project_id = None;
+        }
+        self.write(v)?;
+        Ok(gone)
+    }
     pub fn local_root(p: &Project) -> Result<PathBuf> {
         match &p.location{Location::Local{root,identity:Some(expected)} if root.canonicalize().ok().as_ref()==Some(root)&&root_id(root).ok().as_ref()==Some(expected)=>Ok(root.clone()),_=>Err("The original writing folder is missing or changed. It has not been recreated or replaced".into())}
     }
@@ -452,6 +474,14 @@ pub(crate) enum Request {
         revision: u64,
         name: String,
     },
+    RemovalCheck {
+        id: String,
+    },
+    Remove {
+        id: String,
+        revision: u64,
+        move_to_trash: bool,
+    },
     SaveResume {
         repository_id: String,
         project_id: String,
@@ -505,6 +535,41 @@ fn dispatch(app: &tauri::AppHandle, request: Request) -> Result<serde_json::Valu
             }
             .to_string_lossy());
             Ok(v)
+        }
+        Request::RemovalCheck { id } => {
+            let p = s.get(&id)?;
+            let mut v = view(&p, &r);
+            v["removal"] = removal_check(app, &p, &r)?;
+            Ok(v)
+        }
+        Request::Remove {
+            id,
+            revision,
+            move_to_trash,
+        } => {
+            let _operation = state
+                .github
+                .operation
+                .try_lock()
+                .map_err(|_| "Finish the GitHub operation before removing a project")?;
+            let _selection = state
+                .selection_gate
+                .try_lock()
+                .map_err(|_| "A project switch is running. Try again in a moment")?;
+            let p = s.get(&id)?;
+            if p.revision != revision {
+                return Err("Project changed in another window. Refresh and try again".into());
+            }
+            if is_current(app, &p, &r) {
+                return Err(CURRENT.into());
+            }
+            remove(&s, &r, &p, move_to_trash, &crate::trash::move_to_trash)?;
+            if let Ok(sources) = super::github::sources_root(app) {
+                super::github::refresh_shortcuts(&r, &sources);
+            }
+            Ok(
+                serde_json::json!({"removed":p.id,"movedToTrash":move_to_trash || matches!(p.location, Location::Managed{..})}),
+            )
         }
         Request::Rename { id, revision, name } => {
             Ok(view(&s.update(&id, revision, Some(name), None)?, &r))
@@ -621,6 +686,162 @@ fn dispatch(app: &tauri::AppHandle, request: Request) -> Result<serde_json::Valu
             ))
         }
     }
+}
+const CURRENT: &str = "This project is open now. Open another project or a standalone draft first, then remove this one";
+fn is_current(app: &tauri::AppHandle, p: &Project, r: &Registry) -> bool {
+    let state = app.state::<crate::BrowserState>();
+    let Ok(selected) = state.selected.lock() else {
+        return true;
+    };
+    let Some(selected) = selected.as_ref() else {
+        return false;
+    };
+    let open = selected.repo.root();
+    match &p.location {
+        Location::Local { root, .. } => open == root.as_path(),
+        Location::Managed { workspace_id } => r.checkout(workspace_id).is_ok_and(|c| open == c),
+    }
+}
+/// What would be lost by removing this project, checked on this Mac only.
+/// Heinlein does not contact GitHub here; "sent" means "sent as far as this
+/// copy last knew".
+fn removal_check(app: &tauri::AppHandle, p: &Project, r: &Registry) -> Result<serde_json::Value> {
+    let current = is_current(app, p, r);
+    let (warnings, folder) = match &p.location {
+        Location::Managed { workspace_id } => (
+            managed_warnings(r, workspace_id),
+            r.checkout(workspace_id).ok(),
+        ),
+        Location::Local { root, .. } => (local_warnings(root), Some(root.clone())),
+    };
+    Ok(serde_json::json!({
+        "current": current,
+        "warnings": warnings,
+        "folder": folder.map(|f| f.to_string_lossy().into_owned()),
+        "folderExists": matches!(&p.location, Location::Local{root,..} if root.is_dir()) || matches!(&p.location, Location::Managed{workspace_id} if r.checkout(workspace_id).is_ok_and(|c| c.is_dir())),
+    }))
+}
+fn managed_warnings(r: &Registry, workspace_id: &str) -> Vec<String> {
+    let checked = (|| -> Result<serde_json::Value> {
+        let w = r.get(workspace_id).map_err(|e| e.to_string())?;
+        let root = r.open_source(workspace_id).map_err(|e| e.to_string())?;
+        super::github::local_project(r, &w, &root)
+    })();
+    match checked {
+        Err(e) => vec![format!("Heinlein could not check this GitHub copy for unsent changes ({e}). Anything not yet sent would be lost from this Mac.")],
+        Ok(v) => {
+            let mut out = vec![];
+            if v["uncommitted"].as_bool() != Some(false) {
+                out.push("This copy has changes that have not been sent to GitHub.".into());
+            }
+            if v["unsentVersion"].as_bool() != Some(false) {
+                out.push("This copy has saved versions that have not been sent to GitHub.".into());
+            }
+            out
+        }
+    }
+}
+fn local_warnings(root: &Path) -> Vec<String> {
+    if !root.is_dir() {
+        return vec![];
+    }
+    let Ok(repo) = git2::Repository::discover(root) else {
+        return vec!["This folder is not connected to Git or GitHub. Its writing may exist only on this Mac.".into()];
+    };
+    let mut out = vec![];
+    let workdir = repo.workdir().and_then(|w| w.canonicalize().ok());
+    let prefix = workdir
+        .as_ref()
+        .and_then(|w| root.strip_prefix(w).ok())
+        .map(Path::to_path_buf)
+        .unwrap_or_default();
+    if !prefix.as_os_str().is_empty() {
+        let name = workdir
+            .as_ref()
+            .and_then(|w| w.file_name())
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        out.push(format!("This folder is inside a larger Git repository ({name}). Moving it to the Trash shows up there as deleted files."));
+    }
+    let mut opts = git2::StatusOptions::new();
+    opts.include_untracked(true)
+        .recurse_untracked_dirs(true)
+        .include_ignored(false);
+    if !prefix.as_os_str().is_empty() {
+        opts.pathspec(prefix.to_string_lossy().replace('\\', "/"));
+    }
+    match repo.statuses(Some(&mut opts)) {
+        Ok(st) if !st.is_empty() => out.push(format!(
+            "{} file{} changed and not committed, so not on GitHub.",
+            st.len(),
+            if st.len() == 1 { " has" } else { "s have" }
+        )),
+        Ok(_) => {}
+        Err(_) => out.push("Heinlein could not check this folder for uncommitted changes.".into()),
+    }
+    let upstream = repo.head().ok().and_then(|h| {
+        let name = h.shorthand().ok()?.to_owned();
+        let local = h.target()?;
+        let up = repo
+            .find_branch(&name, git2::BranchType::Local)
+            .ok()?
+            .upstream()
+            .ok()?;
+        Some((local, up.get().target()?))
+    });
+    match upstream {
+        None => out.push("This folder's current branch is not linked to a GitHub branch, so Heinlein cannot confirm it was pushed.".into()),
+        Some((local, remote)) => match repo.graph_ahead_behind(local, remote) {
+            Ok((0, _)) => {}
+            Ok((ahead, _)) => out.push(format!(
+                "{ahead} commit{} not been pushed to GitHub.",
+                if ahead == 1 { " has" } else { "s have" }
+            )),
+            Err(_) => out.push("Heinlein could not compare this folder with GitHub.".into()),
+        },
+    }
+    out
+}
+/// Remove a project from the list and, where asked, move its folder to the
+/// Trash. Managed GitHub copies always go to the Trash: they belong to
+/// Heinlein, and the GitHub repository itself is never touched.
+fn remove(
+    s: &Store,
+    r: &Registry,
+    p: &Project,
+    move_to_trash: bool,
+    trash: &dyn Fn(&Path) -> Result<()>,
+) -> Result<()> {
+    match &p.location {
+        Location::Local { root, .. } => {
+            if move_to_trash && root.exists() {
+                Store::local_root(p)?;
+                trash(root)?;
+            }
+            s.remove(&p.id, p.revision)?;
+        }
+        Location::Managed { workspace_id } => {
+            let checkout = r.checkout(workspace_id).map_err(|e| e.to_string())?;
+            if checkout.exists() {
+                trash(&checkout)?;
+            }
+            match r.forget(workspace_id) {
+                Ok(_) | Err(github_workspace::Error::Missing) => {}
+                Err(e) => {
+                    return Err(format!(
+                        "The writing copy was moved to the Trash, but Heinlein could not finish removing the project ({e}). Try Remove again."
+                    ))
+                }
+            }
+            if let Ok(private) = r.directory(workspace_id) {
+                if private.path().exists() {
+                    let _ = trash(private.path());
+                }
+            }
+            s.remove(&p.id, p.revision)?;
+        }
+    }
+    Ok(())
 }
 #[cfg(test)]
 mod tests {
@@ -915,5 +1136,155 @@ mod tests {
         child(true);
         drop(lock);
         child(false);
+    }
+
+    fn fake_trash(bin: &Path) -> impl Fn(&Path) -> Result<()> + '_ {
+        move |p: &Path| {
+            std::fs::create_dir_all(bin).unwrap();
+            let name = format!("{}", std::fs::read_dir(bin).unwrap().count());
+            std::fs::rename(p, bin.join(name)).map_err(|e| e.to_string())
+        }
+    }
+    fn empty_registry(root: &Path) -> Registry {
+        Registry::open(&root.join("gh-private"), &root.join("gh-sources")).unwrap()
+    }
+    #[test]
+    fn remove_local_to_trash_or_list_only() {
+        let (_t, s, root) = setup();
+        let r = empty_registry(&root);
+        let bin = root.join("bin");
+        let a = folder(&root, "A");
+        let b = folder(&root, "B");
+        let p = s.register(&a, None).unwrap();
+        let q = s.register(&b, None).unwrap();
+        s.remember_opened(&p.id).unwrap();
+        let stale = Project {
+            revision: p.revision + 5,
+            ..p.clone()
+        };
+        assert!(
+            remove(&s, &r, &stale, false, &fake_trash(&bin)).is_err(),
+            "stale revision refused"
+        );
+        remove(&s, &r, &p, true, &fake_trash(&bin)).unwrap();
+        assert!(!a.exists());
+        assert!(
+            bin.join("0").join("scene.md").is_file(),
+            "folder kept in Trash"
+        );
+        assert_eq!(s.last_opened().unwrap(), None);
+        let q = s.get(&q.id).unwrap();
+        remove(&s, &r, &q, false, &fake_trash(&bin)).unwrap();
+        assert!(
+            b.join("scene.md").is_file(),
+            "list-only removal keeps files"
+        );
+        assert!(s.list().unwrap().is_empty());
+    }
+    #[test]
+    fn failed_trash_keeps_the_project_listed() {
+        let (_t, s, root) = setup();
+        let r = empty_registry(&root);
+        let a = folder(&root, "A");
+        let p = s.register(&a, None).unwrap();
+        let refuse = |_: &Path| -> Result<()> { Err("no Trash".into()) };
+        assert!(remove(&s, &r, &p, true, &refuse).is_err());
+        assert_eq!(s.list().unwrap().len(), 1);
+        assert!(a.is_dir());
+    }
+    #[test]
+    fn missing_local_folder_is_just_unlisted() {
+        let (_t, s, root) = setup();
+        let r = empty_registry(&root);
+        let a = folder(&root, "A");
+        let p = s.register(&a, None).unwrap();
+        std::fs::remove_dir_all(&a).unwrap();
+        let refuse = |_: &Path| -> Result<()> { panic!("nothing to trash") };
+        remove(&s, &r, &p, true, &refuse).unwrap();
+        assert!(s.list().unwrap().is_empty());
+        assert!(local_warnings(&a).is_empty());
+    }
+    #[test]
+    fn managed_copy_goes_to_trash_and_github_binding_is_forgotten() {
+        let (_t, s, root) = setup();
+        let r = empty_registry(&root);
+        let w = r
+            .register(
+                github_workspace::RepoInfo {
+                    id: 42,
+                    owner: "example".into(),
+                    name: "story".into(),
+                    private: true,
+                    default_branch: "main".into(),
+                    installation_id: 7,
+                },
+                9,
+                "00000000-0000-4000-8000-000000000009",
+                |repo| {
+                    let tree = github_workspace::transport::tree_from_files(
+                        repo,
+                        &github_workspace::transport::Files::from([(
+                            "story.md".into(),
+                            b"Story.\n".to_vec(),
+                        )]),
+                    )
+                    .unwrap();
+                    let tree = repo.find_tree(tree).unwrap();
+                    let sig =
+                        git2::Signature::new("A", "a@example.invalid", &git2::Time::new(1, 0))
+                            .unwrap();
+                    Ok(repo.commit(None, &sig, &sig, "base", &tree, &[]).unwrap())
+                },
+            )
+            .unwrap();
+        assert!(
+            managed_warnings(&r, &w.id).is_empty(),
+            "fresh copy has nothing unsent"
+        );
+        let checkout = r.checkout(&w.id).unwrap();
+        std::fs::write(checkout.join("story.md"), "Edited.\n").unwrap();
+        assert_eq!(managed_warnings(&r, &w.id).len(), 1);
+        let p = s.register(&checkout, Some(&w)).unwrap();
+        let bin = root.join("bin");
+        remove(&s, &r, &p, false, &fake_trash(&bin)).unwrap();
+        assert!(!checkout.exists());
+        assert!(r.list().unwrap().is_empty());
+        assert!(s.list().unwrap().is_empty());
+        assert_eq!(
+            std::fs::read_dir(&bin).unwrap().count(),
+            2,
+            "checkout and private history both in Trash"
+        );
+    }
+    #[test]
+    fn local_warnings_explain_what_is_not_on_github() {
+        let (_t, _s, root) = setup();
+        let plain = folder(&root, "Plain");
+        assert_eq!(local_warnings(&plain).len(), 1);
+        let outer = root.join("archive");
+        std::fs::create_dir(&outer).unwrap();
+        let repo = git2::Repository::init(&outer).unwrap();
+        let inner = folder(&outer, "novel");
+        let w = local_warnings(&inner);
+        assert!(
+            w.iter()
+                .any(|m| m.contains("larger Git repository (archive)")),
+            "{w:?}"
+        );
+        assert!(w.iter().any(|m| m.contains("1 file has changed")), "{w:?}");
+        assert!(w.iter().any(|m| m.contains("not linked")), "{w:?}");
+        let mut index = repo.index().unwrap();
+        index.add_path(Path::new("novel/scene.md")).unwrap();
+        index.write().unwrap();
+        let tree = repo.find_tree(index.write_tree().unwrap()).unwrap();
+        let sig = git2::Signature::new("A", "a@example.invalid", &git2::Time::new(1, 0)).unwrap();
+        repo.commit(Some("HEAD"), &sig, &sig, "c", &tree, &[])
+            .unwrap();
+        std::fs::write(outer.join("elsewhere.md"), "x").unwrap();
+        let w = local_warnings(&inner);
+        assert!(
+            !w.iter().any(|m| m.contains("changed")),
+            "changes outside the project are ignored: {w:?}"
+        );
     }
 }

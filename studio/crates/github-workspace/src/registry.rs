@@ -508,6 +508,27 @@ impl Registry {
             },
         )
     }
+    /// Drop a workspace from the catalog so it is no longer listed or reopened.
+    /// Its checkout and private Git data stay on disk; the caller decides
+    /// where they go (Studio moves them to the Trash). The GitHub repository
+    /// itself is never touched.
+    pub fn forget(&self, id: &str) -> Result<Workspace> {
+        uuid_id(id)?;
+        let lock = self.workspace_lock(id)?;
+        self.check_workspace_lock(&lock, id)?;
+        let _catalog = self.state.lock("catalog.lock")?;
+        let mut all = self.read()?;
+        let at = all.iter().position(|w| w.id == id).ok_or(Error::Missing)?;
+        let gone = all.remove(at);
+        self.state.write(
+            "registry-v1.json",
+            &Catalog {
+                version: 1,
+                workspaces: all,
+            },
+        )?;
+        Ok(gone)
+    }
     pub fn directory(&self, id: &str) -> Result<StateDir> {
         self.state.child(id)
     }

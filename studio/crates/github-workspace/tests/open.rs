@@ -804,3 +804,15 @@ fn malformed_current_metadata_rejects_managed_open_without_replacing_writing() {
     );
     assert_eq!(f.registry.reopen(&existing.id).unwrap().0, existing);
 }
+#[test]
+fn forget_unlists_a_workspace_but_keeps_its_files() {
+    let f = Fixture::new();
+    let w = f.register();
+    let checkout = f.registry.checkout(&w.id).unwrap();
+    let gone = f.registry.forget(&w.id).unwrap();
+    assert_eq!(gone.id, w.id);
+    assert!(f.registry.list().unwrap().is_empty());
+    assert!(matches!(f.registry.get(&w.id), Err(Error::Missing)));
+    assert!(checkout.is_dir(), "the caller decides where the files go");
+    assert!(matches!(f.registry.forget(&w.id), Err(Error::Missing)));
+}

@@ -24,7 +24,7 @@ const CLIENT_ID: &str = "Iv23liSDqUlMHOEM7K9n";
 const INSTALL: &str = "https://github.com/apps/heinlein-studio";
 #[derive(Default)]
 pub(crate) struct Host {
-    operation: Mutex<()>,
+    pub(crate) operation: Mutex<()>,
     services: Mutex<Option<Arc<Services>>>,
     plans: Mutex<HashMap<String, Bound>>,
 }
@@ -219,7 +219,7 @@ fn open_registry(data: &Path, sources: &Path) -> Result<Registry> {
 
 /// Readable project names in Documents/Heinlein. Advisory only: a failure here
 /// never blocks opening managed writing.
-fn refresh_shortcuts(registry: &Registry, sources: &Path) {
+pub(crate) fn refresh_shortcuts(registry: &Registry, sources: &Path) {
     let (Some(home), Ok(workspaces)) = (sources.parent(), registry.list()) else {
         return;
     };
@@ -468,7 +468,7 @@ fn local_projects(r: &Registry) -> Result<Vec<Value>> {
     }).collect()
 }
 // Local evidence only: remote_oid is an accepted historical observation, never a fresh server check.
-fn local_project(r: &Registry, w: &Workspace, root: &repository_core::Repository) -> Result<Value> {
+pub(crate) fn local_project(r: &Registry, w: &Workspace, root: &repository_core::Repository) -> Result<Value> {
     let (current, git) = r.reopen(&w.id).map_err(|e| e.to_string())?;
     if current != *w {
         return Err("Repository changed".into());
