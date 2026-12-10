@@ -103,7 +103,7 @@ test('wrapped tools remain reachable after restore and typing in Questions leave
   await page.screenshot({path:info.outputPath('restored-editing-actions-focus.png')});
   await page.keyboard.press('Enter');const dialog=page.getByRole('dialog',{name:'Document actions',exact:true});await expect(dialog).toBeVisible();await page.keyboard.press('Escape');await expect(actions).toBeFocused();
   const text=(await sample(page)).text;
-  await page.getByRole('button',{name:/^Heinlein(?: ·.*)?$/}).click();
+  await page.getByRole('button',{name:/^Ask Heinlein(?: ·.*)?$/}).click();
   const question=page.locator('.question-panel textarea').first();await expect(question).toBeVisible();await question.fill('Only a synthetic question, not sent.');
   await expect(chrome(page)).not.toHaveClass(/is-typing/);expect((await sample(page)).text).toBe(text);
   expect(await page.evaluate(()=>(window as any).documentFixture.fixture.externalCalls)).toEqual([]);

@@ -1077,7 +1077,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
         const signature = JSON.stringify(markers.map(({id, from, to, label, active}) => [id, from, to, label, active]));
         if (signature !== questionMarkerSignature) {questionMarkerSignature = signature; target.setPassages(markers);}
         const asking = draftingQuestions.activity() === 'Asking…'; const suggestions = items.filter(item => /suggestion/.test(item.label)).length;
-        if (questionButton) questionButton.textContent = `Heinlein${asking ? ' · Asking…' : suggestions ? ` · ${suggestions}` : items.length ? ` · ${items.length}` : draftingQuestions.activity() ? ` · ${draftingQuestions.activity()}` : ''}`;
+        if (questionButton) questionButton.textContent = `Ask Heinlein${asking ? ' · Asking…' : suggestions ? ` · ${suggestions}` : items.length ? ` · ${items.length}` : draftingQuestions.activity() ? ` · ${draftingQuestions.activity()}` : ''}`;
       },
     },
     current: () => {
@@ -1374,8 +1374,11 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   function mountNoteHint(view: EditorView, options: {ask?: () => void; revise?: () => void; canAddress: boolean}) {
     noteHint?.destroy();
     const actions: SelectionHintAction[] = [];
-    // AI actions appear only once an AI account is connected; notes work without one.
-    if (options.ask) actions.push({label: 'Ask Heinlein', keys: formatKeys('⌘J'), description: 'Get advice on this passage. Nothing changes.', run: options.ask, when: aiConnected});
+    // Revise appears once an AI account is connected; Ask and notes always show.
+    // Ask Heinlein is always offered, so it can't vanish when a connection lapses; without
+    // one it opens Heinlein on the Claude or ChatGPT setup. Revise still waits for a connection.
+    if (options.ask) actions.push({label: 'Ask Heinlein', keys: formatKeys('⌘J'), description: 'Get advice on this passage. Nothing changes.', run: options.ask,
+      describe: () => aiConnected() ? 'Get advice on this passage. Nothing changes.' : 'Connect Claude or ChatGPT, then get advice. Nothing is sent yet.'});
     if (options.revise) actions.push({label: 'Revise', keys: formatKeys('⌘⇧J'), description: 'Heinlein proposes an edit. You accept or reject it.', run: options.revise, when: aiConnected});
     actions.push({label: 'Add note', keys: formatKeys('⌘⌥M'), description: 'Leave a note for Heinlein. Never exported.', run: () => addNote()});
     if (options.canAddress) actions.push({label: 'Address notes', keys: formatKeys('⌘⌥⇧M'), description: 'Revise only what your notes here ask for.', run: () => { void addressNotes(); }, shows: selected => findAuthorComments(selected).length > 0});
@@ -2533,10 +2536,10 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       dirtyBadge = el('span', 'Saved locally', 'badge'); dirtyBadge.setAttribute('role', 'status');
       const askSelection = button('Ask about selection', () => sourceAction(()=>{ void questions?.open(); }), 'source-only');
       askSelection.setAttribute('aria-haspopup', 'dialog');
-      askSelection.title = 'Prepare a question for manual copy/paste into ChatGPT or another assistant';
-      questionButton = button('Heinlein', () => writerAction(()=>openHeinlein()));
+      askSelection.title = 'Prepare a question for manual copy/paste into Claude, ChatGPT or another assistant';
+      questionButton = button('Ask Heinlein', () => writerAction(()=>openHeinlein()));
       questionButton.setAttribute('aria-live', 'polite'); questionButton.setAttribute('aria-controls', 'drafting-questions'); questionButton.setAttribute('aria-expanded', 'false');
-      questionButton.title = 'Ask OpenAI while drafting, with only the context you choose';
+      questionButton.title = 'Ask Heinlein (Claude or ChatGPT) while drafting, with only the context you choose';
       const askDrafting = button('Ask Heinlein about selection', () => {void askDraftingSelection();}, 'source-only'); askDrafting.disabled = true;
       askDrafting.setAttribute('aria-keyshortcuts', 'Control+Alt+Enter Meta+Alt+Enter');
       askDrafting.title = 'Capture the selected passage into Ask Heinlein (Cmd/Ctrl+Alt+Enter). Nothing is sent automatically.';
@@ -2639,8 +2642,8 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     sources.append(el('summary', 'Source scenes'));
     for (const [index, part] of assembled.parts.entries()) sources.append(button(`Open source scene ${index + 1} · ${basename(part.document.path)}`, () => { void showDocument(part.document.path); }));
     const reviewChapter = button('Review chapter', () => writerAction(() => { void reviewPanel?.reviewChapter(); }), 'primary review-chapter-action');
-    reviewChapter.title = 'Runs mechanical, story/clarity, and all saved custom agents, then consolidation. Sends this chapter to your selected ChatGPT account and model.';
-    toolbar.append(reviewChapter, button('Heinlein', () => writerAction(()=>openHeinlein('scene'))), revise);
+    reviewChapter.title = 'Runs mechanical, story/clarity, and all saved custom agents, then consolidation. Sends this chapter to your selected AI connection (Claude or ChatGPT) and model.';
+    toolbar.append(reviewChapter, button('Ask Heinlein', () => writerAction(()=>openHeinlein('scene'))), revise);
     const chapterNote = button('Add note…', () => addNote(), 'source-only');
     text.replaceWith(explanation, toolbar, host, sources);
     writing.openChapter(repository?.projectKey ?? '', assembled.chapter.source, assembled.parts.map(part => part.document));

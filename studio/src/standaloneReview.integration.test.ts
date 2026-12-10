@@ -51,7 +51,7 @@ describe('standalone draft review identity',()=>{
   expect(core.listProposals.mock.calls.at(-1)).toEqual([`draft-review:${[...draft.records.values()][0].id}`]);expect(core.askQuestion).not.toHaveBeenCalled();expect(core.requestReview).not.toHaveBeenCalled();expect(core.suggestQuestionRevision).not.toHaveBeenCalled();
  });
  it('sends a selected draft revision only after explicit Send to OpenAI',async()=>{
-  const {draft,core}=await start(undefined,true);view().dispatch({selection:{anchor:0,head:5}});button('Heinlein').click();await vi.waitFor(()=>expect(core.questionStatus).toHaveBeenCalled());await settle();
+  const {draft,core}=await start(undefined,true);view().dispatch({selection:{anchor:0,head:5}});button('Ask Heinlein').click();await vi.waitFor(()=>expect(core.questionStatus).toHaveBeenCalled());await settle();
   const question=button('Revise').closest('[aria-label="Drafting questions"]')!.querySelector<HTMLTextAreaElement>('[aria-label="Your drafting question"]')!;question.value='Suggest a clearer opening';question.dispatchEvent(new Event('input'));await settle();
   expect(core.suggestQuestionRevision).not.toHaveBeenCalled();expect(core.askQuestion).not.toHaveBeenCalled();expect(button('Revise').disabled).toBe(false);button('Revise').click();await vi.waitFor(()=>expect(core.suggestQuestionRevision).toHaveBeenCalledOnce());
   const args=core.suggestQuestionRevision.mock.calls[0] as unknown as [unknown,unknown,unknown];expect(args[2]).toMatchObject({repositoryId:`draft-review:${[...draft.records.values()][0].id}`,path:'draft.md',sourceHash:hash(source),selectedText:'Exact'});expect(view().state.doc.toString()).toBe(source);expect(core.applyProposalReview).not.toHaveBeenCalled();

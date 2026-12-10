@@ -13,7 +13,7 @@ test('@smoke entire chapter returns targeted edits without moving or reflowing t
   const shape = () => page.locator('.active-document-pane .cm-content').evaluate(node => ({width: node.getBoundingClientRect().width, text: node.textContent, lines: [...node.children].map(n => ({width: n.getBoundingClientRect().width, height: n.getBoundingClientRect().height}))}));
   const before = await shape();
   const original = await page.evaluate(() => JSON.stringify((window as any).readingFixture.docs));
-  await page.getByRole('button', {name: 'Heinlein', exact: true}).click();
+  await page.getByRole('button',{name:'Ask Heinlein',exact:true}).click();
   await page.getByRole('button', {name: 'Whole scene', exact: true}).click();
   const panel = page.getByRole('region', {name: 'Heinlein Review', exact: true});
   const chapter = panel.getByRole('button', {name: /Entire chapter…/});

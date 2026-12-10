@@ -255,7 +255,7 @@ export function createStandaloneDrafts(core: LocalCore, hooks: {
         actions.className = 'standalone-actions';
         actions.append(node('summary', 'Draft actions'), btn('Drafts', () => void list()), btn('New draft', () => void newDraft()), btn('Retry keeping on this Mac', () => void flush()), btn('Remove draft…', () => void transition('discard')));
         toolbar.append(actions);
-        if (hooks.ask) toolbar.append(btn('Heinlein', hooks.ask));
+        if (hooks.ask) toolbar.append(btn('Ask Heinlein', hooks.ask));
         if (hooks.review) toolbar.append(btn('Review draft', hooks.review));
         if (opened?.loaded.recoveryRequired)
             actions.append(btn('Use recoverable version…', () => void transition('repair')));

@@ -170,12 +170,17 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await expect(page.getByRole('toolbar',{name:'Actions for the highlighted text'}).locator('.selection-hint-label:visible')).toHaveText(['Ask Heinlein','Revise','Add note','Address notes']);
   await page.keyboard.press('Escape');
   await page.keyboard.press('ControlOrMeta+Alt+Shift+KeyM');
-  await expect(page.getByLabel('Your drafting question')).toHaveValue(/^Address my notes in this passage\./);
+  // Address notes is a checkbox on the request, already checked; the message box stays empty and optional.
+  const addressBox=page.getByRole('checkbox',{name:/Address my notes/});
+  await expect(addressBox).toBeChecked();
+  await expect(page.getByLabel('Your drafting question')).toHaveValue('');
+  await expect(page.getByRole('button',{name:'Ask',exact:true})).toBeHidden();
   expect(await providerCalls(page)).toEqual([]);
-  await page.getByRole('button',{name:'Revise',exact:true}).click();
+  await page.getByRole('button',{name:'Address 1 note',exact:true}).click();
   await expect.poll(async()=>(await providerCalls(page)).length).toBe(1);
   const [call]=await providerCalls(page);
   expect(call.kind).toBe('revise');expect(call.notesOnly).toBe(true);
+  expect(call.question).toMatch(/^Address my notes in this passage\./);
   expect(call.target?.selectedText).toContain('{>>make this tenser<<}');
   expect(await stored(page),'nothing changes before Accept').toContain('{>>make this tenser<<}');
   await page.getByRole('button',{name:'Review changes…',exact:true}).click();
@@ -294,13 +299,15 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await expect(sheet).toBeHidden();
  });
 
- test('highlight box: with no AI account connected, only Add note is offered and notes still work',async({page})=>{
+ test('highlight box: with no AI account connected, Ask Heinlein still shows (to connect) and notes still work',async({page})=>{
   await page.goto('/tests/browser/regression.html?no-ai');
   await openProject(page);await openScene(page,'Arrival');
   await select(page,'Marlo counted the crates twice.');
   const box=page.getByRole('toolbar',{name:'Actions for the highlighted text'});
   await expect(box).toBeVisible();
-  await expect(box.locator('.selection-hint-label:visible')).toHaveText(['Add note']);
+  // Ask Heinlein never disappears; without a connection it says to connect Claude or ChatGPT. Revise waits.
+  await expect(box.locator('.selection-hint-label:visible')).toHaveText(['Ask Heinlein','Add note']);
+  await expect(box.getByRole('button',{name:/^Ask Heinlein\. Connect Claude or ChatGPT/})).toBeVisible();
   await box.getByRole('button',{name:/^Add note\./}).click();
   const dialog=page.getByRole('dialog',{name:'Add note'});
   await dialog.getByRole('textbox').fill('check the count');

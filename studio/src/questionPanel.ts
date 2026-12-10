@@ -1,5 +1,5 @@
 import {readThreads,putThread,removeThread,type WriterThread,type ThreadScope} from './threadStore';
-import {ADDRESS_NOTES_QUESTION, notesRemaining} from './authorComments';
+import {ADDRESS_NOTES_QUESTION, findAuthorComments, notesRemaining} from './authorComments';
 import {conversationKey,loadConversation,saveConversation} from './questionHistoryStore';
 import {createQuestionComparison, createQuestionDiffChips} from './questionDiff';
 import type {ProposalReview} from './localCore';
@@ -156,8 +156,9 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     const text = el('span', '', 'heinlein-provider-text'); text.append(el('strong', title), el('span', detail, 'heinlein-provider-detail'));
     label.append(input, text); providerChoice.append(label); return input;
   };
+  // Claude is listed first: it is a full peer of ChatGPT for Ask, Revise, Address notes and Review.
+  const claudeOption = providerOption('anthropic', 'Claude', 'Paste an Anthropic API key. Billed per use by Anthropic.');
   const chatgptOption = providerOption('openAi', 'ChatGPT', 'Sign in with your browser. Uses your ChatGPT plan.');
-  const claudeOption = providerOption('anthropic', 'Claude', 'Uses your Anthropic API key. Billed per use.');
   const claudeSection = el('section', '', 'heinlein-claude'); claudeSection.setAttribute('aria-label', 'Claude connection'); claudeSection.hidden = true;
   const claudeState = el('p', '', 'heinlein-claude-state'); claudeState.setAttribute('role', 'status');
   const claudeKeyLabel = el('label', 'Anthropic API key'); const claudeKey = el('input'); claudeKey.type = 'password'; claudeKey.autocomplete = 'off'; claudeKey.spellcheck = false;
@@ -229,6 +230,26 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
   const modeLabel = el('label', 'Response mode'); const mode = el('select'); mode.setAttribute('aria-label', 'Response mode');
   for (const [value, label] of [['ask', 'Ask'], ['revision', 'Revise']]) {const option = el('option', label); option.value = value; mode.append(option);}
   modeLabel.append(mode);
+  // Address notes is a choice on the request, not a prompt to type: checked, the
+  // request is a notes-only revision of the passage, and the message box adds
+  // optional guidance on top of the fixed instruction.
+  const notesLabel = el('label', '', 'heinlein-address-notes'); notesLabel.hidden = true;
+  const notesBox = el('input'); notesBox.type = 'checkbox'; notesBox.setAttribute('aria-describedby', `address-notes-hint-${crypto.randomUUID()}`);
+  const notesText = el('span', '', 'heinlein-address-notes-text'); const notesTitle = el('strong', 'Address my notes');
+  const notesHint = el('span', 'Heinlein changes only what your notes ask for. You accept or reject every change.', 'heinlein-address-notes-hint'); notesHint.id = notesBox.getAttribute('aria-describedby')!;
+  notesText.append(notesTitle, notesHint); notesLabel.append(notesBox, notesText);
+  /** Notes in the passage this request would revise. */
+  function passageNotes() {
+    const text = target ? target.source.slice(target.from, target.to) : activePassage && !passageStale(activePassage) ? activePassage.scene.source.slice(activePassage.scene.from, activePassage.scene.to) : integrated ? '' : (() => {const s = hooks.selectionState?.(); return s ? s.source.slice(s.from, s.to) : '';})();
+    return findAuthorComments(text).length;
+  }
+  function addressingNotes() { return notesBox.checked && !notesLabel.hidden; }
+  /** The exact question sent: with Address my notes, the fixed instruction plus any guidance the writer adds. */
+  function outgoingQuestion() {
+    if (!addressingNotes()) return question.value;
+    const extra = question.value.trim();
+    return extra ? `${ADDRESS_NOTES_QUESTION}\n\nAlso from the writer: ${extra}` : ADDRESS_NOTES_QUESTION;
+  }
   const targetSection = el('section', '', 'question-revision-target'); targetSection.setAttribute('aria-label', 'Revision target'); targetSection.hidden = true;
   const targetText = preview('', 'Exact revision target'); const targetNote = el('p', '', 'muted');
   targetSection.append(el('h4', 'Selected passage to revise'), targetText, targetNote);
@@ -288,7 +309,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
   const conversation = el('div', '', 'question-conversation'); conversation.tabIndex = 0; conversation.setAttribute('aria-label', 'Conversation'); conversation.append(welcome, transcript, waiting, streaming);
   contextDetails.append(contextHeading, contextSource, contextActions, contextText);
   const composer = el('section', '', 'question-composer'); composer.setAttribute('aria-label', 'Write a message');
-  const composerTop = el('div', '', 'question-composer-top'); composerTop.append(modeLabel);
+  const composerTop = el('div', '', 'question-composer-top'); composerTop.append(modeLabel, notesLabel);
   const contextSummary = el('p', '', 'question-context-summary');
   composer.append(contextDetails, targetSection, questionLabel, composerTop, requestNote, contextSummary, actions, status);
   const askButton = button('Ask', () => submitAs('ask'), 'primary heinlein-ask');
@@ -340,11 +361,11 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
       actions.classList.add('heinlein-send-row'); actions.replaceChildren(askButton, suggestButton, cancel, ...(copyPrompt ? [copyPrompt] : []));
       chips.append(passageChip.node, sceneChip.node, addPassage, addScene);
       sendNote.append(sendNoteText, contextDetails);
-      composer.classList.add('heinlein-composer'); composer.replaceChildren(passageQuote, passageNote, chips, questionLabel, requestNote, actions, sendNote, status);
+      composer.classList.add('heinlein-composer'); composer.replaceChildren(passageQuote, passageNote, chips, notesLabel, questionLabel, requestNote, actions, sendNote, status);
       body.append(el('h3', 'Conversation', 'sr-only'), threadBanner, connectionArea, passagePicker, fullReview, transcript, waiting, streaming);
       element.append(header, body, composer);
     } else {
-      composer.replaceChildren(modeLabel, questionLabel, requestNote, actions, contextSummary, contextDetails, status);
+      composer.replaceChildren(modeLabel, notesLabel, questionLabel, requestNote, actions, contextSummary, contextDetails, status);
       if (copyPrompt) composer.append(copyPrompt);
       element.append(header, passageQuote, passageNote, fullReview, passagePicker, transcript, waiting, streaming, composer, connectionArea);
     }
@@ -373,11 +394,20 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
   });
   question.addEventListener('keydown', event => {
-    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && !event.isComposing) {event.preventDefault(); if (unified) {if (!askButton.disabled) submitAs('ask');} else if (!send.disabled) void submit();}
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && !event.isComposing) {event.preventDefault(); if (unified) {if (addressingNotes()) {if (!suggestButton.disabled) submitAs('revision');} else if (!askButton.disabled) submitAs('ask');} else if (!send.disabled) void submit();}
   });
   send.setAttribute('aria-keyshortcuts', 'Meta+Enter Control+Enter');
   send.title = 'Send (Cmd/Ctrl+Enter)';
   question.addEventListener('input', () => {update(); persist();});
+  notesBox.addEventListener('change', () => {
+    if (!live() || pending || preparing || authBusy) {notesBox.checked = !notesBox.checked; return;}
+    if (notesBox.checked && mode.value !== 'revision' && !mode.disabled) {
+      if (activePassage && !passageStale(activePassage)) hooks.passages?.select(activePassage.scene.from, activePassage.scene.to);
+      mode.value = 'revision'; mode.dispatchEvent(new Event('change'));
+    }
+    status.textContent = notesBox.checked ? 'Heinlein will address the notes in this passage and change nothing else. Add anything else it should know, or send as is. Nothing is sent until you choose to.' : 'Address my notes is off. Write what you want to ask or change.';
+    update();
+  });
   mode.addEventListener('change', () => {
     if (!live() || pending || preparing || authBusy) return;
     if (integrated && !activePassage) {const scene = hooks.current(); const requested = mode.value; if (scene && !selectionQuestionAvailability(hooks.selectionState?.() ?? null)) activateSelection(scene); mode.value = requested;}
@@ -404,7 +434,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
   }
   function messages(): QuestionMessage[] { return turns.flatMap(turn => [{role: 'user' as const, text: turn.question}, {role: 'assistant' as const, text: turn.answer.text}]); }
   function targetBytes() {return mode.value === 'revision' && target ? questionBytes(target.source.slice(target.from, target.to)) : 0;}
-  function outgoingHistory() { if (mode.value === 'revision') return []; return questionHistory(messages(), Math.max(0, (mode.value === 'revision' ? QUESTION_LIMITS.input : QUESTION_LIMITS.sceneInput) - questionBytes(question.value) - questionBytes(context) - targetBytes())); }
+  function outgoingHistory() { if (mode.value === 'revision') return []; return questionHistory(messages(), Math.max(0, (mode.value === 'revision' ? QUESTION_LIMITS.input : QUESTION_LIMITS.sceneInput) - questionBytes(outgoingQuestion()) - questionBytes(context) - targetBytes())); }
   function revisionProblem(snapshot?: SelectionQuestionSnapshot, reviewing = false) {
     if(hooks.threadScope?.()?.kind==='chapter')return 'Open a source scene to request a passage revision. Chapter conversations provide advice only.';
     if (!core.suggestQuestionRevision || !hooks.reviewRevision || !core.rejectProposal) return 'Revision review is unavailable in this native host.';
@@ -418,7 +448,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     if (targetBytes() > QUESTION_LIMITS.context) return 'The revision target exceeds 16,000 UTF-8 bytes. Select a shorter passage.';
     return selectionQuestionAvailability(current);
   }
-  function outgoingProblem() {return (selectedThread && configuration && (selectedThread.accountId !== configuration.activeAccountId || selectedThread.model !== configuration.selectedModel) ? 'This saved thread is read-only with the current connection. Switch to its account and model, or start a new conversation.' : null) ?? (contextMode === 'scene' && mode.value !== 'revision' && !hooks.current()?.canCapture ? 'The current scene is unavailable. Open an editable scene or choose Remove context.' : null) ?? questionProblem(question.value, context, contextMode === 'scene' && mode.value !== 'revision' ? QUESTION_LIMITS.scene : QUESTION_LIMITS.context) ?? (mode.value === 'revision' ? revisionProblem() : null) ?? (questionBytes(question.value) + questionBytes(context) + targetBytes() > (mode.value === 'revision' ? QUESTION_LIMITS.input : QUESTION_LIMITS.sceneInput) ? 'The question, target, and context exceed 32,000 UTF-8 bytes. Remove context or shorten the selection.' : null);}
+  function outgoingProblem() {return (selectedThread && configuration && (selectedThread.accountId !== configuration.activeAccountId || selectedThread.model !== configuration.selectedModel) ? 'This saved thread is read-only with the current connection. Switch to its account and model, or start a new conversation.' : null) ?? (contextMode === 'scene' && mode.value !== 'revision' && !hooks.current()?.canCapture ? 'The current scene is unavailable. Open an editable scene or choose Remove context.' : null) ?? questionProblem(outgoingQuestion(), context, contextMode === 'scene' && mode.value !== 'revision' ? QUESTION_LIMITS.scene : QUESTION_LIMITS.context) ?? (mode.value === 'revision' ? revisionProblem() : null) ?? (questionBytes(outgoingQuestion()) + questionBytes(context) + targetBytes() > (mode.value === 'revision' ? QUESTION_LIMITS.input : QUESTION_LIMITS.sceneInput) ? 'The question, target, and context exceed 32,000 UTF-8 bytes. Remove context or shorten the selection.' : null);}
   function refreshSceneContext() {
     if (contextMode !== 'scene' || mode.value === 'revision') return;
     const current = hooks.current();
@@ -501,6 +531,10 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     contextHeading.textContent = contextMode === 'scene' ? 'Current scene · inspect or change' : context ? 'Writing context attached · inspect or change' : 'Add writing context';
     settings.open = Boolean(configuration && !connectionReady()) || Boolean(authBusy) || Boolean(configuration?.signInPending) ? true : settings.open;
     const revising = mode.value === 'revision';
+    notesLabel.hidden = !passageNotes(); notesBox.disabled = Boolean(pending) || preparing || Boolean(authBusy);
+    const notesPlaceholder = 'Optional: anything else Heinlein should know about these notes';
+    if (addressingNotes()) question.placeholder = notesPlaceholder;
+    else if (question.placeholder === notesPlaceholder) question.placeholder = integrated ? 'What would you like to know or change?' : 'Ask about an idea, a detail, or where to go next…';
     targetSection.hidden = !revising; targetText.textContent = revising && target ? target.source.slice(target.from, target.to) : '';
     targetNote.textContent = revising ? (revisionProblem() ?? `${target!.path} · ${targetBytes().toLocaleString()} UTF-8 bytes. Only this target is replaced; saved source is rechecked before review.`) : '';
     captureSelection.textContent = revising ? 'Capture revision selection' : 'Capture selected text';
@@ -538,7 +572,9 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
       passageNote.hidden = !passage || !passageStale(passage);
       passageNote.textContent = passageNote.hidden ? '' : 'This passage changed. Select it again before requesting a rewrite.';
       const ready = connectionReady();
-      setHeinleinStatus(settingsToggle, ready ? 'ready' : checking ? 'checking' : 'attention', ready ? `Ready · ${configuration!.model}` : checking ? 'Checking connection' : configuration?.usageLimited ? 'Usage limited' : 'Not connected', isClaude() ? 'Claude' : 'ChatGPT');
+            // With nothing connected yet, the chip names the choice instead of implying ChatGPT.
+      const nothingYet = !ready && !checking && !isClaude() && !configuration?.claude?.keyHint && !configuration?.accounts.some(a => a.signedIn);
+      setHeinleinStatus(settingsToggle, ready ? 'ready' : checking ? 'checking' : 'attention', ready ? `Ready · ${configuration!.model}` : checking ? 'Checking connection' : configuration?.usageLimited ? 'Usage limited' : 'Not connected', isClaude() ? 'Claude' : nothingYet && core.connectClaudeKey ? 'Connect Claude or ChatGPT' : 'ChatGPT');
       connectionArea.hidden = ready && !showSettings;
       const account = activeAccount(); const signedIn = Boolean(account?.signedIn && account.planEnabled) && !reauthorizing;
       const name = account && !reauthorizing ? account.label.replace(/\s*\([^)]*\)$/, '') : addingAccount ? 'New account' : 'No account connected';
@@ -560,7 +596,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
       sceneChip.node.hidden = !sceneAttached; sceneChip.text.textContent = context ? `${contextName} · ${words(context)}` : `${contextName} · unavailable`; sceneChip.x.disabled = removeContext.disabled;
       addScene.hidden = revising || contextMode === 'scene'; addScene.disabled = captureScene.disabled;
       addPassage.hidden = revising || contextMode !== 'none' || !passage || passageStale(passage); addPassage.disabled = captureScene.disabled;
-      sendNoteText.textContent = `Sends your message${passageText ? ' + the passage' : sceneAttached && context ? hooks.current()?.contextLabel ? ` + ${hooks.current()?.contextLabel}` : ' + the whole scene' : ''} to ${isClaude() ? 'Claude' : 'ChatGPT'}. `;
+      sendNoteText.textContent = `Sends your message${passageText ? ' + the passage' : sceneAttached && context ? hooks.current()?.contextLabel ? ` + ${hooks.current()?.contextLabel}` : ' + the whole scene' : ''} to ${isClaude() || wantClaude ? 'Claude' : 'ChatGPT'}. `;
       settingsToggle.setAttribute('aria-expanded', String(!connectionArea.hidden));
     }
     notifyPassages();
@@ -570,9 +606,14 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     send.disabled = !live() || checking || Boolean(authBusy) || Boolean(configuration?.signInPending) || !connectionReady() || !core.askQuestion || Boolean(pending) || preparing || Boolean(problem);
     send.title = problem ?? 'Send (Cmd/Ctrl+Enter)'; requestNote.textContent = question.value.trim() ? send.title : ''; requestNote.hidden = !requestNote.textContent;
     if (unified) {
-      const blocked = !live() || checking || Boolean(authBusy) || Boolean(configuration?.signInPending) || !connectionReady() || !core.askQuestion || Boolean(pending) || preparing || !question.value.trim();
+      const blocked = !live() || checking || Boolean(authBusy) || Boolean(configuration?.signInPending) || !connectionReady() || !core.askQuestion || Boolean(pending) || preparing || !outgoingQuestion().trim();
       askButton.disabled = blocked; suggestButton.disabled = blocked || Boolean(activePassage && passageStale(activePassage)) || !core.suggestQuestionRevision;
       askButton.hidden = suggestButton.hidden = Boolean(pending) || preparing;
+      // Addressing notes is always a revision: Ask steps aside and Revise says what it will do.
+      const notes = addressingNotes() ? passageNotes() : 0;
+      if (addressingNotes()) askButton.hidden = true;
+      suggestButton.textContent = notes ? `Address ${notes} note${notes === 1 ? '' : 's'}` : 'Revise';
+      suggestButton.classList.toggle('primary', addressingNotes());
       const lengthProblem = questionProblem(question.value, '');
       requestNote.textContent = question.value.trim() && lengthProblem ? lengthProblem : ''; requestNote.hidden = !requestNote.textContent;
     }
@@ -700,7 +741,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     selectedThread=null;threadProject=null;reopenThread=false;forceNewThread=false;threadBanner.textContent='';
     if (integrated) {passages.length = 0; activePassage = null; projectTurns = [];}
 
-    contextMode='scene'; contextVersion++; cancelPending(); mode.value = 'ask'; target = null; targetText.textContent = ''; targetNote.textContent = ''; targetSection.hidden = true; revisionActions.length = 0; turns = []; forgotten = 0; context = ''; contextLabel = 'None. No manuscript text will be sent.'; question.value = ''; question.placeholder = 'Ask about an idea, a detail, or where to go next…'; transcript.replaceChildren(); contextDetails.open = false;
+    contextMode='scene'; contextVersion++; cancelPending(); mode.value = 'ask'; target = null; targetText.textContent = ''; targetNote.textContent = ''; targetSection.hidden = true; revisionActions.length = 0; turns = []; forgotten = 0; context = ''; contextLabel = 'None. No manuscript text will be sent.'; question.value = ''; notesBox.checked = false; question.placeholder = 'Ask about an idea, a detail, or where to go next…'; transcript.replaceChildren(); contextDetails.open = false;
     waiting.textContent = ''; waiting.hidden = true; contextSummary.textContent = ''; streaming.hidden = true; streamingText.textContent = '';
     // Closing also removes private snapshots from hidden DOM, not just state.
     contextText.textContent = ''; contextText.hidden = true; contextSource.textContent = contextLabel;
@@ -712,9 +753,10 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     const problem = outgoingProblem();
     if (problem) {status.textContent = problem; update(); return;}
     if (!globalThis.crypto?.randomUUID) {status.textContent = 'A secure request identifier is unavailable. Reopen Studio before sending.'; return;}
+    if (addressingNotes() && mode.value !== 'revision') {status.textContent = 'Address my notes needs Revise. Choose Revise, then send.'; update(); return;}
     const revising = mode.value === 'revision'; const capturedContext = contextVersion;
-    const notesOnly = revising && question.value === ADDRESS_NOTES_QUESTION;
-    const request: QuestionRequest = {requestId: crypto.randomUUID(), question: question.value, context, history: outgoingHistory(), ...(notesOnly ? {notesOnly: true} : {})};
+    const notesOnly = revising && (addressingNotes() || question.value === ADDRESS_NOTES_QUESTION);
+    const request: QuestionRequest = {requestId: crypto.randomUUID(), question: outgoingQuestion(), context, history: outgoingHistory(), ...(notesOnly ? {notesOnly: true} : {})};
     const binding: QuestionConnection = {generation: configuration.generation, accountId: configuration.activeAccountId!, model: configuration.model!};
     const epoch = ++version; let snapshot: SelectionQuestionSnapshot | undefined;
     preparing = true;
@@ -754,7 +796,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
       turns.push({question: request.question, answer, contextBytes: questionBytes(request.context), scenePath: hooks.current()?.path, revision});
 
       while(turns.reduce((n,t)=>n+(t.revision?questionBytes(t.revision.snapshot.selectedText)+questionBytes(t.revision.replacementText)+questionBytes(t.answer.text):0),0)>QUESTION_LIMITS.memory){const old=turns.find(t=>t.revision);if(!old)break;old.proposalId=old.revision!.proposalId;delete old.revision;}
-      question.value = ''; if (integrated) questionLabel.firstChild!.textContent = 'Ask a follow-up'; question.placeholder = 'Ask a follow-up…';
+      question.value = ''; notesBox.checked = false; if (integrated) questionLabel.firstChild!.textContent = 'Ask a follow-up'; question.placeholder = 'Ask a follow-up…';
       streaming.hidden = true; streamingText.textContent = ''; streaming.setAttribute('aria-busy', 'false');
       persist(); renderTranscript(); if (unified) body.scrollTop = body.scrollHeight;
       const latest = transcript.lastElementChild as HTMLElement | null;
@@ -859,7 +901,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     if (passage !== activePassage) { streaming.hidden = true; streamingText.textContent = ''; }
     activePassage = passage;
     if(hooks.threadScope && passage.thread){selectedThread=passage.thread;storedKey=selectedThread.storageKey??null;projectTurns=passage.turns;}
-    ({turns, context, contextLabel, contextVersion, target, contextMode} = passage); mode.value = passage.mode; question.value = passage.draft; questionLabel.firstChild!.textContent = turns.length ? 'Ask a follow-up' : 'Your message'; currentTitle.textContent = passage.title; status.textContent = passage.status;
+    ({turns, context, contextLabel, contextVersion, target, contextMode} = passage); notesBox.checked = false; mode.value = passage.mode; question.value = passage.draft; questionLabel.firstChild!.textContent = turns.length ? 'Ask a follow-up' : 'Your message'; currentTitle.textContent = passage.title; status.textContent = passage.status;
     contextMode = passage.contextMode;
     if (!passageStale(passage)) hooks.passages?.select(passage.scene.from, passage.scene.to);
     renderTranscript(); open(); passagePicker.open = passages.length > 1; update(); if (unified) body.scrollTop = body.scrollHeight;
@@ -955,8 +997,8 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
       if (disposed || !live() || pending || preparing) return false;
       if (mode.value !== 'revision' && !mode.disabled) { mode.value = 'revision'; mode.dispatchEvent(new Event('change')); }
       if (mode.value !== 'revision' || !target) return false;
-      question.value = ADDRESS_NOTES_QUESTION; update();
-      status.textContent = 'Ready to address your notes. Heinlein may change only the paragraphs you annotated. Nothing is sent until you send it.';
+      notesBox.checked = true; if (question.value === ADDRESS_NOTES_QUESTION) question.value = ''; update();
+      status.textContent = 'Address my notes is on. Heinlein may change only the paragraphs you annotated. Add anything else it should know, or send as is. Nothing is sent until you send it.';
       const go = [suggestButton, send].find(node => node.isConnected && !node.hidden && !node.disabled); go?.focus({preventScroll: true});
       return true;
     },

@@ -12,6 +12,8 @@ export interface SelectionHintAction {
   shows?(selected: string): boolean;
   /** Show this action only while this holds (for example, once an AI account is connected). */
   when?(): boolean;
+  /** Optional live description, read each time the box shows (for example, "connect first"). */
+  describe?(): string;
 }
 export interface SelectionHintHooks {
   actions: SelectionHintAction[];
@@ -53,7 +55,13 @@ export function createSelectionHint(view: EditorView, hooks: SelectionHintHooks)
     const bounds = view.dom.getBoundingClientRect();
     if (!anchor || anchor.bottom < bounds.top || anchor.top > bounds.bottom) { hide(); return; }
     const selected = view.state.doc.sliceString(range.from, range.to);
-    for (const {node, action} of rows) node.hidden = Boolean((action.shows && !action.shows(selected)) || (action.when && !action.when()));
+    for (const {node, action} of rows) {
+      node.hidden = Boolean((action.shows && !action.shows(selected)) || (action.when && !action.when()));
+      if (!node.hidden && action.describe) {
+        const text = action.describe(); const line = node.querySelector('.selection-hint-line')!;
+        if (line.textContent !== text) { line.textContent = text; node.setAttribute('aria-label', `${action.label}. ${text}`); }
+      }
+    }
     if (rows.every(({node}) => node.hidden)) { hide(); return; }
     element.hidden = false;
     const box = element.getBoundingClientRect(); const margin = 8;
