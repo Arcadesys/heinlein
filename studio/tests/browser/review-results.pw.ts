@@ -14,7 +14,7 @@ for (const zoom of [100, 200]) for (const withEdits of [true, false]) {
     const shape = () => page.locator('.cm-content').evaluate(node => ({width: node.getBoundingClientRect().width, lines: [...node.children].map(line => ({width:line.getBoundingClientRect().width,height:line.getBoundingClientRect().height}))}));
     const before = await shape();
     await page.getByRole('button',{name:'Ask Heinlein',exact:true}).click();
-    await page.getByRole('button', {name:'Whole scene', exact:true}).click();
+    await page.getByRole('button', {name:'Editor review',exact:true}).click();
     const pane = page.locator('.heinlein-review-panel');
     await pane.getByRole('button', {name:'Run review', exact:true}).click();
     await page.evaluate(withEdits => (window as any).questionsFixture.finishReviewWithFeedback(withEdits), withEdits);
@@ -79,7 +79,7 @@ for (const zoom of [100, 200]) {
     const shape = () => page.locator('.cm-content').evaluate(node => ({width: node.getBoundingClientRect().width, lines: [...node.children].map(line => ({width:line.getBoundingClientRect().width,height:line.getBoundingClientRect().height}))}));
     const before = await shape();
     await page.getByRole('button',{name:'Ask Heinlein',exact:true}).click();
-    await page.getByRole('button', {name:'Whole scene', exact:true}).click();
+    await page.getByRole('button', {name:'Editor review',exact:true}).click();
     const pane = page.locator('.heinlein-review-panel');
     await pane.getByRole('button', {name:'Run review', exact:true}).click();
     await page.evaluate(() => (window as any).questionsFixture.finishReviewWithFeedback(true));
@@ -116,7 +116,7 @@ test('completed review closes Editors and keeps manuscript chips actionable', as
   const shape=()=>editor.evaluate(node=>({width:node.getBoundingClientRect().width,lines:[...node.children].map(line=>line.getBoundingClientRect().height)}));
   const before=await shape();
   await page.getByRole('button',{name:'Ask Heinlein',exact:true}).click();
-  await page.getByRole('button',{name:'Whole scene',exact:true}).click();
+  await page.getByRole('button',{name:'Editor review',exact:true}).click();
   await page.locator('.heinlein-review-panel').getByRole('button',{name:'Run review',exact:true}).click();
   await page.evaluate(()=>(window as any).questionsFixture.finishReviewWithFeedback(true));
   await expect(page.getByRole('button',{name:'Editors',exact:true})).toHaveAttribute('aria-expanded','false');

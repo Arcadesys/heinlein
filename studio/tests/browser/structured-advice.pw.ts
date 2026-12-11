@@ -20,7 +20,7 @@ for(const zoom of [100,200]) {
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
   await page.goto('/tests/browser/questions.html');await expect(page).toHaveTitle('Passage Questions fixture');
   await page.evaluate(async zoom=>{await (window as any).questionsFixture.ready;document.documentElement.dataset.zoom=String(zoom);await document.fonts.ready;},zoom);
-  const before=await shape(page);await page.getByRole('button',{name:'Ask Heinlein',exact:true}).click();await page.getByRole('button',{name:'Whole scene',exact:true}).click();
+  const before=await shape(page);await page.getByRole('button',{name:'Ask Heinlein',exact:true}).click();await page.getByRole('button',{name:'Editor review',exact:true}).click();
   const pane=page.locator('.heinlein-review-panel');await pane.getByRole('button',{name:'Run review',exact:true}).click();await page.evaluate(count=>(window as any).questionsFixture.finishGroundedReview(count),count);
   await page.locator('.review-background').getByRole('button',{name:/Open review/}).click();
   await expect(pane.getByRole('heading',{name:'Reading overview',exact:true})).toBeVisible();await expect(pane.getByRole('heading',{name:'Points for improvement',exact:true})).toBeVisible();
@@ -34,7 +34,7 @@ for(const zoom of [100,200]) test(`consolidated review keeps individual passes a
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
  await page.goto('/tests/browser/questions.html');await expect(page).toHaveTitle('Passage Questions fixture');await expect(page).toHaveURL(/questions\.html$/);
  await page.evaluate(async zoom=>{await (window as any).questionsFixture.ready;document.documentElement.dataset.zoom=String(zoom);await document.fonts.ready;},zoom);
- const before=await shape(page);await page.getByRole('button',{name:'Ask Heinlein',exact:true}).click();await page.getByRole('button',{name:'Whole scene',exact:true}).click();
+ const before=await shape(page);await page.getByRole('button',{name:'Ask Heinlein',exact:true}).click();await page.getByRole('button',{name:'Editor review',exact:true}).click();
  const pane=page.locator('.heinlein-review-panel');await pane.getByRole('button',{name:'Run review',exact:true}).click();await page.evaluate(()=>(window as any).questionsFixture.finishConsolidatedReview());
  await page.locator('.review-background').getByRole('button',{name:/Open review/}).click();
  await expect(pane.getByRole('heading',{name:'Consolidated review',exact:true})).toBeVisible();
