@@ -60,6 +60,7 @@ import { attachMenu, type MenuItem } from './menu';
 import { createBinderTree } from './binderTree';
 import { createPalette, type PaletteItem, type PaletteScope } from './palette';
 import { formatKeys, shortcutSheet } from './shortcuts';
+import { openHelpSheet } from './helpSheet';
 import { ZOOM_STEPS, loadZoom, saveZoom, nextZoom, shortcutAction, type ZoomAction } from './zoom';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className = ''): HTMLElementTagNameMap[K] {
@@ -1093,11 +1094,11 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
         const selected = draftingSelectionState();
         const fresh = selected && !selectionQuestionAvailability(selected) && !available.some(item => item.from === selected.from && item.to === selected.to);
         const markers = available.map(item => ({...item, open: () => draftingQuestions?.activatePassage(item.id)}));
-        if (fresh && selected) markers.push({id: 'new-selection', from: selected.from, to: selected.to, label: 'Ask about passage', active: false, stale: false, open: () => {void askDraftingSelection();}});
+        if (fresh && selected) markers.push({id: 'new-selection', from: selected.from, to: selected.to, label: 'Heinlein', active: false, stale: false, open: () => openHelp()});
         const signature = JSON.stringify(markers.map(({id, from, to, label, active}) => [id, from, to, label, active]));
         if (signature !== questionMarkerSignature) {questionMarkerSignature = signature; target.setPassages(markers);}
         const asking = draftingQuestions.activity() === 'Asking…'; const suggestions = items.filter(item => /suggestion/.test(item.label)).length;
-        if (questionButton) questionButton.textContent = `Ask Heinlein${asking ? ' · Asking…' : suggestions ? ` · ${suggestions}` : items.length ? ` · ${items.length}` : draftingQuestions.activity() ? ` · ${draftingQuestions.activity()}` : ''}`;
+        if (questionButton) questionButton.textContent = `Heinlein${asking ? ' · Asking…' : suggestions ? ` · ${suggestions}` : items.length ? ` · ${items.length}` : draftingQuestions.activity() ? ` · ${draftingQuestions.activity()}` : ''}`;
       },
     },
     current: () => {
@@ -2058,6 +2059,28 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     return commands.filter((item): item is PaletteItem => Boolean(item));
   }
   // Cmd/Ctrl+J: capture a highlighted passage, otherwise open or close Questions.
+  /** The one door: what do you want help with? Shortcuts skip it. */
+  function openHelp() {
+    if (refuseReferenceAction() || refuseReadingAction()) return;
+    const writer = activeWriter(); const text = writer?.view.state.doc.toString() ?? '';
+    const range = writer?.view.state.selection.main; const picked = range && !range.empty && writer?.view.state.selection.ranges.length === 1 ? text.slice(range.from, range.to) : '';
+    const count = (value: string) => {const n = value.trim() ? value.trim().split(/\s+/).length : 0; return `${n.toLocaleString()} word${n === 1 ? '' : 's'}`;};
+    const quote = picked.replace(/\s+/g, ' ').trim(); const short = quote.length > 60 ? `${quote.slice(0, 57)}…` : quote;
+    const notes = editor && !standalone?.active ? findAuthorComments(text).length : 0;
+    const ai = aiConnected();
+    openHelpSheet(root, {
+      using: picked ? `Highlighted words · “${short}” · ${count(picked)}` : `This scene · ${count(text)}`,
+      cancel: () => focusWriterView(),
+      choices: [
+        {id: 'ask', title: 'Ask a question', keys: formatKeys('⌘J'), detail: `Get advice about ${picked ? 'these words' : 'this scene'}. Nothing in your writing changes.`, run: () => {if (picked) void askDraftingSelection(); else void openHeinlein('passage', 'ask');}},
+        {id: 'revise', title: 'Revise these words', keys: formatKeys('⌘⇧J'), detail: 'Heinlein proposes a rewrite. You see old and new on the page, then accept or keep yours.',
+          unavailable: !picked ? 'Highlight the words you want revised first.' : !ai ? 'Connect Claude or ChatGPT first. Choose Ask to set it up.' : null, run: suggestRevisionForSelection},
+        ...(notes ? [{id: 'notes' as const, title: `Fix my notes (${notes})`, keys: formatKeys('⌘⌥⇧M'), detail: 'Heinlein changes only what your notes ask for. The notes you accept are removed.',
+          unavailable: !ai ? 'Connect Claude or ChatGPT first. Choose Ask to set it up.' : null, run: () => {void addressNotes();}}] : []),
+        {id: 'review', title: 'Review the scene or chapter', detail: 'Reviewers read the whole thing and give you a list of fixes to decide on.', run: () => {void openHeinlein('scene');}},
+      ],
+    });
+  }
   function askShortcut() {
     if(refuseReferenceAction()||refuseReadingAction())return;
     if(chapterEditor&&!editor&&draftingQuestions){if(draftingQuestions.visible())draftingQuestions.collapse();else openHeinlein('passage');return;}
@@ -2557,7 +2580,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       const askSelection = button('Ask about selection', () => sourceAction(()=>{ void questions?.open(); }), 'source-only');
       askSelection.setAttribute('aria-haspopup', 'dialog');
       askSelection.title = 'Prepare a question for manual copy/paste into Claude, ChatGPT or another assistant';
-      questionButton = button('Ask Heinlein', () => writerAction(()=>openHeinlein()));
+      questionButton = button('Heinlein', () => writerAction(()=>openHelp()));
       questionButton.setAttribute('aria-live', 'polite'); questionButton.setAttribute('aria-controls', 'drafting-questions'); questionButton.setAttribute('aria-expanded', 'false');
       questionButton.title = 'Ask Heinlein (Claude or ChatGPT) while drafting, with only the context you choose';
       const askDrafting = button('Ask Heinlein about selection', () => {void askDraftingSelection();}, 'source-only'); askDrafting.disabled = true;

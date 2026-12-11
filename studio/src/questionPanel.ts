@@ -446,8 +446,8 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     if (mode.value === 'revision') {
       const selected = hooks.selectionState?.();
       if (selected && !selectionQuestionAvailability(selected)) target = {...selected};
-      status.textContent = 'Revision mode uses only the exact selected target below, plus any context you explicitly capture. Save first, inspect the preview, then Send.';
-    } else {if (integrated && activePassage) {context = activePassage.scene.source.slice(activePassage.scene.from, activePassage.scene.to); contextLabel = 'Selected passage only';} status.textContent = 'Ask mode returns advice only. No revision proposal will be created.';}
+      status.textContent = 'Say what should change, then press Revise these words. Only the highlighted words are sent. Nothing changes until you accept.';
+    } else {if (integrated && activePassage) {context = activePassage.scene.source.slice(activePassage.scene.from, activePassage.scene.to); contextLabel = 'Selected passage only';} status.textContent = 'Ask gives advice only. Nothing in your writing changes.';}
     update();
   });
   // Escape is scoped to this panel; the editor keeps all its own shortcuts.
