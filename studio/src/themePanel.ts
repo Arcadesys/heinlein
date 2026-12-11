@@ -10,7 +10,7 @@ export function createThemePanel(core: LocalCore, baseline: () => Appearance, ta
   const element = node('section'); element.className = 'theme-builder'; element.setAttribute('aria-label', 'Vibecode your theme');
   const heading = node('h3', 'Vibecode your theme');
   const intro = node('p', 'Describe an aesthetic. Generate theme tokens, review the live sample and CSS diff, then apply. Only Apply saves a candidate. Closing discards it. Reset restores your selected built-in theme.');
-  const scope = node('p', 'Only your aesthetic and the token contract below are sent. No manuscript, selection, history or file access. Uses the account and model selected in Ask Heinlein; no automatic retry or fallback.');
+  const scope = node('p', 'Only your aesthetic and the token contract below are sent. No manuscript, selection, history or file access. Uses the account and model selected in Ask Heinlein. A busy or dropped call is tried again up to 3 times; there is no fallback.');
   const description = field('Describe your aesthetic', 'theme-aesthetic'); description.input.maxLength = 1200;
   const payload = node('pre'); payload.className = 'theme-code'; payload.setAttribute('aria-label', 'Exact theme request'); payload.tabIndex = 0;
   const payloadDetails = node('details'); payloadDetails.append(node('summary', 'Review or copy the exact agent prompt'), payload);
@@ -32,7 +32,7 @@ export function createThemePanel(core: LocalCore, baseline: () => Appearance, ta
   const cssDetails = node('details'); cssDetails.append(node('summary', 'Candidate scoped CSS'), css);
   const external = field('Paste agent token JSON', 'theme-agent-json'); external.input.maxLength = 4096; external.input.spellcheck = false;
   const externalDetails = node('details'); externalDetails.append(node('summary', 'Use another coding agent'), node('p', 'Give your coding agent the exact prompt above, then paste its JSON response here. Raw CSS is rejected.'), external.label, external.input);
-  function fail(error: unknown) {message.textContent = error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' ? error.message.slice(0, 1000) : 'Theme request failed. Check Ask Heinlein for account/model setup or usage limits. No retry was sent.';}
+  function fail(error: unknown) {message.textContent = error && typeof error === 'object' && 'message' in error && typeof error.message === 'string' ? error.message.slice(0, 1000) : 'Theme request failed. Check Ask Heinlein for account/model setup or usage limits.';}
   function invalidate() {
     epoch++; const id = pending; pending = null;
     if (id && core.cancelQuestion) {try {void core.cancelQuestion(id).catch(() => {});} catch { /* local invalidation still wins */ }}
