@@ -590,7 +590,7 @@ impl QuestionService {
             config.with_timeout(REVIEW_REQUEST_TIMEOUT),
             permit,
             send_request,
-            REVIEW_REQUEST_TIMEOUT,
+            crate::retry_budget(REVIEW_REQUEST_TIMEOUT),
         )
         .await
     }

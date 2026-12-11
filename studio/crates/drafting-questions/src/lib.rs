@@ -734,13 +734,15 @@ impl QuestionService {
     }
 
     /// Call only for an explicit author Send action. There are no automatic
-    /// retries, polling, model discovery, or network work during initialization.
+    /// polling, model discovery, or network work during initialization. A transient
+    /// failure (busy, rate limited, network, timeout) is tried again, at most
+    /// [`MAX_ATTEMPTS`] times in all; see `send_decoded_request`.
     pub async fn ask(
         &self,
         request: QuestionRequest,
         config: Configuration,
     ) -> Result<QuestionAnswer, QuestionError> {
-        self.ask_with(request, config, send_request, REQUEST_TIMEOUT)
+        self.ask_with(request, config, send_request, retry_budget(REQUEST_TIMEOUT))
             .await
     }
 
@@ -750,7 +752,7 @@ impl QuestionService {
         config: Configuration,
         permit: QuestionPermit,
     ) -> Result<QuestionAnswer, QuestionError> {
-        self.run_with(request, config, permit, send_request, REQUEST_TIMEOUT)
+        self.run_with(request, config, permit, send_request, retry_budget(REQUEST_TIMEOUT))
             .await
     }
 
@@ -767,7 +769,7 @@ impl QuestionService {
             config,
             permit,
             send_revision_request,
-            REQUEST_TIMEOUT,
+            retry_budget(REQUEST_TIMEOUT),
         )
         .await
     }
@@ -1362,11 +1364,63 @@ async fn send_request(config: Configuration, body: Vec<u8>) -> Result<Vec<u8>, Q
     send_decoded_request(config, body, false).await
 }
 
+/// One try, no retry: for callers that retry on their own (chapter review chunks).
+pub(crate) async fn send_request_once(
+    config: Configuration,
+    body: Vec<u8>,
+) -> Result<Vec<u8>, QuestionError> {
+    let provider = config.provider;
+    send_provider_request(config, body, false)
+        .await
+        .map_err(|error| error.for_provider(provider))
+}
+
 async fn send_revision_request(
     config: Configuration,
     body: Vec<u8>,
 ) -> Result<Vec<u8>, QuestionError> {
     send_decoded_request(config, body, true).await
+}
+
+/// Tries a failed call this many times in all when the failure is transient.
+pub const MAX_ATTEMPTS: u32 = 3;
+/// Waits before the second and third tries.
+const RETRY_DELAYS: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(6)];
+
+/// Failures worth trying again: the provider was busy, limited, unreachable
+/// or slow. A rejected key, a bad request or an unusable answer is never retried.
+fn retryable(error: &QuestionError) -> bool {
+    matches!(
+        error.code,
+        "network" | "timeout" | "interrupted" | "rateLimited" | "providerBusy" | "providerUnavailable"
+    )
+}
+
+/// How many tries a failure gets. A timeout already waited the full limit, so it gets one more try.
+fn attempts_for(error: &QuestionError) -> u32 {
+    if error.code == "timeout" { 2 } else { MAX_ATTEMPTS }
+}
+
+/// The whole time allowed for a call and its retries.
+pub(crate) fn retry_budget(per_attempt: Duration) -> Duration {
+    per_attempt * MAX_ATTEMPTS + RETRY_DELAYS.iter().sum::<Duration>() + Duration::from_secs(4)
+}
+
+/// Rewords a final transient failure so the writer knows Heinlein already tried again.
+fn after_retries(mut error: QuestionError, provider: Provider) -> QuestionError {
+    let claude = provider == Provider::Anthropic;
+    error.message = match (error.code, claude) {
+        ("rateLimited", true) => "Anthropic's rate or usage limit was reached. Heinlein tried again and it was still limited. Wait a minute, then send again.",
+        ("rateLimited", false) => "OpenAI's rate or usage limit was reached. Heinlein tried again and it was still limited. Wait a minute, then send again.",
+        ("providerBusy", _) => "Claude is busy right now. Heinlein tried 3 times, a few seconds apart. Wait a minute, then send again.",
+        ("timeout", true) => "Claude did not answer in time, twice. Try a shorter passage, or wait a minute and send again. Each try may have incurred usage.",
+        ("timeout", false) => "OpenAI did not answer in time, twice. Try a shorter passage, or wait a minute and send again. Each try may have incurred usage.",
+        ("network", true) | ("interrupted", true) => "Could not get a Claude answer. Heinlein tried 3 times. Check your internet connection, then send again. Each try may have incurred usage.",
+        ("network", false) | ("interrupted", false) => "Could not get an OpenAI answer. Heinlein tried 3 times. Check your internet connection, then send again. Each try may have incurred usage.",
+        (_, true) => "Claude could not answer this request. Heinlein tried 3 times. Wait a minute, then send again.",
+        (_, false) => "OpenAI could not answer this request. Heinlein tried 3 times. Wait a minute, then send again.",
+    };
+    error
 }
 
 async fn send_decoded_request(
@@ -1375,9 +1429,31 @@ async fn send_decoded_request(
     revision: bool,
 ) -> Result<Vec<u8>, QuestionError> {
     let provider = config.provider;
-    send_provider_request(config, body, revision)
-        .await
-        .map_err(|error| error.for_provider(provider))
+    retry_transient(provider, || send_provider_request(config.clone(), body.clone(), revision)).await
+}
+
+/// Runs `attempt` until it succeeds, fails for a reason that won't change, or
+/// has used its tries; a final transient failure says Heinlein tried again.
+async fn retry_transient<F, Fut>(provider: Provider, mut attempt: F) -> Result<Vec<u8>, QuestionError>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<Vec<u8>, QuestionError>>,
+{
+    let mut tries = 0;
+    loop {
+        tries += 1;
+        let error = match attempt().await {
+            Ok(bytes) => return Ok(bytes),
+            Err(error) => error.for_provider(provider),
+        };
+        if !retryable(&error) {
+            return Err(error);
+        }
+        if tries >= attempts_for(&error) {
+            return Err(after_retries(error, provider));
+        }
+        tokio::time::sleep(RETRY_DELAYS[(tries as usize - 1).min(RETRY_DELAYS.len() - 1)]).await;
+    }
 }
 
 async fn send_provider_request(

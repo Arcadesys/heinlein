@@ -79,7 +79,7 @@ function errorMessage(error: unknown): string {
     if (typeof detail.providerRequestId === 'string' && /^req_[a-zA-Z0-9_-]{1,124}$/.test(detail.providerRequestId)) parts.push(detail.providerRequestId);
     return error.message + (parts.length ? ` Details: ${parts.join(' · ')}.` : '');
   }
-  return 'The request failed. Check your connection and try again. Nothing was retried automatically.';
+  return 'The request failed. Check your connection and try again.';
 }
 export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) {
   const integrated = Boolean(hooks.passages);

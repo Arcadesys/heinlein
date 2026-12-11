@@ -1641,3 +1641,56 @@ fn ask_keeps_a_whole_scene_answer_when_one_suggestion_does_not_match() {
     let clean = parse_question_response(&request("ask-clean"), &structured_answer_bytes()).unwrap();
     assert_eq!(clean.text, json!({"schemaVersion":2,"answer":"Keep the door open—literally.","strengths":[],"findings":[],"edits":[]}).to_string());
 }
+
+#[tokio::test(start_paused = true)]
+async fn transient_failures_are_tried_again_then_reported_plainly() {
+    // Busy twice, then an answer: the writer gets the answer.
+    let calls = AtomicUsize::new(0);
+    let result = retry_transient(Provider::Anthropic, || {
+        let n = calls.fetch_add(1, Ordering::SeqCst);
+        async move {
+            if n < 2 { Err(QuestionError::new("providerBusy", "busy")) } else { Ok(b"ok".to_vec()) }
+        }
+    })
+    .await;
+    assert_eq!(result.unwrap(), b"ok".to_vec());
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
+
+    // Always busy: three tries, then a plain message that says so.
+    let calls = AtomicUsize::new(0);
+    let error = retry_transient(Provider::Anthropic, || {
+        calls.fetch_add(1, Ordering::SeqCst);
+        async { Err::<Vec<u8>, _>(QuestionError::new("providerBusy", "busy")) }
+    })
+    .await
+    .unwrap_err();
+    assert_eq!(calls.load(Ordering::SeqCst), MAX_ATTEMPTS as usize);
+    assert_eq!(error.code, "providerBusy");
+    assert!(error.message.contains("Heinlein tried 3 times"));
+
+    // A timeout already waited the full limit: one more try only.
+    let calls = AtomicUsize::new(0);
+    let error = retry_transient(Provider::OpenAi, || {
+        calls.fetch_add(1, Ordering::SeqCst);
+        async { Err::<Vec<u8>, _>(QuestionError::timeout()) }
+    })
+    .await
+    .unwrap_err();
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert!(error.message.contains("twice"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn failures_that_will_not_change_are_never_retried() {
+    for code in ["keyRejected", "authentication", "billing", "providerRequest", "invalidResponse", "cancelled"] {
+        let calls = AtomicUsize::new(0);
+        let error = retry_transient(Provider::Anthropic, || {
+            calls.fetch_add(1, Ordering::SeqCst);
+            async move { Err::<Vec<u8>, _>(QuestionError::new(code, "no")) }
+        })
+        .await
+        .unwrap_err();
+        assert_eq!((code, calls.load(Ordering::SeqCst)), (code, 1));
+        assert_eq!(error.code, code);
+    }
+}
