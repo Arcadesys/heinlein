@@ -520,7 +520,8 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
         const what = scope.contextPaths ? plural(editable.length, 'sheet') : scope.scope === 'scene' && shown.length === 1 ? '1 scene' : plural(editable.length, 'scene');
         const total = shown.reduce((n, s) => n + bytes(s.source), 0) + (workflowMode ? bytes(contextNote) : 0);
         const calls = !workflowMode ? '1 call' : preparedRequest ? `${plural(Math.min(8, coverage.length), 'call')}${coverage.length > 8 ? ` of ${coverage.length}` : ''}` : plural(reviewerIds.length, 'reviewer');
-        return `Sends ${what}${context ? ` + ${context} context` : ''} · ${size(total)} · ${calls}`;
+        // Plain words: what is sent and how many reviewers read it. Byte counts stay in Preview text.
+        return `Sends ${what}${context ? ` + ${context} context` : ''}${workflowMode ? ` · ${calls}` : ''}`;
     }
     let sourceSignature = '';
     function update() {
@@ -1109,7 +1110,7 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
                     entry.append(renderMarkdown(comment));
                 entry.append(el('h5', 'Text before this suggestion'), el('pre', item.original, 'question-text'), el('h5', 'Suggested text'), el('pre', item.replacement, 'question-text'));
                 if (item.status === 'accepted')
-                    entry.append(el('p', `${receipts.has(item.id) ? `Local receipt ${receipts.get(item.id)}. ` : ''}Open Review changes to see receipts and any available guarded revert.`, 'review-guidance'));
+                    entry.append(el('p', `${receipts.has(item.id) ? `Local receipt ${receipts.get(item.id)}. ` : ''}Open Changes to decide to see receipts and any available guarded revert.`, 'review-guidance'));
                 if (item.status === 'rejected')
                     entry.append(el('p', 'Your source was not changed by this suggestion.', 'review-guidance'));
                 if (item.status === 'supersededByAuthorChoice') {
@@ -1142,7 +1143,7 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
         item.append(inlineDiff(edit, null, 60));
         for (const comment of edit.comments ?? [edit.reason])
             item.append(renderMarkdown(comment));
-        item.append(el('p', 'Accepted · local receipt retained. Guarded undo is available in Review changes.', 'review-guidance'));
+        item.append(el('p', 'Accepted · local receipt retained. Guarded undo is available in Changes to decide.', 'review-guidance'));
         return item;
     }
     /** Opens the next waiting suggestion's accept flow (its comparison dialog). Stops at a group that still needs a choice. */
@@ -1551,13 +1552,13 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
         if (scope.scope === 'scene' && chapterLabel && hooks.captureChapter) {
             const chapter = button('', () => { void captureChapter(); }, 'review-scope-card review-scope-more');
             const text = el('span', '', 'review-scope-text');
-            text.append(el('span', 'Entire chapter…', 'review-scope-name'), el('span', `${chapterLabel} · Review every source scene for targeted edits`, 'review-scope-detail'));
+            text.append(el('span', 'This chapter…', 'review-scope-name'), el('span', `${chapterLabel} · every scene in the chapter, for targeted edits`, 'review-scope-detail'));
             chapter.append(text);
             chapter.disabled = busy || Boolean(pending);
             scopeCards.append(chapter);
         }
         if (workflowMode && (scope.scope === 'chapter' || (chapterLabel && hooks.captureChapter))) {
-            const quick = button('Review chapter', () => { void reviewChapter(); }, 'review-scope-card primary');
+            const quick = button('Run all reviewers on this chapter', () => { void reviewChapter(); }, 'review-scope-card primary');
             quick.title = `Runs mechanical, story/clarity, and all saved custom agents, then consolidation. Sends this chapter to ${claudeActive() ? 'Claude with your selected model' : 'your selected ChatGPT account and model'}.`;
             quick.disabled = busy || Boolean(pending) || automaticRunning;
             scopeCards.append(quick);

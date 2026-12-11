@@ -466,7 +466,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   appearance.append(el('kbd', formatKeys('⌘,')));
   appearance.title = 'Theme, fonts, text size and spacing (Cmd/Ctrl+,)';
   appearance.setAttribute('aria-haspopup', 'dialog');
-  const proposalsEntry = button('Review changes', () => { void openRevisions(); }, 'revisions-entry');
+  const proposalsEntry = button('Changes to decide', () => { void openRevisions(); }, 'revisions-entry');
   proposalsEntry.setAttribute('aria-haspopup', 'dialog');
   proposalsEntry.title = 'All revisions · external proposals and in-app suggestions';
   proposalsEntry.hidden = true;
@@ -1040,9 +1040,14 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   const questionBackground = new Map<HTMLElement, boolean>();
   let heinleinView: 'passage' | 'scene' = 'passage';
   const libraryReviewEntry = button('Review library scenes…', () => reviewLibrary(), 'heinlein-library');
-  function heinleinTabs(active: 'passage' | 'scene') {
-    const tabs=el('div','','heinlein-tabs');tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Heinlein view');
-    for (const [view,label] of [['passage','Ask & Revise'],['scene','Editor review']] as const) {const tab=button(label,()=>openHeinlein(view));tab.setAttribute('aria-pressed',String(view===active));tabs.append(tab);}
+  /** What should Heinlein do? Ask and Revise work on highlighted words or the scene; Review runs reviewers. */
+  function heinleinTabs(active: 'ask' | 'review') {
+    const tabs=el('div','','heinlein-tabs heinlein-verbs');tabs.setAttribute('role','group');tabs.setAttribute('aria-label','What should Heinlein do?');
+    for (const [verb,label,detail] of [['ask','Ask','Advice only. Nothing changes.'],['revise','Revise','Proposes an edit. You decide.'],['review','Review','Reviewers read it and list fixes.']] as const) {
+      const tab=button('',()=>{void (verb==='review'?openHeinlein('scene'):openHeinlein('passage',verb==='revise'?'revision':'ask'));},'heinlein-verb');
+      tab.dataset.verb=verb;tab.append(el('span',label,'heinlein-verb-name'),el('span',detail,'heinlein-verb-detail'));
+      tab.setAttribute('aria-label',`${label}: ${detail}`);tab.setAttribute('aria-pressed',String(verb===active));tabs.append(tab);
+    }
     return tabs;
   }
   function syncHeinleinLayout() {
@@ -1051,18 +1056,18 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     if(detail)chatRail.showDetail(detail);else chatRail.showList();
     layout.classList.toggle('questions-open',Boolean(detail));questionButton?.setAttribute('aria-expanded',String(Boolean(detail)));
   }
-  async function openHeinlein(view=heinleinView) {
+  async function openHeinlein(view=heinleinView, verb?: 'ask' | 'revision') {
     if (refuseReferenceAction() || (standalone?.active&&!await prepareWritingReview())) return;
     heinleinView=view;
     if(view==='scene') {draftingQuestions?.collapse();reviewPanel?.show();}
-    else {reviewPanel?.hide();const selected=activeWriter()?draftingSelectionState():null;if(selected&&!selectionQuestionAvailability(selected)&&!draftingQuestions?.visible()){draftingQuestions?.open();void askDraftingSelection();}else draftingQuestions?.open();}
+    else {reviewPanel?.hide();const selected=activeWriter()?draftingSelectionState():null;if(selected&&!selectionQuestionAvailability(selected)&&!draftingQuestions?.visible()){draftingQuestions?.open();void askDraftingSelection().then(()=>{if(verb)draftingQuestions?.setMode(verb);});}else {draftingQuestions?.open();if(verb)draftingQuestions?.setMode(verb);}}
     syncHeinleinLayout();
   }
   draftingQuestions = createQuestionPanel(core, {
     rail:true,closePane:()=>{chatRail.hide();focusWriterView();},
     threadScope:currentThreadScope,
     threadsChanged:()=>threadSidebar.render(),
-    headerTabs: heinleinTabs('passage'),
+    headerTabs: heinleinTabs('ask'),
     copyPrompt: () => {void questions?.open();},
     addressNotes: () => {void addressNotes();},
     passages: {
@@ -1132,7 +1137,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       const session=reviewRepository();if(!session)return;const project=session.projectKey??session.id;
       try{const id=`review:${result.reviewId}`;if(!readThreads(project).some(t=>t.id===id)){const scope=standalone?.active?documentThreadScope()!:scopeForReview(result,drafting.state,currentBook);putThread(project,{id,kind:'review',title:`${scope.label} · Review`,scope,status:'open',updatedAt:Date.now(),reviewId:result.reviewId,model:result.model});}threadSidebar.render();}catch(error){reportError(error);}
     },
-    headerTabs: heinleinTabs('scene'),
+    headerTabs: heinleinTabs('review'),
     visibilityChanged: visible => {if(visible){heinleinView='scene';draftingQuestions?.collapse();}syncHeinleinLayout();},
     capture: () => {
       const target=standalone?.reviewTarget;
@@ -2014,7 +2019,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       Boolean(editor || chapterEditor) && !standalone?.active && {key: 'address-notes', label: 'Have Heinlein address notes', sub: 'Revise only what your notes ask for. You review the change first', right: formatKeys('⌘⌥⇧M'), run: () => { void addressNotes(); }},
       Boolean(editor) && {key: 'split', label: 'Split scene at cursor', sub: 'Previews before anything moves', right: formatKeys('⌘⇧B'), run: splitAtCursor},
       Boolean(repository && !standalone?.active) && {key: 'new-scene', label: 'New scene', sub: 'Opens Add scene or manuscript setup', run: () => { void newWriting(); }},
-      proposals.supported && Boolean(repository||standalone?.active) && {key: 'proposals', label: 'Review changes', sub: 'All external and in-app revisions with before/after diffs', run: () => { void openRevisions(); }},
+      proposals.supported && Boolean(repository||standalone?.active) && {key: 'proposals', label: 'Changes to decide', sub: 'All external and in-app revisions with before/after diffs', run: () => { void openRevisions(); }},
       {key: 'appearance', label: 'Appearance', sub: 'Theme, accent, fonts, size, spacing', right: formatKeys('⌘,'), run: () => { void openAppearance(); }},
       {key: 'larger', label: 'Larger text', right: formatKeys('⌘='), run: () => setZoom('in')},
       {key: 'smaller', label: 'Smaller text', right: formatKeys('⌘−'), run: () => setZoom('out')},

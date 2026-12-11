@@ -68,7 +68,7 @@ export function agreementLabel(edit: ReviewEdit): string {
 }
 
 export type Stage = 'ask' | 'run' | 'decide' | 'done';
-export const stageLabels: Record<Stage, string> = {ask: 'Ask', run: 'Review run', decide: 'Decide', done: 'Done'};
+export const stageLabels: Record<Stage, string> = {ask: 'Choose', run: 'Reviewers read', decide: 'Decide', done: 'Done'};
 
 export function stageOf(state: {running: boolean; hasResult: boolean; waiting: number}): Stage {
   if (state.running) return 'run';

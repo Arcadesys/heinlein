@@ -81,6 +81,10 @@ function errorMessage(error: unknown): string {
   }
   return 'The request failed. Check your connection and try again. Nothing was retried automatically.';
 }
+/** Notes shown as words in a quote: {==words==}{>>note<<} reads as "words (note: note)". */
+export function readableNotes(text: string) {
+  return text.replace(/\{==([\s\S]*?)==\}/g, '$1').replace(/\s*\{>>([\s\S]*?)<<\}/g, (_m, note: string) => ` (note: ${note.trim()})`);
+}
 export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) {
   const integrated = Boolean(hooks.passages);
   const unified = Boolean(hooks.headerTabs);
@@ -237,7 +241,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
   // optional guidance on top of the fixed instruction.
   const notesLabel = el('label', '', 'heinlein-address-notes'); notesLabel.hidden = true;
   const notesBox = el('input'); notesBox.type = 'checkbox'; notesBox.setAttribute('aria-describedby', `address-notes-hint-${crypto.randomUUID()}`);
-  const notesText = el('span', '', 'heinlein-address-notes-text'); const notesTitle = el('strong', 'Address my notes');
+  const notesText = el('span', '', 'heinlein-address-notes-text'); const notesTitle = el('strong', 'Only fix what my notes ask for');
   const notesHint = el('span', 'Heinlein changes only what your notes ask for. You accept or reject every change.', 'heinlein-address-notes-hint'); notesHint.id = notesBox.getAttribute('aria-describedby')!;
   notesText.append(notesTitle, notesHint); notesLabel.append(notesBox, notesText);
   /** Notes in the passage this request would revise. */
@@ -285,7 +289,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
   const cancel = button('Cancel request', () => {
     if (!pending && !preparing) return;
     const wasSent = Boolean(pending); const wasRevision = pendingRevision; cancelPending(true);
-    status.textContent = !wasSent ? 'Local preparation canceled. No request was sent.' : wasRevision ? `Stopped locally. A pending suggestion may already have been recorded; check Review changes. ${company()} usage may still count. Your manuscript was not changed.` : `Canceled locally. ${company()} may already have processed the request; it can still count toward your usage.`; update();
+    status.textContent = !wasSent ? 'Local preparation canceled. No request was sent.' : wasRevision ? `Stopped locally. A pending suggestion may already have been recorded; check Changes to decide. ${company()} usage may still count. Your manuscript was not changed.` : `Canceled locally. ${company()} may already have processed the request; it can still count toward your usage.`; update();
   }); cancel.hidden = true;
   const reset = button('Clear conversation', () => {
     if (storedKey) {try {localStorage.removeItem(storedKey);if(selectedThread&&threadProject){removeThread(threadProject,selectedThread.id);hooks.threadsChanged?.();}storageFailed=false;persistence.textContent='Saved conversation cleared.';} catch {storageFailed=true;persistence.textContent='Saved conversation could not be cleared. Try again before closing.';return;}}
@@ -294,7 +298,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     if(hooks.threadScope){storedKey=null;if(configuration)restoreConversation(configuration);}
     update();
     status.textContent = wasPending ? `Conversation cleared and request canceled locally. Previously sent text cannot be recalled from ${company()}.` : `Conversation cleared from this project’s saved chat. Previously sent text cannot be recalled from ${company()}.`;
-    if (wasRevision) status.textContent += ' A pending suggestion may already have been recorded; check Review changes.';
+    if (wasRevision) status.textContent += ' A pending suggestion may already have been recorded; check Changes to decide.';
     update(); question.focus({preventScroll: true});
   });
   const latestReply = button('Read latest reply', () => (integrated ? transcript.firstElementChild : transcript.lastElementChild)?.scrollIntoView({block: 'start'})); latestReply.hidden = true;
@@ -335,6 +339,18 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     if (!live() || pending || preparing || authBusy || !activePassage || passageStale(activePassage)) return;
     contextMode = 'snapshot'; contextVersion++; context = activePassage.scene.source.slice(activePassage.scene.from, activePassage.scene.to); contextLabel = 'Selected passage only'; update();
   });
+  // One answer to "What should Heinlein look at?" replaces the old Passage / Whole scene chips,
+  // so the words "Whole scene" no longer name two different controls.
+  const scopeGroup = el('div', '', 'heinlein-scope'); scopeGroup.setAttribute('role', 'radiogroup'); scopeGroup.setAttribute('aria-label', 'What should Heinlein look at?');
+  const scopeTitle = el('p', 'What should Heinlein look at?', 'heinlein-scope-title'); scopeTitle.setAttribute('aria-hidden', 'true');
+  function scopeOption(title: string, choose: () => void) {
+    const node = button('', () => {if (node.getAttribute('aria-checked') !== 'true') choose();}, 'heinlein-scope-option'); node.setAttribute('role', 'radio');
+    const mark = el('span', '', 'heinlein-scope-mark'); mark.setAttribute('aria-hidden', 'true');
+    const text = el('span', '', 'heinlein-scope-text'); const name = el('strong', title); const detail = el('span', '', 'heinlein-scope-detail'); text.append(name, detail);
+    node.append(mark, text); scopeGroup.append(node); return {node, detail};
+  }
+  const scopeWords = scopeOption('Highlighted words', () => addPassage.click());
+  const scopeScene = scopeOption('This scene', () => captureScene.click());
   const sendNote = el('div', '', 'heinlein-send-note'); const sendNoteText = el('span');
   composer.append(persistence);
   if (integrated) {
@@ -362,13 +378,17 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
       auth.replaceChildren(summary, providerChoice, steps, claudeSection, accountActions, privacy);
       chatgptOnly = [steps, privacy, addAccount, signOut, usage];
       connectionArea.prepend(accountCard);
-      const shortcut = el('kbd', /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘↵' : 'Ctrl+↵', 'heinlein-shortcut'); shortcut.setAttribute('aria-hidden', 'true'); askButton.append(shortcut);
+      for (const verbButton of [askButton, suggestButton]) {
+        const label = el('span', verbButton.textContent ?? '', 'heinlein-send-label'); verbButton.replaceChildren(label);
+        const shortcut = el('kbd', /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘↵' : 'Ctrl+↵', 'heinlein-shortcut'); shortcut.setAttribute('aria-hidden', 'true'); verbButton.append(shortcut);
+        verbButton.setAttribute('aria-keyshortcuts', 'Meta+Enter Control+Enter');
+      }
       askButton.setAttribute('aria-keyshortcuts', 'Meta+Enter Control+Enter'); askButton.title = 'Ask (Cmd/Ctrl+Enter)';
       if (copyPrompt) copyPrompt.classList.add('ghost');
       actions.classList.add('heinlein-send-row'); actions.replaceChildren(askButton, suggestButton, cancel, ...(copyPrompt ? [copyPrompt] : []));
       chips.append(passageChip.node, sceneChip.node, addPassage, addScene);
       sendNote.append(sendNoteText, contextDetails);
-      composer.classList.add('heinlein-composer'); composer.replaceChildren(passageQuote, passageNote, chips, notesLabel, questionLabel, requestNote, actions, sendNote, status);
+      composer.classList.add('heinlein-composer'); composer.replaceChildren(scopeTitle, scopeGroup, passageQuote, passageNote, notesLabel, questionLabel, requestNote, actions, sendNote, status);
       body.append(el('h3', 'Conversation', 'sr-only'), threadBanner, connectionArea, passagePicker, fullReview, transcript, waiting, streaming);
       element.append(header, body, composer);
     } else {
@@ -401,7 +421,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
   });
   question.addEventListener('keydown', event => {
-    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && !event.isComposing) {event.preventDefault(); if (unified) {if (addressingNotes()) {if (!suggestButton.disabled) submitAs('revision');} else if (!askButton.disabled) submitAs('ask');} else if (!send.disabled) void submit();}
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && !event.isComposing) {event.preventDefault(); if (unified) {if (addressingNotes() || mode.value === 'revision') {if (!suggestButton.disabled) submitAs('revision');} else if (!askButton.disabled) submitAs('ask');} else if (!send.disabled) void submit();}
   });
   send.setAttribute('aria-keyshortcuts', 'Meta+Enter Control+Enter');
   send.title = 'Send (Cmd/Ctrl+Enter)';
@@ -543,6 +563,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     notesLabel.hidden = !passageNotes() && !sceneNotes(); notesBox.disabled = Boolean(pending) || preparing || Boolean(authBusy);
     const notesPlaceholder = 'Optional: anything else Heinlein should know about these notes';
     if (addressingNotes()) question.placeholder = notesPlaceholder;
+    else if (unified && !turns.length) question.placeholder = revising ? 'What should change? For example: make it tenser.' : 'Ask about an idea, a detail, or where to go next…';
     else if (question.placeholder === notesPlaceholder) question.placeholder = integrated ? 'What would you like to know or change?' : 'Ask about an idea, a detail, or where to go next…';
     targetSection.hidden = !revising; targetText.textContent = revising && target ? target.source.slice(target.from, target.to) : '';
     targetNote.textContent = revising ? (revisionProblem() ?? `${target!.path} · ${targetBytes().toLocaleString()} UTF-8 bytes. Only this target is replaced; saved source is rechecked before review.`) : '';
@@ -577,7 +598,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     if (unified) {
       contextHeading.textContent = 'What will be sent';
       const passage = activePassage;
-      passageQuote.hidden = !passage; passageQuote.textContent = passage ? passage.scene.source.slice(passage.scene.from,passage.scene.to) : '';
+      passageQuote.hidden = !passage; passageQuote.textContent = passage ? readableNotes(passage.scene.source.slice(passage.scene.from,passage.scene.to)) : '';
       passageNote.hidden = !passage || !passageStale(passage);
       passageNote.textContent = passageNote.hidden ? '' : 'This passage changed. Select it again before requesting a rewrite.';
       const ready = connectionReady();
@@ -601,10 +622,18 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
       const sceneAttached = !revising && (contextMode === 'scene' || snapshotScene);
       const words = (text: string) => {const n = text.trim() ? text.trim().split(/\s+/).length : 0; return `${n.toLocaleString()} word${n === 1 ? '' : 's'}`;};
       passageChip.node.hidden = !passageText; passageChip.text.textContent = `Passage · ${words(passageText)}`; passageChip.x.hidden = revising; passageChip.x.disabled = removeContext.disabled;
-      const contextName=hooks.current()?.contextLabel??'Whole scene';
+      const contextName=hooks.current()?.contextLabel??'This scene';
       sceneChip.node.hidden = !sceneAttached; sceneChip.text.textContent = context ? `${contextName} · ${words(context)}` : `${contextName} · unavailable`; sceneChip.x.disabled = removeContext.disabled;
       addScene.hidden = revising || contextMode === 'scene'; addScene.disabled = captureScene.disabled;
       addPassage.hidden = revising || contextMode !== 'none' || !passage || passageStale(passage); addPassage.disabled = captureScene.disabled;
+      const wordsOn = Boolean(passageText) || (revising && Boolean(target)); const sceneOn = !wordsOn && sceneAttached;
+      scopeWords.node.setAttribute('aria-checked', String(wordsOn)); scopeScene.node.setAttribute('aria-checked', String(sceneOn));
+      scopeWords.node.hidden = !wordsOn && (!passage || passageStale(passage));
+      scopeWords.node.disabled = !wordsOn && addPassage.disabled; scopeWords.detail.textContent = wordsOn ? words(passageText || (target ? target.source.slice(target.from, target.to) : '')) : passage ? words(passage.scene.source.slice(passage.scene.from, passage.scene.to)) : '';
+      scopeScene.node.disabled = revising || (!sceneOn && captureScene.disabled);
+      scopeScene.detail.textContent = revising || addressingNotes() ? 'Revise works on highlighted words' : sceneOn ? (context ? `${contextName} · ${words(context)}` : `${contextName} · unavailable`) : 'The whole open scene';
+      scopeGroup.hidden = scopeWords.node.hidden && !sceneOn && scopeScene.node.disabled;
+      if (sceneOn) passageQuote.hidden = true;
       sendNoteText.textContent = `Sends your message${passageText ? ' + the passage' : sceneAttached && context ? hooks.current()?.contextLabel ? ` + ${hooks.current()?.contextLabel}` : ' + the whole scene' : ''} to ${isClaude() || wantClaude ? 'Claude' : 'ChatGPT'}. `;
       settingsToggle.setAttribute('aria-expanded', String(!connectionArea.hidden));
     }
@@ -617,12 +646,15 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     if (unified) {
       const blocked = !live() || checking || Boolean(authBusy) || Boolean(configuration?.signInPending) || !connectionReady() || !core.askQuestion || Boolean(pending) || preparing || !outgoingQuestion().trim();
       askButton.disabled = blocked; suggestButton.disabled = blocked || Boolean(activePassage && passageStale(activePassage)) || !core.suggestQuestionRevision;
-      askButton.hidden = suggestButton.hidden = Boolean(pending) || preparing;
-      // Addressing notes is always a revision: Ask steps aside and Revise says what it will do.
-      const notes = addressingNotes() ? passageNotes() : 0;
-      if (addressingNotes()) askButton.hidden = true;
-      suggestButton.textContent = notes ? `Address ${notes} note${notes === 1 ? '' : 's'}` : 'Revise';
-      suggestButton.classList.toggle('primary', addressingNotes());
+      // One verb at a time (chosen in the Ask / Revise tabs). Fixing notes is always a revision.
+      const notes = addressingNotes() ? passageNotes() : 0; const revisingNow = notes > 0 || mode.value === 'revision';
+      askButton.hidden = Boolean(pending) || preparing || revisingNow; suggestButton.hidden = Boolean(pending) || preparing || !revisingNow;
+      const sceneScope = contextMode === 'scene' || (contextMode === 'snapshot' && contextLabel.startsWith('Current scene'));
+      const sendLabel = (node: HTMLButtonElement, text: string) => {const label = node.querySelector('.heinlein-send-label'); if (label) label.textContent = text; else node.textContent = text;};
+      sendLabel(askButton, contextMode === 'none' || (!context && contextMode !== 'scene') ? 'Send question' : sceneScope ? 'Ask about this scene' : 'Ask about these words');
+      sendLabel(suggestButton, notes ? `Fix ${notes} note${notes === 1 ? '' : 's'}` : 'Revise these words');
+      suggestButton.classList.add('primary', 'heinlein-ask');
+      for (const tab of hooks.headerTabs?.querySelectorAll<HTMLButtonElement>('button[data-verb]') ?? []) if (tab.dataset.verb !== 'review') tab.setAttribute('aria-pressed', String(tab.dataset.verb === (revisingNow ? 'revise' : 'ask')));
       const lengthProblem = questionProblem(question.value, '');
       requestNote.textContent = question.value.trim() && lengthProblem ? lengthProblem : ''; requestNote.hidden = !requestNote.textContent;
     }
@@ -740,9 +772,9 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     const request = pending; const wasRevision = pendingRevision; pending = null; pendingRevision = false;
     if (request && core.cancelQuestion) {
       try {void core.cancelQuestion(request.requestId).then(accepted => {
-        if (reportOutcome && wasRevision && !accepted && live() && epoch === version) status.textContent = 'This revision request is already finishing. Its pending suggestion may have been recorded; check Review changes. Your manuscript was not changed.';
+        if (reportOutcome && wasRevision && !accepted && live() && epoch === version) status.textContent = 'This revision request is already finishing. Its pending suggestion may have been recorded; check Changes to decide. Your manuscript was not changed.';
       }).catch(() => {
-        if (reportOutcome && wasRevision && live() && epoch === version) status.textContent = 'Stopped locally, but cancellation could not be confirmed. Check Review changes for a pending suggestion. Your manuscript was not changed.';
+        if (reportOutcome && wasRevision && live() && epoch === version) status.textContent = 'Stopped locally, but cancellation could not be confirmed. Check Changes to decide for a pending suggestion. Your manuscript was not changed.';
       });} catch { /* local invalidation still wins */ }
     }
   }
@@ -835,7 +867,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
       const details = el('details', '', 'question-response-details'); details.append(el('summary', 'Response details'), el('p', `${turn.contextBytes.toLocaleString()} UTF-8 bytes of context sent`, 'muted'), el('p', usage || 'Token usage was not returned.', 'muted'));
       const origin = el('p', `Recorded origin: native ${orgFor(turn.answer.model)} · Model: ${turn.answer.model} · Request: ${turn.answer.requestId}. Provider metadata is not authenticated authorship.`, 'muted'); details.append(origin); section.append(details);
       if(turn.scenePath)section.append(el('p', `Scene: ${turn.scenePath}`, 'muted'));
-      if(turn.proposalId&&!turn.revision)section.append(el('p', 'Saved revision suggestion. Open Review changes to review its current status.', 'muted'));
+      if(turn.proposalId&&!turn.revision)section.append(el('p', 'Saved revision suggestion. Open Changes to decide to review its current status.', 'muted'));
       const revision = turn.revision;
       if (revision) {
         const note = el('p', '', 'question-revision-status'); note.setAttribute('role', 'status');
@@ -896,7 +928,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
       while (passages.length > 1 && (passages.reduce((n,p) => n + size(p), 0) > QUESTION_LIMITS.memory || passages.reduce((n,p) => n + p.turns.length, 0) > 4 || passages.length > 4)) {const index = passages.findIndex(p => p !== activePassage); if (index < 0) break; passages.splice(index, 1);}
       let trimmed = false;
       while (activePassage && size(activePassage) > QUESTION_LIMITS.memory && turns.length) {turns.shift(); forgotten++; trimmed = true;}
-      if (trimmed) {renderTranscript(); status.textContent = 'Earlier passage responses were released to keep this window within its memory limit. Saved proposals remain in Review changes.';}
+      if (trimmed) {renderTranscript(); status.textContent = 'Earlier passage responses were released to keep this window within its memory limit. Saved proposals remain in Changes to decide.';}
       const items = passageItems(); passagePicker.hidden = items.length < 2 && !items.some(item => item.stale); passageSummary.textContent = `Passages · ${items.length}`;
       passageButtons.replaceChildren();
       items.forEach((item, index) => {const pick = button(`Passage ${index + 1} · ${item.label}`, () => activatePassage(item.id)); pick.setAttribute('aria-pressed', String(item.active)); passageButtons.append(pick);});
@@ -994,7 +1026,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
       if (authBusy || configuration?.signInPending) {status.textContent = 'Finish or cancel the account connection before capturing a selection.'; return false;}
       const canceled = Boolean(pending) || preparing; const wasRevision = pendingRevision; if (canceled) cancelPending(true);
       capture('selection'); question.focus({preventScroll: true});
-      if (canceled) status.textContent = `Previous request stopped locally; it may still count toward plan usage.${wasRevision ? ' A pending suggestion may already exist; check Review changes.' : ''} Selection captured. Write your question, then explicitly choose Send.`;
+      if (canceled) status.textContent = `Previous request stopped locally; it may still count toward plan usage.${wasRevision ? ' A pending suggestion may already exist; check Changes to decide.' : ''} Selection captured. Write your question, then explicitly choose Send.`;
       return true;
     },
     visible: () => !element.hidden,
