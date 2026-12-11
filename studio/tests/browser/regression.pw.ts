@@ -162,29 +162,31 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await dialog.getByRole('button',{name:'Add note',exact:true}).click();
   await expect(dialog).toBeHidden();
   await expect(page.locator('.cm-redpen-passage')).toHaveText('Marlo counted the crates twice.');
-  await expect(page.locator('.address-notes-action')).toHaveAttribute('aria-label','Have Heinlein address notes. 1 note in this scene.');
+  await expect(page.locator('.address-notes-action')).toHaveAttribute('aria-label','Fix my notes with Heinlein. 1 note in this scene.');
   await save(page);
   expect(await stored(page)).toContain('{==Marlo counted the crates twice.==}{>>make this tenser<<}');
-  // A highlight that holds a note offers Address notes in the highlight box.
+  // A highlight that holds a note offers Fix my notes in the highlight box.
   await select(page,'{==Marlo counted the crates twice.==}{>>make this tenser<<}');
-  await expect(page.getByRole('toolbar',{name:'Actions for the highlighted text'}).locator('.selection-hint-label:visible')).toHaveText(['Ask Heinlein','Revise','Add note','Address notes']);
+  await expect(page.getByRole('toolbar',{name:'Actions for the highlighted text'}).locator('.selection-hint-label:visible')).toHaveText(['Ask Heinlein','Revise','Add note','Fix my notes']);
   await page.keyboard.press('Escape');
   await page.keyboard.press('ControlOrMeta+Alt+Shift+KeyM');
-  // Address notes is a checkbox on the request, already checked; the message box stays empty and optional.
-  const addressBox=page.getByRole('checkbox',{name:/Address my notes/});
+  // Fixing notes is a checkbox on the request, already checked; the message box stays empty and optional.
+  const addressBox=page.getByRole('checkbox',{name:/Only fix what my notes ask for/});
   await expect(addressBox).toBeChecked();
   await expect(page.getByLabel('Your drafting question')).toHaveValue('');
-  await expect(page.getByRole('button',{name:'Ask',exact:true})).toBeHidden();
+  await expect(page.locator('[data-send="ask"]')).toBeHidden();
   expect(await providerCalls(page)).toEqual([]);
-  await page.getByRole('button',{name:'Address 1 note',exact:true}).click();
+  await page.getByRole('button',{name:'Fix 1 note',exact:true}).click();
   await expect.poll(async()=>(await providerCalls(page)).length).toBe(1);
   const [call]=await providerCalls(page);
   expect(call.kind).toBe('revise');expect(call.notesOnly).toBe(true);
   expect(call.question).toMatch(/^Address my notes in this passage\./);
   expect(call.target?.selectedText).toContain('{>>make this tenser<<}');
   expect(await stored(page),'nothing changes before Accept').toContain('{>>make this tenser<<}');
-  await page.getByRole('button',{name:'Review changes…',exact:true}).click();
-  await page.getByRole('button',{name:'Accept revision',exact:true}).click();
+  // The fix shows on the page, old words struck and new words marked, with Accept and Keep mine.
+  const card=page.locator('.cm-inline-revision-card');
+  await expect(card).toContainText('fixes your notes');
+  await card.getByRole('button',{name:'✓ Accept',exact:true}).click();
   await expect.poll(()=>stored(page)).toBe('The ferry came in late, as it always did.\n\nMARLO COUNTED THE CRATES TWICE.\n');
   await expect(editor(page)).toContainText('MARLO COUNTED THE CRATES TWICE.');
   await expect(editor(page)).not.toContainText('{>>');
@@ -251,7 +253,27 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await expect(saveState(page)).toHaveAttribute('aria-label','Saved on this Mac');
  });
 
- test('Revise: Keep mine leaves the scene alone; Accept applies exactly the reviewed change',async({page})=>{
+ test('one door: the Heinlein button asks what you want help with, names what it will use, and opens the chosen verb',async({page})=>{
+  await openProject(page);await openScene(page,'Arrival');
+  await select(page,'Marlo counted the crates twice.');
+  await page.mouse.move(5,5);
+  await page.locator('.heinlein-launch:visible').first().click();
+  const door=page.getByRole('dialog',{name:'What do you want help with?'});
+  await expect(door).toBeVisible();
+  await expect(door.locator('.heinlein-door-using')).toContainText('Highlighted words');
+  await expect(door.locator('.heinlein-door-choice strong')).toHaveText(['Ask a question','Revise these words','Review the scene or chapter']);
+  for(const row of await door.locator('.heinlein-door-choice').all())expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await door.locator('[data-choice="revise"]').click();
+  await expect(door).toBeHidden();
+  // One panel, one verb: Revise is pressed and the one send button says what it will do.
+  await expect(page.locator('.heinlein-verb[data-verb="revise"]:visible')).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('[data-send="revise"]')).toContainText('Revise these words');
+  await expect(page.locator('[data-send="ask"]')).toBeHidden();
+  expect(await providerCalls(page)).toEqual([]);
+  expect(await stored(page)).toBe(opening);
+ });
+
+ test('Revise: the change shows on the page; Keep mine leaves the scene alone, Accept applies exactly that change',async({page})=>{
   await openProject(page);await openScene(page,'Arrival');
   for(const accept of [false,true]){
    await select(page,'Marlo counted the crates twice.');
@@ -260,21 +282,23 @@ test.describe('core regression',{tag:'@regression'},()=>{
    if(!accept)await expect(question).toBeFocused();
    await expect(page.locator('.question-panel')).toContainText('Marlo counted the crates twice.');
    await question.fill('Make it louder');
-   await page.getByRole('button',{name:'Revise',exact:true}).click();
-   const review=page.locator('button:not([disabled])',{hasText:'Review changes…'});
-   await expect(review).toBeVisible();
+   await page.locator('[data-send="revise"]').click();
+   // Decide on the page: old words struck, new words marked, and a card with Accept and Keep mine.
+   const card=page.locator('.cm-inline-revision-card');
+   await expect(card).toBeVisible();
+   await expect(page.locator('.cm-inline-revision-old')).toHaveText('Marlo counted the crates twice.');
+   await expect(page.locator('.cm-inline-revision-new')).toContainText('MARLO COUNTED THE CRATES TWICE.');
    expect(await stored(page),'a suggestion alone never edits the file').toBe(opening);
    if(!accept){
-    await page.getByRole('button',{name:'Keep mine',exact:true}).click();
-    await expect(review).toHaveCount(0);
+    await card.getByRole('button',{name:'Keep mine',exact:true}).click();
+    await expect(card).toHaveCount(0);
     expect(await stored(page)).toBe(opening);
     await expect(editor(page)).toContainText('Marlo counted the crates twice.');
     continue;
    }
-   await review.click();
-   await expect(page.getByText('Review whole-scene revision')).toBeVisible();
-   await page.getByRole('button',{name:'Accept revision',exact:true}).click();
+   await card.getByRole('button',{name:'✓ Accept',exact:true}).click();
    await expect.poll(()=>stored(page)).toBe('The ferry came in late, as it always did.\n\nMARLO COUNTED THE CRATES TWICE.\n');
+   await expect(card).toHaveCount(0);
   }
   const calls=await providerCalls(page);
   expect(calls.map(c=>[c.kind,c.notesOnly,c.target?.selectedText])).toEqual([['revise',false,'Marlo counted the crates twice.'],['revise',false,'Marlo counted the crates twice.']]);
@@ -286,10 +310,10 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await page.keyboard.press('ControlOrMeta+Slash');
   const sheet=page.locator('.help-sheet');
   await expect(sheet).toBeVisible();
-  for(const name of ['Save now','Undo / redo','Ask Heinlein about selection','Revise selection','Add note to selection','Have Heinlein address notes'])await expect(sheet).toContainText(name);
+  for(const name of ['Save now','Undo / redo','Ask Heinlein about selection','Revise selection','Add note to selection','Fix my notes'])await expect(sheet).toContainText(name);
   const search=sheet.getByRole('searchbox',{name:'Find a shortcut'});
   await search.fill('note');
-  await expect(sheet.locator('.shortcut-row:visible dt')).toHaveText(['Add note to selection','Next note','Previous note','Have Heinlein address notes']);
+  await expect(sheet.locator('.shortcut-row:visible dt')).toHaveText(['Add note to selection','Next note','Previous note','Fix my notes']);
   await search.fill('zzzz');
   await expect(sheet.locator('.shortcut-row:visible')).toHaveCount(0);
   await expect(sheet.getByText(/^No shortcut matches\./)).toBeVisible();

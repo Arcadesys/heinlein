@@ -194,7 +194,7 @@ export interface NoteScope { from: number; to: number; notes: number; whole: boo
  */
 export function noteScope(text: string, selection?: {from: number; to: number}): NoteScope | string {
   const start = bodyStart(text);
-  if (start < 0) return 'Close this scene’s frontmatter (---) before asking Heinlein to address notes.';
+  if (start < 0) return 'Close this scene’s frontmatter (---) before asking Heinlein to fix your notes.';
   const inSelection = selection && selection.to > selection.from
     ? findAuthorComments(text).filter(n => n.from >= Math.max(selection.from, start) && n.to <= selection.to) : [];
   const from0 = inSelection.length ? Math.max(selection!.from, start) : start;

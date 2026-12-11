@@ -47,13 +47,14 @@ describe('standalone draft review identity',()=>{
   const second=core.requestReview.mock.calls[1][0];expect(second.repositoryId).not.toBe(first.repositoryId);expect(second.snapshots[0].source).toBe('Second independent draft');
  });
  it('opens Revisions for the draft rather than the previous project without dispatching a provider',async()=>{
-  const {draft,core}=await start(undefined,true);button('Review changes').click();await vi.waitFor(()=>expect(core.listProposals).toHaveBeenCalled());
+  const {draft,core}=await start(undefined,true);button('Changes to decide').click();await vi.waitFor(()=>expect(core.listProposals).toHaveBeenCalled());
   expect(core.listProposals.mock.calls.at(-1)).toEqual([`draft-review:${[...draft.records.values()][0].id}`]);expect(core.askQuestion).not.toHaveBeenCalled();expect(core.requestReview).not.toHaveBeenCalled();expect(core.suggestQuestionRevision).not.toHaveBeenCalled();
  });
  it('sends a selected draft revision only after explicit Send to OpenAI',async()=>{
-  const {draft,core}=await start(undefined,true);view().dispatch({selection:{anchor:0,head:5}});button('Ask Heinlein').click();await vi.waitFor(()=>expect(core.questionStatus).toHaveBeenCalled());await settle();
-  const question=button('Revise').closest('[aria-label="Drafting questions"]')!.querySelector<HTMLTextAreaElement>('[aria-label="Your drafting question"]')!;question.value='Suggest a clearer opening';question.dispatchEvent(new Event('input'));await settle();
-  expect(core.suggestQuestionRevision).not.toHaveBeenCalled();expect(core.askQuestion).not.toHaveBeenCalled();expect(button('Revise').disabled).toBe(false);button('Revise').click();await vi.waitFor(()=>expect(core.suggestQuestionRevision).toHaveBeenCalledOnce());
+  const {draft,core}=await start(undefined,true);view().dispatch({selection:{anchor:0,head:5}});document.querySelector<HTMLButtonElement>('.heinlein-launch')!.click();document.querySelector<HTMLButtonElement>('.heinlein-door [data-choice="ask"]')!.click();await vi.waitFor(()=>expect(core.questionStatus).toHaveBeenCalled());await settle();
+  document.querySelector<HTMLButtonElement>('.heinlein-verb[data-verb="revise"]')!.click();await settle();
+  const question=document.querySelector<HTMLButtonElement>('[data-send="revise"]')!.closest('[aria-label="Drafting questions"]')!.querySelector<HTMLTextAreaElement>('[aria-label="Your drafting question"]')!;question.value='Suggest a clearer opening';question.dispatchEvent(new Event('input'));await settle();
+  expect(core.suggestQuestionRevision).not.toHaveBeenCalled();expect(core.askQuestion).not.toHaveBeenCalled();expect(document.querySelector<HTMLButtonElement>('[data-send="revise"]')!.disabled).toBe(false);document.querySelector<HTMLButtonElement>('[data-send="revise"]')!.click();await vi.waitFor(()=>expect(core.suggestQuestionRevision).toHaveBeenCalledOnce());
   const args=core.suggestQuestionRevision.mock.calls[0] as unknown as [unknown,unknown,unknown];expect(args[2]).toMatchObject({repositoryId:`draft-review:${[...draft.records.values()][0].id}`,path:'draft.md',sourceHash:hash(source),selectedText:'Exact'});expect(view().state.doc.toString()).toBe(source);expect(core.applyProposalReview).not.toHaveBeenCalled();
  });
  it('keeps draft agents beside a wide writer and re-enables review after keeping edited text',async()=>{
@@ -86,7 +87,7 @@ describe('standalone draft review identity',()=>{
    return {receipt:{id:'receipt',kind:'apply',status:'completed',proposalId:proposal.proposalId,path:proposal.path,baseHash:proposal.baseHash,replacementHash:proposal.replacementHash,diffHash:proposal.diffHash,origin,parentReceiptId:null,message:null,createdAtMs:1,revertAvailable:true},warning:null};
   });
   const read=vi.spyOn(core,'readDocument'),save=vi.spyOn(core,'saveDocument');
-  button('Review changes').click();await vi.waitFor(()=>expect(button('Accept')).toBeDefined());expect(core.applyProposalReview).not.toHaveBeenCalled();button('Accept').click();await vi.waitFor(()=>expect(view().state.doc.toString()).toBe(replacement));
+  button('Changes to decide').click();await vi.waitFor(()=>expect(button('Accept')).toBeDefined());expect(core.applyProposalReview).not.toHaveBeenCalled();button('Accept').click();await vi.waitFor(()=>expect(view().state.doc.toString()).toBe(replacement));
   expect(core.applyProposalReview).toHaveBeenCalledOnce();expect(draft.calls.filter(c=>c.kind==='refresh')).toHaveLength(1);expect(save).not.toHaveBeenCalled();expect(read).not.toHaveBeenCalled();expect(core.requestReview).not.toHaveBeenCalled();
  });
 

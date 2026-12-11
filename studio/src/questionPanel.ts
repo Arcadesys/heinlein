@@ -310,7 +310,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
   const streamingLabel = el('h4', 'OpenAI · Streaming answer');
   const streamingText = preview('', 'Live answer preview');
   streaming.setAttribute('aria-busy', 'false'); streaming.append(streamingLabel, streamingText);
-  const lifetime = el('p', 'Questions and answers are saved on this Mac for this project, account and model, including across scene changes and app restarts. The latest 100 turns are retained within 512 KB. Only recent messages that fit the request limit are sent. Exact scene snapshots and revision targets are not stored in chat history; saved revision proposals remain in Review changes. Clear conversation removes this saved chat.', 'muted');
+  const lifetime = el('p', 'Questions and answers are saved on this Mac for this project, account and model, including across scene changes and app restarts. The latest 100 turns are retained within 512 KB. Only recent messages that fit the request limit are sent. Exact scene snapshots and revision targets are not stored in chat history; saved revision proposals remain in Changes to decide. Clear conversation removes this saved chat.', 'muted');
   const settings = el('details', '', 'question-settings'); settings.append(el('summary', 'Connection & conversation details'), connection, auth, guidance, count, historyDetails, disclosure, lifetime, reset);
   const welcome = el('section', '', 'question-welcome'); welcome.append(el('h4', 'A second pair of eyes'), el('p', 'Explore an idea, work through a scene, or ask what a reader might notice.'));
   const starters = el('div', '', 'question-starters');
@@ -381,6 +381,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
       chatgptOnly = [steps, privacy, addAccount, signOut, usage];
       connectionArea.prepend(accountCard);
       for (const verbButton of [askButton, suggestButton]) {
+        verbButton.dataset.send = verbButton === askButton ? 'ask' : 'revise';
         const label = el('span', verbButton.textContent ?? '', 'heinlein-send-label'); verbButton.replaceChildren(label);
         const shortcut = el('kbd', /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘↵' : 'Ctrl+↵', 'heinlein-shortcut'); shortcut.setAttribute('aria-hidden', 'true'); verbButton.append(shortcut);
         verbButton.setAttribute('aria-keyshortcuts', 'Meta+Enter Control+Enter');
@@ -436,7 +437,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
       if (activePassage && !passageStale(activePassage)) hooks.passages?.select(activePassage.scene.from, activePassage.scene.to);
       mode.value = 'revision'; mode.dispatchEvent(new Event('change'));
     }
-    status.textContent = notesBox.checked ? 'Heinlein will address the notes in this passage and change nothing else. Add anything else it should know, or send as is. Nothing is sent until you choose to.' : 'Address my notes is off. Write what you want to ask or change.';
+    status.textContent = notesBox.checked ? 'Heinlein will address the notes in this passage and change nothing else. Add anything else it should know, or send as is. Nothing is sent until you choose to.' : 'Fix my notes is off. Write what you want to ask or change.';
     update();
   });
   mode.addEventListener('change', () => {
@@ -796,7 +797,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     const problem = outgoingProblem();
     if (problem) {status.textContent = problem; update(); return;}
     if (!globalThis.crypto?.randomUUID) {status.textContent = 'A secure request identifier is unavailable. Reopen Studio before sending.'; return;}
-    if (addressingNotes() && mode.value !== 'revision') {status.textContent = 'Address my notes needs Revise. Choose Revise, then send.'; update(); return;}
+    if (addressingNotes() && mode.value !== 'revision') {status.textContent = 'Fixing notes needs Revise. Choose Revise, then send.'; update(); return;}
     const revising = mode.value === 'revision'; const capturedContext = contextVersion;
     const notesOnly = revising && (addressingNotes() || question.value === ADDRESS_NOTES_QUESTION);
     const request: QuestionRequest = {requestId: crypto.randomUUID(), question: outgoingQuestion(), context, history: outgoingHistory(), ...(notesOnly ? {notesOnly: true} : {})};
@@ -859,11 +860,14 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     return revisionProblem(revision.snapshot, reviewing);
   }
   /** The newest undecided revision, shown on the page so the writer decides where the words live. */
-  let inlineShown: Revision | null = null;
+  let inlineShown: Revision | null = null; let lastInline: Parameters<typeof showInline>[0] = null;
   function showInline(latest: {turn: Turn; revision: Revision; run: (presenter?: (view: ProposalReview) => Promise<boolean>) => void; keep: () => void; section: HTMLElement} | null) {
     if (!hooks.inlineRevision) return;
     const revision = latest && !latest.revision.rejected && !latest.revision.busy && !revisionGuard(latest.revision) ? latest.revision : null;
     if (!revision || !latest) {if (inlineShown) {inlineShown = null; hooks.inlineRevision(null);} return;}
+    // A result that finishes while Heinlein is closed waits behind its passage marker: the page
+    // never reflows under the writer unasked. Opening Heinlein again puts it on the page.
+    if (element.hidden && inlineShown !== revision) return;
     const snapshot = revision.snapshot;
     // Accept on the page skips the second look only when the saved proposal is exactly the change shown here.
     const shownHere = (view: ProposalReview) => view.baseText.slice(snapshot.from, snapshot.to) === snapshot.selectedText &&
@@ -930,7 +934,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
       if (integrated) section.append(details);
       transcript.append(section);
     });
-    if (unified) showInline(latestInline);
+    lastInline = latestInline; if (unified) showInline(latestInline);
   }
   function passageStale(passage: Passage) {
     const current = hooks.current(); const binding = hooks.selectionState?.();
@@ -1017,7 +1021,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     if (disposed) return;
     if (!element.hidden) {question.focus({preventScroll: true}); return;}
     const current = hooks.current(); if (!current) return;
-    if (integrated && session === current.repositoryId && sessionPath === current.path) {element.hidden = false; hooks.visibilityChanged?.(true); presentation(); update(); if (!fullReviewCancel) question.focus({preventScroll: true}); return;}
+    if (integrated && session === current.repositoryId && sessionPath === current.path) {element.hidden = false; hooks.visibilityChanged?.(true); presentation(); update(); if (unified) showInline(lastInline); if (!fullReviewCancel) question.focus({preventScroll: true}); return;}
     if (integrated && session) close();
     session = current.repositoryId; sessionPath = current.path; element.hidden = false; hooks.visibilityChanged?.(true); update();
     question.focus({preventScroll: true}); void checkStatus();
@@ -1064,7 +1068,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
       if (mode.value !== 'revision' && !mode.disabled) { mode.value = 'revision'; mode.dispatchEvent(new Event('change')); }
       if (mode.value !== 'revision' || !target) return false;
       notesBox.checked = true; if (question.value === ADDRESS_NOTES_QUESTION) question.value = ''; update();
-      status.textContent = 'Address my notes is on. Heinlein may change only the paragraphs you annotated. Add anything else it should know, or send as is. Nothing is sent until you send it.';
+      status.textContent = 'Fix my notes is on. Heinlein may change only the paragraphs you annotated. Add anything else it should know, or send as is. Nothing is sent until you send it.';
       const go = [suggestButton, send].find(node => node.isConnected && !node.hidden && !node.disabled); go?.focus({preventScroll: true});
       return true;
     },

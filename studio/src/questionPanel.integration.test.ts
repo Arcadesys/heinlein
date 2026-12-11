@@ -27,13 +27,18 @@ function core() {
 let desiredResponse: 'ask' | 'revision' = 'ask';
 /** Accessible-ish name: aria-label, else text without aria-hidden decoration such as the Ask shortcut hint. */
 const nameOf = (node: Element) => node.getAttribute('aria-label') ?? [...node.childNodes].filter(child => !(child instanceof Element && child.getAttribute('aria-hidden') === 'true')).map(child => child.textContent).join('');
-function button(label: string) {if(label==='Send to OpenAI')label=desiredResponse==='revision'?'Revise':'Ask';if(label==='Return to writing'||label==='Collapse')label='Close Heinlein';if(label==='Questions'||label==='Ask Heinlein about selection')label='Heinlein';// Both Heinlein views carry the shared header, so a hidden Review's identical controls come last.
-  const found = [...document.querySelectorAll('button')].sort((a, b) => Number(Boolean(a.closest('.heinlein-review-panel[hidden]'))) - Number(Boolean(b.closest('.heinlein-review-panel[hidden]')))).find(node => nameOf(node) === label || label==='Heinlein' && node.textContent?.startsWith('Ask Heinlein') && !node.textContent?.includes('Review')); if (!found) throw new Error(`Missing ${label}`); return found;}
+function button(label: string) {if(label==='Send to OpenAI')label=desiredResponse==='revision'?'Revise':'Ask';if(label==='Return to writing'||label==='Collapse')label='Close Heinlein';if(label==='Questions'||label==='Ask Heinlein about selection')label='Heinlein';
+  // The one visible send button changes its words with the scope, so find it by its verb.
+  const fixed = label==='Heinlein' ? document.querySelector<HTMLButtonElement>('.heinlein-launch') : label==='Ask'||label==='Revise' ? document.querySelector<HTMLButtonElement>(`button[data-send="${label==='Ask'?'ask':'revise'}"]`) : null; if (fixed) return fixed;
+  // Both Heinlein views carry the shared header, so a hidden Review's identical controls come last.
+  const found = [...document.querySelectorAll('button')].sort((a, b) => Number(Boolean(a.closest('.heinlein-review-panel[hidden]'))) - Number(Boolean(b.closest('.heinlein-review-panel[hidden]')))).find(node => nameOf(node) === label); if (!found) throw new Error(`Missing ${label}`); return found;}
 const view = () => EditorView.findFromDOM(document.querySelector('.cm-editor') as HTMLElement)!;
 const panel = () => document.querySelector<HTMLElement>('[aria-label="Drafting questions"]')!;
 function question(value: string) {const input = document.querySelector<HTMLTextAreaElement>('[aria-label="Your drafting question"]')!; input.value = value; input.dispatchEvent(new Event('input', {bubbles: true}));}
 async function start(bridge: LocalCore) {app = mountStudio(document.body, bridge); await app.selectRepository(async () => session); await app.showDocument('scene.md');}
-async function open() {button('Questions').click(); await vi.waitFor(() => expect(button('Recheck OpenAI setup').disabled).toBe(false));}
+/** The Heinlein button asks what you want help with; Ask a question opens the panel. */
+function choose(choice: 'ask' | 'revise' | 'notes' | 'review') {document.querySelector<HTMLButtonElement>(`.heinlein-door [data-choice="${choice}"]`)!.click();}
+async function open() {button('Questions').click(); choose('ask'); await vi.waitFor(() => expect(button('Recheck OpenAI setup').disabled).toBe(false));}
 async function highlight(from: number, to: number) {
   vi.spyOn(view().dom, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 20, 600, 500));
   vi.spyOn(view(), 'coordsAtPos').mockReturnValue({top: 200, bottom: 220, left: 200, right: 201});
@@ -170,7 +175,7 @@ async function beginRevision(bridge: LocalCore) {
   await start(bridge); const source = view().state.doc.toString(); const from = source.indexOf('🐺');
   await highlight(from, source.indexOf('\nLast')); await open(); responseMode('revision'); question('Suggest a clearer passage');
 }
-async function suggested() {button('Send to OpenAI').click(); await vi.waitFor(() => expect([...document.querySelectorAll('button')].some(node => node.textContent === 'Review changes…')).toBe(true));}
+async function suggested() {button('Send to OpenAI').click(); await vi.waitFor(() => expect([...document.querySelectorAll('button')].some(node => node.textContent === 'Compare whole scene…')).toBe(true));}
 
 describe('Studio attributed revision workflow', () => {
   it('uses only the exact saved selection and requires whole-scene review then native author confirmation', async () => {
@@ -179,7 +184,7 @@ describe('Studio attributed revision workflow', () => {
     const args = bridge.suggestQuestionRevision.mock.calls[0] as unknown as [QuestionRequest, unknown, {selectedText: string; fromUtf8: number; toUtf8: number}];
     expect(args[0].context).toBe(''); expect(args[0].history).toEqual([]); expect(args[2].selectedText).toBe('🐺 passage.');
     expect(args[2].fromUtf8).toBe(new TextEncoder().encode(original.slice(0, original.indexOf('🐺'))).length);
-    expect(view().state.doc.toString()).toBe(original.replace(/\r\n/g, '\n')); button('Review changes…').click();
+    expect(view().state.doc.toString()).toBe(original.replace(/\r\n/g, '\n')); button('Compare whole scene…').click();
     await vi.waitFor(() => expect(document.querySelector<HTMLElement>('[aria-label="Review whole-scene revision"]')?.hidden).toBe(false));
     const dialog = document.querySelector('[aria-label="Review whole-scene revision"]')!;
     expect(dialog.textContent).toContain('Native OpenAI suggestion'); expect(dialog.textContent).not.toContain('Unverified local MCP client'); expect(dialog.textContent).toContain('not authenticated authorship');
@@ -194,7 +199,7 @@ describe('Studio attributed revision workflow', () => {
     expect(view().state.readOnly).toBe(false); [...panel().querySelectorAll<HTMLButtonElement>('button')].find(node => node.getAttribute('aria-label') === 'Close Heinlein')!.click(); view().dispatch({changes: {from: view().state.doc.length, insert: '!'}}); await app!.saveCurrent();
     expect(bridge.saveDocument).toHaveBeenCalledTimes(1); const request = bridge.suggestQuestionRevision.mock.calls[0][0];
     result.resolve({requestId: request.requestId, text: 'Stale explanation remains readable', model: 'mock-model', incomplete: false, proposalId: 'proposal', replacementText: 'new passage.'});
-    await vi.waitFor(() => expect(panel().textContent).toContain('Stale explanation')); expect(button('Review changes…').disabled).toBe(true); expect(bridge.applyProposalReview).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(panel().textContent).toContain('Stale explanation')); expect(button('Compare whole scene…').disabled).toBe(true); expect(bridge.applyProposalReview).not.toHaveBeenCalled();
     button('Keep mine').click(); await vi.waitFor(() => expect(bridge.rejectProposal).toHaveBeenCalledWith(session.id, 'proposal'));
   });
   it('blocks dirty targets without saving and allows switching back to ordinary advice', async () => {
@@ -205,8 +210,8 @@ describe('Studio attributed revision workflow', () => {
   it('invalidates a suggested revision after edit then undo even when exact source is restored', async () => {
     const bridge = await revisionCore(); await beginRevision(bridge); await suggested(); const selected = view().state.selection;
     view().dispatch({changes: {from: view().state.doc.length, insert: '!'}}); button('Undo').click(); view().dispatch({selection: selected});
-    expect(view().state.doc.toString()).toBe(original.replace(/\r\n/g, '\n')); expect(button('Review changes…').disabled).toBe(true);
-    button('Review changes…').click(); expect(bridge.reviewProposal).not.toHaveBeenCalled(); expect(bridge.applyProposalReview).not.toHaveBeenCalled();
+    expect(view().state.doc.toString()).toBe(original.replace(/\r\n/g, '\n')); expect(button('Compare whole scene…').disabled).toBe(true);
+    button('Compare whole scene…').click(); expect(bridge.reviewProposal).not.toHaveBeenCalled(); expect(bridge.applyProposalReview).not.toHaveBeenCalled();
   });
   it('awaits native dirty synchronization before recapturing and invalidates a moved selection', async () => {
     const bridge = await revisionCore(); await beginRevision(bridge); const waiting = deferred<void>();
@@ -219,13 +224,13 @@ describe('Studio attributed revision workflow', () => {
   });
   it('rechecks exact editor revision after loading native review and never promotes late programmatic changes', async () => {
     const bridge = await revisionCore(); await beginRevision(bridge); await suggested(); const waiting = deferred<Awaited<ReturnType<typeof bridge.reviewProposal>>>(); const review = await bridge.reviewProposal(); bridge.reviewProposal.mockClear(); bridge.reviewProposal.mockReturnValueOnce(waiting.promise);
-    button('Review changes…').click(); await vi.waitFor(() => expect(bridge.reviewProposal).toHaveBeenCalledTimes(1));
+    button('Compare whole scene…').click(); await vi.waitFor(() => expect(bridge.reviewProposal).toHaveBeenCalledTimes(1));
     view().dispatch({changes: {from: view().state.doc.length, insert: ' late edit'}}); waiting.resolve(review);
     await vi.waitFor(() => expect(bridge.cancelProposalReview).toHaveBeenCalledWith(session.id, 'review'));
     expect(document.querySelector<HTMLElement>('[aria-label="Review whole-scene revision"]')?.hidden).toBe(true); expect(bridge.applyProposalReview).not.toHaveBeenCalled(); expect(view().state.doc.toString()).toContain('late edit');
   });
   it('retains the captured passage when the caret moves before native confirmation', async () => {
-    const bridge = await revisionCore(); await beginRevision(bridge); await suggested(); button('Review changes…').click();
+    const bridge = await revisionCore(); await beginRevision(bridge); await suggested(); button('Compare whole scene…').click();
     await vi.waitFor(() => expect(document.querySelector<HTMLElement>('[aria-label="Review whole-scene revision"]')?.hidden).toBe(false));
     view().dispatch({selection: {anchor: 0, head: 3}}); button('Accept revision').click();
     await vi.waitFor(() => expect(bridge.cancelProposalReview).toHaveBeenCalledWith(session.id, 'review')); expect(bridge.applyProposalReview).toHaveBeenCalledTimes(1); expect(bridge.saveDocument).not.toHaveBeenCalled();
@@ -235,7 +240,7 @@ describe('Studio attributed revision workflow', () => {
     const receipt = await bridge.rejectProposal.getMockImplementation()!();
     const savedReceipt = structuredClone(receipt); Object.freeze(receipt.origin); Object.freeze(receipt);
     await start(bridge); const source = view().state.doc.toString();
-    const revisions = () => document.querySelector<HTMLElement>('[aria-label="Review changes"]')!;
+    const revisions = () => document.querySelector<HTMLElement>('[aria-label="Changes to decide"]')!;
     const assertReceipt = () => {
       const item = revisions().querySelector('.proposal-receipt')!;
       expect(item).not.toBeNull();
@@ -247,7 +252,7 @@ describe('Studio attributed revision workflow', () => {
       expect(bridge.rejectProposal).toHaveBeenCalledExactlyOnceWith(session.id, 'proposal');
       expect(bridge.saveDocument).not.toHaveBeenCalled(); expect(bridge.applyProposalReview).not.toHaveBeenCalled();
     };
-    button('Review changes').click(); await vi.waitFor(() => expect(revisions()).not.toBeNull());
+    button('Changes to decide').click(); await vi.waitFor(() => expect(revisions()).not.toBeNull());
     expect(revisions().textContent).toContain('Native OpenAI suggestion'); button('Keep mine').click();
     await vi.waitFor(() => expect(revisions().querySelector('.revision-count')?.textContent).toBe('All decided'));
     // Deciding keeps To decide selected; the immutable receipt belongs in Done.
@@ -256,7 +261,7 @@ describe('Studio attributed revision workflow', () => {
     button('Done 1').click(); expect(button('Done 1').getAttribute('aria-pressed')).toBe('true'); assertReceipt();
     [...revisions().querySelectorAll<HTMLButtonElement>('button')].find(node => node.textContent === 'Close')!.click();
     expect(revisions()).toBeNull();
-    bridge.listProposals.mockResolvedValue({pending: [], receipts: [receipt]} as never); button('Review changes').click();
+    bridge.listProposals.mockResolvedValue({pending: [], receipts: [receipt]} as never); button('Changes to decide').click();
     await vi.waitFor(() => expect(revisions()?.querySelector('.proposal-receipt')?.textContent).toContain('Receipt: receipt'));
     expect(button('Done 1').getAttribute('aria-pressed')).toBe('true'); assertReceipt();
   });

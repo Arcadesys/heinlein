@@ -131,6 +131,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   const readingDocuments = new Set<string>();
   let currentChapter: AssembledChapter | null = null;
   let questionButton: HTMLButtonElement | null = null;
+  let inlineRevisionKey = '';
   let selectionAsk: ReturnType<typeof createSelectionAskAction> | null = null;
   let noteHint: ReturnType<typeof createSelectionHint> | null = null;
   let selectionCaptureVersion = 0; let selectionCapturePending = false;
@@ -907,7 +908,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   }
 
   standalone=createStandaloneDrafts(core,{root,parent:preview,dirty:value=>{if(value)edits++;setDirty(value);},
-    stateChanged:updateSaveState,ask:()=>{void openHeinlein('passage');},review:()=>{void openHeinlein('scene');},
+    stateChanged:updateSaveState,ask:()=>openHelp(),review:()=>{void openHeinlein('scene');},
     editorReady:view=>{view.view.dispatch({effects:StateEffect.appendConfig.of(reviewMarks())});},sync:()=>dirtySync,leave:allowLeave,modeChanged:active=>{sharingEvidence=null;sharingGeneration++;root.classList.toggle('standalone-writing',active);if(chromeReady){proposalsEntry.hidden=!Boolean(core.listProposals);if(active)threadSidebar.render();renderPill();renderOrigin();if(active&&navigation.visible())void openDrafting();}},beforeMount:()=>{
     documentTabs.clear();reference.clear();threadScopeOverride=null;threadContext=null;
     proposals.clear();threadSidebar.render();
@@ -1046,8 +1047,9 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     const tabs=el('div','','heinlein-tabs heinlein-verbs');tabs.setAttribute('role','group');tabs.setAttribute('aria-label','What should Heinlein do?');
     for (const [verb,label,detail] of [['ask','Ask','Advice only. Nothing changes.'],['revise','Revise','Proposes an edit. You decide.'],['review','Review','Reviewers read it and list fixes.']] as const) {
       const tab=button('',()=>{void (verb==='review'?openHeinlein('scene'):openHeinlein('passage',verb==='revise'?'revision':'ask'));},'heinlein-verb');
-      tab.dataset.verb=verb;tab.append(el('span',label,'heinlein-verb-name'),el('span',detail,'heinlein-verb-detail'));
-      tab.setAttribute('aria-label',`${label}: ${detail}`);tab.setAttribute('aria-pressed',String(verb===active));tabs.append(tab);
+      // The visible words are the name ("Ask Advice only. Nothing changes."), so speech and sight agree.
+      tab.dataset.verb=verb;tab.append(el('span',label,'heinlein-verb-name'),' ',el('span',detail,'heinlein-verb-detail'));
+      tab.setAttribute('aria-pressed',String(verb===active));tabs.append(tab);
     }
     return tabs;
   }
@@ -1074,11 +1076,14 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     // Decide on the page: the newest Revise result shows in the open scene, where its words live.
     inlineRevision: revision => {
       const writer = editor;
-      if (!revision) {writer?.setInlineRevision(null); return false;}
+      if (!revision) {writer?.setInlineRevision(null); inlineRevisionKey = ''; return false;}
       if (!writer || opened?.path !== revision.path || readingActive() || standalone?.active) return false;
-      const showing = writer.setInlineRevision(revision);
+      // Details brings Heinlein back beside the page, even after it stepped aside below.
+      const showing = writer.setInlineRevision({...revision, details: () => {void openHeinlein('passage').then(() => revision.details());}});
       // When Heinlein covers the page, step aside so the change can be read and decided where it sits.
-      if (showing && root.querySelector('.conversation-rail-dialog[open]')) queueMicrotask(() => {
+      // Only a newly arrived change steps aside; reopening Heinlein to read the details keeps it open.
+      const key = `${revision.path}\0${revision.from}\0${revision.to}\0${revision.replacement}`; const fresh = key !== inlineRevisionKey; inlineRevisionKey = key;
+      if (showing && fresh && root.querySelector('.conversation-rail-dialog[open]')) queueMicrotask(() => {
         chatRail.hide(); writer.view.dispatch({selection: {anchor: writer.view.state.selection.main.head}});
         requestAnimationFrame(() => writer.view.dom.querySelector('.cm-inline-revision-card')?.scrollIntoView({block: 'nearest'}));
         status.textContent = 'Heinlein’s revision is on the page. Accept it, or keep your words.'; status.classList.remove('error');
@@ -1094,7 +1099,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
         const selected = draftingSelectionState();
         const fresh = selected && !selectionQuestionAvailability(selected) && !available.some(item => item.from === selected.from && item.to === selected.to);
         const markers = available.map(item => ({...item, open: () => draftingQuestions?.activatePassage(item.id)}));
-        if (fresh && selected) markers.push({id: 'new-selection', from: selected.from, to: selected.to, label: 'Heinlein', active: false, stale: false, open: () => openHelp()});
+        if (fresh && selected) markers.push({id: 'new-selection', from: selected.from, to: selected.to, label: 'Get help from Heinlein', active: false, stale: false, open: () => openHelp()});
         const signature = JSON.stringify(markers.map(({id, from, to, label, active}) => [id, from, to, label, active]));
         if (signature !== questionMarkerSignature) {questionMarkerSignature = signature; target.setPassages(markers);}
         const asking = draftingQuestions.activity() === 'Asking…'; const suggestions = items.filter(item => /suggestion/.test(item.label)).length;
@@ -1369,9 +1374,9 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   }
   /** "Address notes" with a live note count; text only, so the manuscript never reflows. */
   function addressNotesButton(view: EditorView) {
-    const action = button('Address notes', () => { void addressNotes(); }, 'source-only address-notes-action');
-    action.title = 'Have Heinlein address notes: revise only what your notes ask for. Nothing is sent until you send it, and you review the change before it replaces your text.';
-    const refresh = () => { const count = findAuthorComments(view.state.doc.toString()).length; action.textContent = count ? `Address ${count} note${count === 1 ? '' : 's'}` : 'Address notes'; action.setAttribute('aria-label', `Have Heinlein address notes. ${count} note${count === 1 ? '' : 's'} in this ${view === chapterEditor?.view ? 'chapter' : 'scene'}.`); };
+    const action = button('Fix my notes', () => { void addressNotes(); }, 'source-only address-notes-action');
+    action.title = 'Fix my notes: Heinlein revises only what your notes ask for. Nothing is sent until you send it, and you review the change before it replaces your text.';
+    const refresh = () => { const count = findAuthorComments(view.state.doc.toString()).length; action.textContent = count ? `Fix ${count} note${count === 1 ? '' : 's'}` : 'Fix my notes'; action.setAttribute('aria-label', `Fix my notes with Heinlein. ${count} note${count === 1 ? '' : 's'} in this ${view === chapterEditor?.view ? 'chapter' : 'scene'}.`); };
     view.dispatch({effects: StateEffect.appendConfig.of(EditorView.updateListener.of(update => { if (update.docChanged) refresh(); }))});
     refresh(); return action;
   }
@@ -1402,7 +1407,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       describe: () => aiConnected() ? 'Get advice on this passage. Nothing changes.' : 'Connect Claude or ChatGPT, then get advice. Nothing is sent yet.'});
     if (options.revise) actions.push({label: 'Revise', keys: formatKeys('⌘⇧J'), description: 'Heinlein proposes an edit. You accept or reject it.', run: options.revise, when: aiConnected});
     actions.push({label: 'Add note', keys: formatKeys('⌘⌥M'), description: 'Leave a note for Heinlein. Never exported.', run: () => addNote()});
-    if (options.canAddress) actions.push({label: 'Address notes', keys: formatKeys('⌘⌥⇧M'), description: 'Revise only what your notes here ask for.', run: () => { void addressNotes(); }, shows: selected => findAuthorComments(selected).length > 0});
+    if (options.canAddress) actions.push({label: 'Fix my notes', keys: formatKeys('⌘⌥⇧M'), description: 'Heinlein changes only what your notes here ask for.', run: () => { void addressNotes(); }, shows: selected => findAuthorComments(selected).length > 0});
     noteHint = createSelectionHint(view, {actions,
       available: () => !disposed && !readingActive() && !selecting && !structuralBusy && !proposalBusy && !document.querySelector('dialog[open]')});
   }
@@ -2031,7 +2036,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       Boolean(editor || chapterEditor) && {key: 'previous-note', label: 'Previous note', sub: 'Jump to the previous red-pen note', right: formatKeys('⌘⌥↑'), run: () => stepMark(-1)},
       Boolean(editor || chapterEditor) && {key: 'margin-notes', label: (editor ?? chapterEditor) && !notesExpanded((editor ?? chapterEditor)!.view.state) ? 'Expand notes in the margin' : 'Collapse notes to the margin', sub: 'Show each note’s words, or just its numbered circle', run: () => { const writer = editor ?? chapterEditor; if (writer) toggleMarginNotes(writer.view); }},
       Boolean(editor || chapterEditor) && {key: 'note-markup', label: (editor ?? chapterEditor) && showingMarkup((editor ?? chapterEditor)!.view.state) ? 'Put notes back in the margin' : 'Show note markup inline', sub: 'See the {== ==} and {>> <<} marks in your text', run: toggleMarkup},
-      Boolean(editor || chapterEditor) && !standalone?.active && {key: 'address-notes', label: 'Have Heinlein address notes', sub: 'Revise only what your notes ask for. You review the change first', right: formatKeys('⌘⌥⇧M'), run: () => { void addressNotes(); }},
+      Boolean(editor || chapterEditor) && !standalone?.active && {key: 'address-notes', label: 'Fix my notes', sub: 'Heinlein changes only what your notes ask for. You decide on each change', right: formatKeys('⌘⌥⇧M'), run: () => { void addressNotes(); }},
       Boolean(editor) && {key: 'split', label: 'Split scene at cursor', sub: 'Previews before anything moves', right: formatKeys('⌘⇧B'), run: splitAtCursor},
       Boolean(repository && !standalone?.active) && {key: 'new-scene', label: 'New scene', sub: 'Opens Add scene or manuscript setup', run: () => { void newWriting(); }},
       proposals.supported && Boolean(repository||standalone?.active) && {key: 'proposals', label: 'Changes to decide', sub: 'All external and in-app revisions with before/after diffs', run: () => { void openRevisions(); }},
@@ -2061,9 +2066,10 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   // Cmd/Ctrl+J: capture a highlighted passage, otherwise open or close Questions.
   /** The one door: what do you want help with? Shortcuts skip it. */
   function openHelp() {
-    if (refuseReferenceAction() || refuseReadingAction()) return;
+    if (refuseReferenceAction()) return;
+    // Reading view has no editing selection, so there the choices are about the whole scene.
     const writer = activeWriter(); const text = writer?.view.state.doc.toString() ?? '';
-    const range = writer?.view.state.selection.main; const picked = range && !range.empty && writer?.view.state.selection.ranges.length === 1 ? text.slice(range.from, range.to) : '';
+    const range = writer?.view.state.selection.main; const picked = !readingActive() && range && !range.empty && writer?.view.state.selection.ranges.length === 1 ? text.slice(range.from, range.to) : '';
     const count = (value: string) => {const n = value.trim() ? value.trim().split(/\s+/).length : 0; return `${n.toLocaleString()} word${n === 1 ? '' : 's'}`;};
     const quote = picked.replace(/\s+/g, ' ').trim(); const short = quote.length > 60 ? `${quote.slice(0, 57)}…` : quote;
     const notes = editor && !standalone?.active ? findAuthorComments(text).length : 0;
@@ -2072,7 +2078,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       using: picked ? `Highlighted words · “${short}” · ${count(picked)}` : `This scene · ${count(text)}`,
       cancel: () => focusWriterView(),
       choices: [
-        {id: 'ask', title: 'Ask a question', keys: formatKeys('⌘J'), detail: `Get advice about ${picked ? 'these words' : 'this scene'}. Nothing in your writing changes.`, run: () => {if (picked) void askDraftingSelection(); else void openHeinlein('passage', 'ask');}},
+        {id: 'ask', title: 'Ask a question', keys: formatKeys('⌘J'), detail: `Get advice about ${picked ? 'these words' : 'this scene'}. Nothing in your writing changes.`, run: () => {void openHeinlein('passage', 'ask');}},
         {id: 'revise', title: 'Revise these words', keys: formatKeys('⌘⇧J'), detail: 'Heinlein proposes a rewrite. You see old and new on the page, then accept or keep yours.',
           unavailable: !picked ? 'Highlight the words you want revised first.' : !ai ? 'Connect Claude or ChatGPT first. Choose Ask to set it up.' : null, run: suggestRevisionForSelection},
         ...(notes ? [{id: 'notes' as const, title: `Fix my notes (${notes})`, keys: formatKeys('⌘⌥⇧M'), detail: 'Heinlein changes only what your notes ask for. The notes you accept are removed.',
@@ -2580,7 +2586,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       const askSelection = button('Ask about selection', () => sourceAction(()=>{ void questions?.open(); }), 'source-only');
       askSelection.setAttribute('aria-haspopup', 'dialog');
       askSelection.title = 'Prepare a question for manual copy/paste into Claude, ChatGPT or another assistant';
-      questionButton = button('Heinlein', () => writerAction(()=>openHelp()));
+      questionButton = button('Heinlein', () => writerAction(()=>openHelp()), 'heinlein-launch');
       questionButton.setAttribute('aria-live', 'polite'); questionButton.setAttribute('aria-controls', 'drafting-questions'); questionButton.setAttribute('aria-expanded', 'false');
       questionButton.title = 'Ask Heinlein (Claude or ChatGPT) while drafting, with only the context you choose';
       const askDrafting = button('Ask Heinlein about selection', () => {void askDraftingSelection();}, 'source-only'); askDrafting.disabled = true;
@@ -2686,7 +2692,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     for (const [index, part] of assembled.parts.entries()) sources.append(button(`Open source scene ${index + 1} · ${basename(part.document.path)}`, () => { void showDocument(part.document.path); }));
     const reviewChapter = button('Review chapter', () => writerAction(() => { void reviewPanel?.reviewChapter(); }), 'primary review-chapter-action');
     reviewChapter.title = 'Runs mechanical, story/clarity, and all saved custom agents, then consolidation. Sends this chapter to your selected AI connection (Claude or ChatGPT) and model.';
-    toolbar.append(reviewChapter, button('Ask Heinlein', () => writerAction(()=>openHeinlein('scene'))), revise);
+    toolbar.append(reviewChapter, button('Heinlein', () => writerAction(()=>openHelp()), 'heinlein-launch'), revise);
     const chapterNote = button('Add note…', () => addNote(), 'source-only');
     text.replaceWith(explanation, toolbar, host, sources);
     writing.openChapter(repository?.projectKey ?? '', assembled.chapter.source, assembled.parts.map(part => part.document));

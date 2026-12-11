@@ -21,7 +21,7 @@ const button = (label: string) => {const found = [...document.querySelectorAll<H
 const view = () => EditorView.findFromDOM(document.querySelector('.cm-editor') as HTMLElement)!;
 const panel = () => document.querySelector<HTMLElement>('[aria-label="Heinlein Review"]')!;
 async function start(core: LocalCore) {app = mountStudio(document.body, core); await app.selectRepository(async () => session); await app.showDocument('scene.md');}
-async function open() {const launch=[...document.querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent?.startsWith('Ask Heinlein')&&!b.textContent?.includes('Review'))!;launch.click();button('Editor review').click(); await vi.waitFor(() => expect(panel().querySelector<HTMLElement>('.review-connection')!.dataset.state).not.toBe('checking'));}
+async function open() {document.querySelector<HTMLButtonElement>('.heinlein-launch')!.click();document.querySelector<HTMLButtonElement>('.heinlein-door [data-choice="review"]')!.click(); await vi.waitFor(() => expect(panel().querySelector<HTMLElement>('.review-connection')!.dataset.state).not.toBe('checking'));}
 beforeEach(() => {vi.stubGlobal('crypto', webcrypto); localStorage.clear(); document.body.replaceChildren(); Range.prototype.getClientRects = () => [] as unknown as DOMRectList; Range.prototype.getBoundingClientRect = () => new DOMRect();});
 afterEach(() => {app?.destroy(); app = undefined; vi.unstubAllGlobals();});
 describe('Studio Heinlein Review integration', () => {
@@ -29,7 +29,7 @@ describe('Studio Heinlein Review integration', () => {
     const core = bridge();
     await start(core); await app!.showDocument('other.md'); await open();
     const editor = view(), selection = editor.state.selection;
-    const capture = [...panel().querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.startsWith('Entire chapter…'))!;
+    const capture = [...panel().querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.startsWith('This chapter…'))!;
     expect(capture).toBeTruthy(); capture.click();
     await vi.waitFor(() => expect(panel().textContent).toContain('Entire chapter captured.'));
     expect(view()).toBe(editor); expect(view().state.selection).toBe(selection); expect(view().state.doc.toString()).toBe(original.replace(/\r\n/g, '\n'));
@@ -42,18 +42,18 @@ describe('Studio Heinlein Review integration', () => {
     const core = bridge(); await start(core); await open();
     const loading = deferred<Awaited<ReturnType<typeof core.readDocument>>>();
     core.readDocument.mockReturnValueOnce(loading.promise);
-    [...panel().querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.startsWith('Entire chapter…'))!.click();
+    [...panel().querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.startsWith('This chapter…'))!.click();
     await app!.showDocument('outside.md');
     loading.resolve({path: 'scene.md', text: original, contentHash: 'a'.repeat(64), sizeBytes: original.length, frontmatter: null, generatedCompatibility: false});
     await Promise.resolve(); await Promise.resolve();
     expect(core.requestReview).not.toHaveBeenCalled(); expect(core.saveDocument).not.toHaveBeenCalled();
     expect(panel().hidden).toBe(true); expect(view().state.readOnly).toBe(false);
-    await open(); expect(panel().textContent).not.toContain('Entire chapter…');
+    await open(); expect(panel().textContent).not.toContain('This chapter…');
   });
   it('keeps scene review available when a chapter source cannot be read', async () => {
     const core = bridge(); await start(core); await open();
     core.readDocument.mockRejectedValueOnce(new Error('A source scene is missing.'));
-    [...panel().querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.startsWith('Entire chapter…'))!.click();
+    [...panel().querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.startsWith('This chapter…'))!.click();
     await vi.waitFor(() => expect(panel().textContent).toContain('A source scene is missing.'));
     expect(core.requestReview).not.toHaveBeenCalled();
     button('Run review').click(); await vi.waitFor(() => expect(core.requestReview).toHaveBeenCalledOnce());
@@ -67,7 +67,7 @@ describe('Studio Heinlein Review integration', () => {
       {id: 'outside', title: 'Outside', path: 'outside.md', groupId: null},
     ], untrackedPaths: [], missingPaths: []})), previewDraftingChange: vi.fn(), applyDraftingChange: vi.fn(), undoDraftingChange: vi.fn()};
     app = mountStudio(document.body, native); await app.selectRepository(async () => ({...session, manifests: []})); await app.showDocument('scene.md'); await open();
-    const capture = [...panel().querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.startsWith('Entire chapter…'))!;
+    const capture = [...panel().querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.startsWith('This chapter…'))!;
     expect(capture.textContent).toContain('Chapter A'); capture.click();
     await vi.waitFor(() => expect(panel().textContent).toContain('Entire chapter captured.'));
     button('Run review').click(); await vi.waitFor(() => expect(core.requestReview).toHaveBeenCalledOnce());
@@ -77,7 +77,7 @@ describe('Studio Heinlein Review integration', () => {
   it('rejects assembled outputs in a chapter source mapping without partially replacing the scene scope', async () => {
     const core = bridge(); await start(core); await open();
     core.readDocument.mockResolvedValueOnce({path: 'scene.md', text: original, contentHash: 'a'.repeat(64), sizeBytes: original.length, frontmatter: null, generatedCompatibility: true});
-    [...panel().querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.startsWith('Entire chapter…'))!.click();
+    [...panel().querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.startsWith('This chapter…'))!.click();
     await vi.waitFor(() => expect(panel().textContent).toContain('A chapter source is unavailable or is an assembled output.'));
     expect(core.requestReview).not.toHaveBeenCalled();
     button('Run review').click(); await vi.waitFor(() => expect(core.requestReview).toHaveBeenCalledOnce());
@@ -86,7 +86,7 @@ describe('Studio Heinlein Review integration', () => {
   it('rejects disk drift rather than pairing the open editor text with a different saved hash', async () => {
     const core = bridge(); await start(core); await open();
     core.readDocument.mockResolvedValueOnce({path: 'scene.md', text: 'Changed on disk', contentHash: 'b'.repeat(64), sizeBytes: 15, frontmatter: null, generatedCompatibility: false});
-    [...panel().querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.startsWith('Entire chapter…'))!.click();
+    [...panel().querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.startsWith('This chapter…'))!.click();
     await vi.waitFor(() => expect(panel().textContent).toContain('The open source changed on disk.'));
     expect(core.requestReview).not.toHaveBeenCalled(); expect(core.saveDocument).not.toHaveBeenCalled();
     expect(view().state.doc.toString()).toBe(original.replace(/\r\n/g, '\n'));
@@ -240,7 +240,7 @@ it('a fresh review rereads the saved chapter paths without navigating or reusing
  core.requestReview.mockImplementation(async request => {saved=result(request);return saved;});
  core.getReview.mockImplementation(async()=>saved!);
  await start(core);await app!.showDocument('other.md');await open();
- [...panel().querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent?.startsWith('Entire chapter…'))!.click();
+ [...panel().querySelectorAll<HTMLButtonElement>('button')].find(b=>b.textContent?.startsWith('This chapter…'))!.click();
  await vi.waitFor(()=>expect(panel().textContent).toContain('Entire chapter captured.'));
  button('Run review').click();await vi.waitFor(()=>expect(core.requestReview).toHaveBeenCalledOnce());
  await vi.waitFor(()=>expect(button('Open review')).toBeTruthy());button('Open review').click();

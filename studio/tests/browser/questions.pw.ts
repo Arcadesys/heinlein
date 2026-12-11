@@ -25,12 +25,12 @@ async function openPassage(page:Page) {
   await expect(pane.getByRole('button',{name:'Copy as prompt…',exact:true})).toBeVisible();
   const lastControl = pane.locator('.heinlein-send-note > details > summary');await expect(lastControl).toHaveText('What will be sent');
   await lastControl.focus();await page.keyboard.press('Tab');
-  await expect(page.getByRole('button',{name:'Back to threads',exact:true})).toBeFocused();
+  await expect(page.getByRole('button',{name:'History',exact:true})).toBeFocused();
   return layout;
 }
 async function sendRevision(page:Page) {
   const pane=page.locator('.question-panel');
-  await pane.getByRole('textbox',{name:'Your drafting question'}).fill('Can this sentence feel more immediate?');await pane.getByRole('button',{name:'Revise',exact:true}).click();await expect.poll(async()=>(await state(page)).sent).toBe(1);
+  await pane.getByRole('textbox',{name:'Your drafting question'}).fill('Can this sentence feel more immediate?');await page.locator('.heinlein-verb[data-verb="revise"]:visible').click();await pane.locator('[data-send="revise"]').click();await expect.poll(async()=>(await state(page)).sent).toBe(1);
 }
 for (const zoom of [100, 200]) {
   test(`highlighting and clearing a passage keep the manuscript anchored at ${zoom}%`, {tag: '@smoke'}, async({page}, info) => {
@@ -61,7 +61,7 @@ for (const zoom of [100, 200]) {
       if (page.viewportSize()!.width > 700) {
         // CodeMirror hides its pointer-only gutters from the accessibility tree;
         // Questions and its shortcut provide the keyboard/screen reader route.
-        const chip = page.locator('.question-passage-chip[aria-label="Ask about passage at this passage"]');
+        const chip = page.locator('.question-passage-chip[aria-label="Get help from Heinlein at this passage"]');
         await expect(chip).toBeVisible();
         const box = await chip.boundingBox();
         expect(box!.width).toBeGreaterThanOrEqual(44);
@@ -84,7 +84,7 @@ for (const zoom of [100, 200]) {
 test('passage chip survives collapse, background completion, exact diff and guarded apply',{tag:'@smoke'},async({page},info)=>{
   await page.setViewportSize({width:1600,height:1000});const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
   const layout = await openPassage(page);await sendRevision(page);const pane=page.locator('.question-panel');
-  await pane.getByRole('button',{name:'Close Heinlein',exact:true}).click();await expect(page.locator('.question-passage-chip[aria-label="Asking… at this passage"]')).toBeVisible();
+  await page.locator('button[aria-label="Close Heinlein"]:visible').click();await expect(page.locator('.question-passage-chip[aria-label="Asking… at this passage"]')).toBeVisible();
   await expect.poll(()=>textLayout(page)).toEqual(layout);
   await fixture(page,'finish');await expect(page.locator('.question-passage-chip[aria-label="1 suggestion at this passage"]')).toBeVisible();expect((await state(page)).canceled).toBe(0);
   await expect.poll(()=>textLayout(page)).toEqual(layout);
@@ -94,22 +94,26 @@ test('passage chip survives collapse, background completion, exact diff and guar
   await page.screenshot({path:`/tmp/heinlein-revision-sparkle-${info.project.name}.png`});
   await expect(page.locator('.cm-content')).toBeFocused();
   await page.locator('.question-passage-chip[aria-label="1 suggestion at this passage"]').click();
-  await expect.poll(() => textLayout(page)).toEqual(layout);
+  // Opening Heinlein puts the change on the page (old struck, new marked); from then on the layout holds still.
+  const card = page.locator('.cm-inline-revision-card');await expect(card).toBeVisible();
+  const decided = await textLayout(page);
+  // Details in Heinlein brings the panel back beside the page for the word-level diff.
+  await card.getByRole('button',{name:'Details in Heinlein',exact:true}).click();await expect(pane).toBeVisible();
   await expect(pane.locator('.question-diff-chip')).toHaveCount(1);
   await pane.locator('.question-diff-chip summary').focus(); await page.keyboard.press('Enter');
   await expect(pane.locator('.question-diff-chip')).toHaveAttribute('open', '');
-  await expect.poll(() => textLayout(page)).toEqual(layout);
+  await expect.poll(() => textLayout(page)).toEqual(decided);
   await expect(pane.locator('.question-diff-chip del')).toHaveText('tapped');await expect(pane.locator('.question-diff-chip ins')).toHaveText('drummed against');
   expect((await state(page)).source).toBe((await state(page)).original);
   expect((await new AxeBuilder({page}).include('.question-panel').analyze()).violations).toEqual([]);
   await page.screenshot({path:`/tmp/heinlein-questions-${info.project.name}-wide.png`});
-  await pane.getByRole('button',{name:'Review changes…',exact:true}).click();await expect(pane.getByRole('button',{name:'Accept revision'})).toBeEnabled();
+  await pane.getByRole('button',{name:'Compare whole scene…',exact:true}).click();await expect(pane.getByRole('button',{name:'Accept revision'})).toBeEnabled();
   await expect(page.locator('dialog[open]:not(.conversation-rail-dialog)')).toHaveCount(0);await expect(pane.getByLabel('Original full scene')).toContainText('The station clock');expect((await state(page)).applied).toBe(0);
   await pane.getByRole('button',{name:'Accept revision'}).click();await expect.poll(async()=>(await state(page)).applied).toBe(1);
   expect((await state(page)).source).toContain('Rain drummed against');expect(errors).toEqual([]);
 });
 test('narrow and enlarged text retain keyboard access, diff labels and no overflow',async({page},info)=>{
-  await openPassage(page);await sendRevision(page);await fixture(page,'finish');const pane=page.locator('.question-panel');await expect(pane.getByRole('button',{name:'Review changes…',exact:true})).toBeVisible();
+  await openPassage(page);await sendRevision(page);await fixture(page,'finish');const pane=page.locator('.question-panel');await page.locator('.cm-inline-revision-card').getByRole('button',{name:'Details in Heinlein',exact:true}).click();await expect(pane.getByRole('button',{name:'Compare whole scene…',exact:true})).toBeVisible();
   await page.setViewportSize({width:1600,height:1000});await page.evaluate(()=>{document.documentElement.style.fontSize='200%';});await expect(page.locator('.conversation-rail-dialog')).toHaveJSProperty('open',true);
   expect(await pane.evaluate(node=>node.getBoundingClientRect().right)).toBeLessThanOrEqual(1600);
   await page.evaluate(()=>{document.documentElement.style.fontSize='100%';});await expect(pane).toHaveAttribute('role','region');await expect(page.locator('.conversation-rail')).toBeVisible();
@@ -119,8 +123,8 @@ test('narrow and enlarged text retain keyboard access, diff labels and no overfl
   }
   for (const zoom of ['200%', '400%']) {await page.evaluate(zoom=>{document.documentElement.style.fontSize=zoom;},zoom); expect(await pane.evaluate(node=>node.scrollWidth<=node.clientWidth+1)).toBe(true);}
   await page.evaluate(()=>{document.documentElement.style.fontSize='200%';});
-  const collapse=pane.getByRole('button',{name:'Close Heinlein',exact:true});await collapse.focus();await expect(collapse).toBeFocused();
-  const last=pane.locator('.heinlein-send-note > details > summary');await last.focus();await page.keyboard.press('Tab');await expect(page.getByRole('button',{name:'Back to threads',exact:true})).toBeFocused();await page.keyboard.press('Shift+Tab');await expect(last).toBeFocused();await collapse.focus();
+  const collapse=page.locator('button[aria-label="Close Heinlein"]:visible');await collapse.focus();await expect(collapse).toBeFocused();
+  const last=pane.locator('.heinlein-send-note > details > summary');await last.focus();await page.keyboard.press('Tab');await expect(page.getByRole('button',{name:'History',exact:true})).toBeFocused();await page.keyboard.press('Shift+Tab');await expect(last).toBeFocused();await collapse.focus();
   const size=await collapse.boundingBox();expect(size!.height).toBeGreaterThanOrEqual(44);
   expect((await new AxeBuilder({page}).include('.question-panel').analyze()).violations).toEqual([]);
   await page.screenshot({path:`/tmp/heinlein-questions-${info.project.name}-narrow.png`});
@@ -129,15 +133,15 @@ test('narrow and enlarged text retain keyboard access, diff labels and no overfl
   await page.keyboard.press('Control+j');await expect(pane).toBeVisible();await expect(pane.locator('.question-diff-chip summary')).toContainText('drummed');
 });
 test('dismiss records rejection without applying',async({page})=>{
-  await openPassage(page);await sendRevision(page);await fixture(page,'finish');const pane=page.locator('.question-panel');await pane.getByRole('button',{name:'Keep mine',exact:true}).click();
+  await openPassage(page);await sendRevision(page);await fixture(page,'finish');const pane=page.locator('.question-panel');await page.locator('.cm-inline-revision-card').getByRole('button',{name:'Keep mine',exact:true}).click();
   await expect.poll(async()=>(await state(page)).rejected).toBe(1);expect((await state(page)).applied).toBe(0);expect((await state(page)).source).toBe((await state(page)).original);
 });
 
 test('editing the manuscript removes stale anchors and disables applying the old suggestion',async({page})=>{
-  await page.setViewportSize({width:1600,height:1000});await openPassage(page);await sendRevision(page);await fixture(page,'finish');const pane=page.locator('.question-panel');await expect(pane.getByRole('button',{name:'Review changes…',exact:true})).toBeVisible();
-  await pane.getByRole('button',{name:'Close Heinlein',exact:true}).click();await page.keyboard.press('ArrowRight');await page.keyboard.type('!');
+  await page.setViewportSize({width:1600,height:1000});await openPassage(page);await sendRevision(page);await fixture(page,'finish');const pane=page.locator('.question-panel');await page.locator('.cm-inline-revision-card').getByRole('button',{name:'Details in Heinlein',exact:true}).click();await expect(pane.getByRole('button',{name:'Compare whole scene…',exact:true})).toBeVisible();
+  await page.locator('button[aria-label="Close Heinlein"]:visible').click();await page.keyboard.press('ArrowRight');await page.keyboard.type('!');
   await expect(page.locator('.question-passage-chip[aria-label="1 suggestion at this passage"]')).toHaveCount(0);
   await page.getByRole('button',{name:'Show tabs and tools',exact:true}).click();
-  await page.locator('.editor-toolbar button[aria-controls="drafting-questions"]').click();await pane.locator('.question-passage-picker > summary').click();
-  await expect(pane.getByRole('button',{name:/Passage 1 · Source changed/})).toBeVisible();await expect(pane.getByRole('button',{name:'Review changes…',exact:true})).toBeDisabled();expect((await state(page)).sent).toBe(1);expect((await state(page)).applied).toBe(0);
+  await page.locator('.editor-toolbar button[aria-controls="drafting-questions"]').click();await page.locator('.heinlein-door [data-choice="ask"]').click();await pane.locator('.question-passage-picker > summary').click();
+  await expect(pane.getByRole('button',{name:/Passage 1 · Source changed/})).toBeVisible();await expect(pane.getByRole('button',{name:'Compare whole scene…',exact:true})).toBeDisabled();expect((await state(page)).sent).toBe(1);expect((await state(page)).applied).toBe(0);
 });

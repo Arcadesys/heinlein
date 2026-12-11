@@ -13,17 +13,16 @@ test('@smoke entire chapter returns targeted edits without moving or reflowing t
   const shape = () => page.locator('.active-document-pane .cm-content').evaluate(node => ({width: node.getBoundingClientRect().width, text: node.textContent, lines: [...node.children].map(n => ({width: n.getBoundingClientRect().width, height: n.getBoundingClientRect().height}))}));
   const before = await shape();
   const original = await page.evaluate(() => JSON.stringify((window as any).readingFixture.docs));
-  await page.getByRole('button',{name:'Ask Heinlein',exact:true}).click();
-  await page.getByRole('button', {name:'Editor review',exact:true}).click();
+  await page.locator('.heinlein-launch:visible').first().click();await page.locator('.heinlein-door [data-choice="review"]').click();
   const panel = page.getByRole('region', {name: 'Heinlein Review', exact: true});
-  const chapter = panel.getByRole('button', {name: /Entire chapter…/});
+  const chapter = panel.getByRole('button', {name: /This chapter…/});
   await chapter.focus(); await chapter.scrollIntoViewIfNeeded();
   expect((await chapter.boundingBox())!.height).toBeGreaterThanOrEqual(48);
   expect((await new AxeBuilder({page}).include('.heinlein-review-panel').analyze()).violations).toEqual([]);
   await page.screenshot({path: `/tmp/heinlein-chapter-entry-${info.project.name}.png`});
   await page.keyboard.press('Enter');
   await expect(panel).toContainText('Entire chapter captured.');
-  await expect(panel.getByRole('button', {name:'Editor review',exact:true})).toHaveAttribute('aria-pressed', 'true');
+  await expect(panel.locator('.heinlein-verb[data-verb="review"]')).toHaveAttribute('aria-pressed', 'true');
   await expect(panel).toContainText('This chapter');
   await expect(panel.locator('.review-target input:checked')).toHaveCount(2);
   await page.screenshot({path: `/tmp/heinlein-chapter-captured-${info.project.name}.png`});
@@ -47,6 +46,6 @@ test('@smoke entire chapter returns targeted edits without moving or reflowing t
   expect(await panel.evaluate(n => n.scrollWidth <= n.clientWidth)).toBe(true);
   await expect(page.locator('vite-error-overlay')).toHaveCount(0);
   await page.screenshot({path: `/tmp/heinlein-chapter-review-${info.project.name}.png`});
-  await panel.getByRole('button', {name: 'Close Heinlein', exact: true}).click();
+  await page.locator('button[aria-label="Close Heinlein"]:visible').click();
   expect(await shape()).toEqual(before); expect(errors).toEqual([]);
 });

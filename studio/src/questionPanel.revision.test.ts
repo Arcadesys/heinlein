@@ -103,7 +103,7 @@ describe('explicit revision requests', () => {
     const bridge = core(); const waiting = deferred<QuestionRevisionAnswer>(); bridge.suggestQuestionRevision.mockReturnValueOnce(waiting.promise); bridge.cancelQuestion.mockResolvedValueOnce(false);
     await start(bridge); mode('revision'); write(); button('Send to OpenAI').click(); await vi.waitFor(() => expect(bridge.suggestQuestionRevision).toHaveBeenCalledTimes(1));
     button('Cancel request').click(); await vi.waitFor(() => expect(panel.element.textContent).toContain('already finishing'));
-    expect(panel.element.textContent).toContain('check Review changes'); waiting.resolve(answer(bridge.suggestQuestionRevision.mock.calls[0][0])); await Promise.resolve(); expect(button('Review proposed revision')).toBeUndefined();
+    expect(panel.element.textContent).toContain('check Changes to decide'); waiting.resolve(answer(bridge.suggestQuestionRevision.mock.calls[0][0])); await Promise.resolve(); expect(button('Review proposed revision')).toBeUndefined();
   });
   it('reports unconfirmed rejection without changing attribution or retrying automatically', async () => {
     const bridge = core(); bridge.rejectProposal.mockRejectedValueOnce(new Error('write unavailable')); await start(bridge); await sendRevision(); button('Keep mine').click();
@@ -145,7 +145,7 @@ describe('explicit revision requests', () => {
   });
 });
 
-describe('Have Heinlein address notes', () => {
+describe('Fix my notes', () => {
   beforeEach(async () => {
     const source = 'Rain fell. {>>colder<<}\n\nShe waited. {>>slower<<}';
     const digest = await webcrypto.subtle.digest('SHA-256', new TextEncoder().encode(source));
