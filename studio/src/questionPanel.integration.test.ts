@@ -143,11 +143,11 @@ describe('Studio in-app drafting questions', () => {
     response.resolve({requestId: request.requestId, text: 'Old request answer', model: 'mock-model', incomplete: false}); await Promise.resolve();
     expect(panel().textContent).not.toContain('Old request answer'); expect(view().state.doc.toString()).toBe(original.replace(/\r\n/g, '\n'));
   });
-  it('rejects context above 16,000 UTF-8 bytes before opening or hashing without truncation', async () => {
-    const bridge = core(); await start(bridge); view().dispatch({changes: {from: 0, to: view().state.doc.length, insert: '🐺'.repeat(4001)}});
+  it('rejects context above 160,000 UTF-8 bytes before opening or hashing without truncation', async () => {
+    const bridge = core(); await start(bridge); view().dispatch({changes: {from: 0, to: view().state.doc.length, insert: '🐺'.repeat(40001)}});
     await highlight(0, view().state.doc.length); const digest = vi.fn(); vi.stubGlobal('crypto', {subtle: {digest}, randomUUID: webcrypto.randomUUID.bind(webcrypto)});
     document.querySelector<HTMLButtonElement>('.selection-ask-action')!.click();
-    expect(panel().hidden).toBe(true); expect(document.querySelector('.status')!.textContent).toContain('16,000 UTF-8 bytes');
+    expect(panel().hidden).toBe(true); expect(document.querySelector('.status')!.textContent).toContain('160,000 UTF-8 bytes');
     expect(digest).not.toHaveBeenCalled(); expect(bridge.askQuestion).not.toHaveBeenCalled();
   });
 });

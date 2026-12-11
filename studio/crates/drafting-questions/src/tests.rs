@@ -62,10 +62,10 @@ fn request_wire_contract_rejects_unknown_fields_and_privileged_roles() {
 fn byte_limits_include_unicode_and_exact_boundaries() {
     let mut value = request("one");
     value.question = "🦊".repeat(1_000);
-    value.context = "é".repeat(32_000);
+    value.context = "é".repeat(MAX_SCENE_CONTEXT_BYTES / 2);
     value.history.push(HistoryMessage {
         role: Role::User,
-        text: "x".repeat(28_000),
+        text: "x".repeat(MAX_INPUT_BYTES - MAX_SCENE_CONTEXT_BYTES - 4_000),
     });
     assert!(value.validate().is_ok());
     value.history[0].text.push('x');
@@ -1026,9 +1026,11 @@ fn revision_wire_is_strict_bounded_and_only_explicitly_supplied_text() {
     assert!(validate_revision_request(&request, target).is_err());
     request.history.clear();
     request.question = "q".repeat(4000);
-    request.context = "c".repeat(16000);
-    assert!(validate_revision_request(&request, &"🦊".repeat(3000)).is_ok());
-    assert!(validate_revision_request(&request, &"🦊".repeat(3001)).is_err());
+    request.context = "c".repeat(MAX_CONTEXT_BYTES);
+    let room = MAX_REVISION_INPUT_BYTES - 4000 - MAX_CONTEXT_BYTES;
+    let fits = room.min(MAX_CONTEXT_BYTES) / 4;
+    assert!(validate_revision_request(&request, &"🦊".repeat(fits)).is_ok());
+    assert!(validate_revision_request(&request, &"🦊".repeat(MAX_CONTEXT_BYTES / 4 + 1)).is_err());
     assert!(validate_revision_request(&request, "").is_err());
 }
 
@@ -1415,7 +1417,7 @@ fn full_scene_context_is_bounded_separately_from_revision_targets() {
     assert!(value.validate().is_ok());
     value.context.push('x');
     assert!(value.validate().is_err());
-    assert_eq!(MAX_CONTEXT_BYTES, 16_000);
+    assert_eq!(MAX_CONTEXT_BYTES, 160_000);
     value.context = "x".repeat(MAX_CONTEXT_BYTES + 1);
     assert!(value.validate().is_ok());
     assert!(validate_revision_request(&value, "target").is_err());

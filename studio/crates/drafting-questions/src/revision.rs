@@ -1,5 +1,5 @@
 //! Byte-exact local splicing. This module has no provider or filesystem access.
-use crate::{QuestionError, MAX_ANSWER_BYTES, MAX_CONTEXT_BYTES};
+use crate::{QuestionError, MAX_CONTEXT_BYTES};
 
 fn boundary(source: &str, offset: usize) -> bool {
     source.is_char_boundary(offset)
@@ -67,7 +67,7 @@ pub fn splice_revision(
     replacement: &str,
 ) -> Result<String, QuestionError> {
     validate_revision_selection(source, from, to, selected)?;
-    if replacement.len() > MAX_ANSWER_BYTES
+    if replacement.len() > MAX_CONTEXT_BYTES * 2
         || replacement == selected
         || replacement
             .chars()

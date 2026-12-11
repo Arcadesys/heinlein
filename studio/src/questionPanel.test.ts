@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {createQuestionPanel, questionBytes, questionHistory, questionProblem, type QuestionScene} from './questionPanel';
+import {createQuestionPanel, questionBytes, questionHistory, questionProblem, QUESTION_LIMITS, type QuestionScene} from './questionPanel';
 import type {LocalCore, QuestionAnswer, QuestionRequest, QuestionStatus} from './localCore';
 const cryptoModule = 'node:crypto';
 const {webcrypto} = await import(cryptoModule) as {webcrypto: Crypto};
@@ -35,7 +35,7 @@ describe('question payload boundaries', () => {
     expect(questionProblem('🐺'.repeat(1001), '')).toContain('4,000');
     expect(questionProblem(' ', '')).toContain('Write a question');
     expect(questionProblem('\ud800', '')).toContain('incomplete Unicode');
-    expect(questionProblem('q', 'x'.repeat(16001))).toContain('too large');
+    expect(questionProblem('q', 'x'.repeat(QUESTION_LIMITS.context + 1))).toContain('too large');
   });
   it('keeps only complete recent pairs within the byte/message budget', () => {
     const messages = Array.from({length: 12}, (_, index) => ({role: index % 2 ? 'assistant' as const : 'user' as const, text: `${index}🐺`}));
@@ -103,7 +103,7 @@ describe('nonmodal drafting questions', () => {
     expect(Object.keys(core.askQuestion.mock.calls[0][0]).sort()).toEqual(['context', 'history', 'question', 'requestId']);
   });
   it('rejects oversized captures without replacing the existing preview', async () => {
-    await start(); button('Capture selected text').click(); scene!.source = '🐺'.repeat(16001); button('Capture current scene').click(); write('Question');
+    await start(); button('Capture selected text').click(); scene!.source = '🐺'.repeat(QUESTION_LIMITS.scene / 4 + 1); button('Capture current scene').click(); write('Question');
     expect(button('Send to OpenAI').disabled).toBe(true); expect(button('Send to OpenAI').title).toContain('too large');
     scene!.source = '🐺'.repeat(4000); button('Capture current scene').click();
     expect(questionBytes(document.querySelector('[aria-label="Exact context to send"]')!.textContent!)).toBe(16000);
@@ -220,7 +220,7 @@ describe('nonmodal drafting questions', () => {
   });
   it('visibly omits a whole previous turn when remaining request budget is too small', async () => {
     const core = bridge(); core.askQuestion.mockImplementationOnce(async request => reply(request, 'x'.repeat(32000))); await start(core); await send('First');
-    scene!.source = 'y'.repeat(64000); button('Capture current scene').click(); write('Next');
+    scene!.source = 'y'.repeat(QUESTION_LIMITS.scene); button('Capture current scene').click(); write('Next');
     expect(document.body.textContent).toContain('2 older messages are omitted'); button('Send to OpenAI').click();
     await vi.waitFor(() => expect(core.askQuestion).toHaveBeenCalledTimes(2)); expect(core.askQuestion.mock.calls[1][0].history).toEqual([]);
   });
