@@ -277,7 +277,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
   const historySummary = el('summary', 'Conversation history to send');
   const historyText = el('div'); historyText.setAttribute('aria-label', 'Exact conversation history to send');
   const historyNote = el('p', '', 'muted'); historyDetails.append(historySummary, historyNote, historyText);
-  const chatgptDisclosure = 'Send shares your exact question, any revision target, the context preview, and the history preview with OpenAI using the selected ChatGPT account and model. Requests consume that plan’s usage allowance; account limits apply. Each request allows up to 2,000 output tokens. Manage ChatGPT usage to review usage or revoke access.';
+  const chatgptDisclosure = 'Send shares your exact question, any revision target, the context preview, and the history preview with OpenAI using the selected ChatGPT account and model. Requests consume that plan’s usage allowance; account limits apply. Each request allows up to 8,000 output tokens. Manage ChatGPT usage to review usage or revoke access.';
   const disclosure = el('p', chatgptDisclosure, 'drafting-warning');
   const guidance = el('p', 'Nothing is sent while you type or open this panel. Ask returns structured advice, quoted evidence and optional wording changes shown as diff chips. Revise prepares exact-text patches in a saved proposal for your review, applied only when you explicitly accept. It never applies an answer automatically.', 'muted');
   const status = el('p', '', 'question-status'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
