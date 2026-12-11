@@ -35,6 +35,8 @@ export interface QuestionPanelHooks {
   copyPrompt?(): void;
   /** Start Address my notes for the notes in the open scene (picks the passage, then presets the request). */
   addressNotes?(): void;
+  /** Show the latest Revise result on the page (raw source offsets), or clear it with null. Returns whether it is showing. */
+  inlineRevision?(revision: {path: string; from: number; to: number; before: string; replacement: string; title: string; accept(): void; keep(): void; details(): void} | null): boolean;
 }
 interface Revision {snapshot: SelectionQuestionSnapshot; contextVersion: number; proposalId: string; replacementText: string; rejected: boolean; busy: boolean}
 interface Turn { question: string; answer: QuestionAnswer; contextBytes: number; scenePath?: string; proposalId?: string; revision?: Revision }
@@ -856,7 +858,26 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     if (!live() || revision.contextVersion !== contextVersion) return 'The captured context changed. Request a new revision for the current selection.';
     return revisionProblem(revision.snapshot, reviewing);
   }
+  /** The newest undecided revision, shown on the page so the writer decides where the words live. */
+  let inlineShown: Revision | null = null;
+  function showInline(latest: {turn: Turn; revision: Revision; run: (presenter?: (view: ProposalReview) => Promise<boolean>) => void; keep: () => void; section: HTMLElement} | null) {
+    if (!hooks.inlineRevision) return;
+    const revision = latest && !latest.revision.rejected && !latest.revision.busy && !revisionGuard(latest.revision) ? latest.revision : null;
+    if (!revision || !latest) {if (inlineShown) {inlineShown = null; hooks.inlineRevision(null);} return;}
+    const snapshot = revision.snapshot;
+    // Accept on the page skips the second look only when the saved proposal is exactly the change shown here.
+    const shownHere = (view: ProposalReview) => view.baseText.slice(snapshot.from, snapshot.to) === snapshot.selectedText &&
+      view.replacementText === view.baseText.slice(0, snapshot.from) + revision.replacementText + view.baseText.slice(snapshot.to);
+    const fixesNotes = latest.turn.question.startsWith(ADDRESS_NOTES_QUESTION);
+    inlineShown = hooks.inlineRevision({path: snapshot.path, from: snapshot.from, to: snapshot.to, before: snapshot.selectedText, replacement: revision.replacementText,
+      title: fixesNotes ? 'Heinlein’s revision · fixes your notes' : 'Heinlein’s revision',
+      accept: () => latest.run(view => shownHere(view) ? Promise.resolve(true) : presentReview(view)),
+      keep: latest.keep,
+      details: () => {if (element.hidden) open(); latest.section.scrollIntoView({block: 'nearest'});},
+    }) ? revision : null;
+  }
   function renderTranscript() {
+    let latestInline: Parameters<typeof showInline>[0] = null;
     transcript.replaceChildren(); revisionActions.length = 0;
     (integrated && !unified ? [...turns].reverse() : turns).forEach((turn, index) => {
       const section = el('section', '', 'question-turn');
@@ -871,15 +892,15 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
       const revision = turn.revision;
       if (revision) {
         const note = el('p', '', 'question-revision-status'); note.setAttribute('role', 'status');
-        const review = button(integrated ? 'Review changes…' : 'Review proposed revision', () => {
+        const run = (presenter?: (view: ProposalReview) => Promise<boolean>) => {
           if (revision.busy || revision.rejected) return;
           const stale = revisionGuard(revision); if (stale) {note.textContent = stale; review.disabled = true; return;}
           revision.busy = true; refreshAction();
-          void hooks.reviewRevision!(revision.proposalId, revision.snapshot, () => revisionGuard(revision, true), integrated ? presentReview : undefined).catch(() => {
+          void hooks.reviewRevision!(revision.proposalId, revision.snapshot, () => revisionGuard(revision, true), presenter).catch(() => {
             if (live() && turns.includes(turn)) status.textContent = 'Revision review could not be opened. Check the local proposals and receipts.';
           }).finally(() => {revision.busy = false; if (live() && turns.includes(turn)) {refreshAction(); notifyPassages();}});
-        });
-        if (integrated) review.classList.add('primary');
+        };
+        const review = button(integrated ? 'Compare whole scene…' : 'Review proposed revision', () => run(integrated ? presentReview : undefined));
         const reject = button('Keep mine', () => {
           if (!live() || revision.busy || revision.rejected || !core.rejectProposal) return;
           revision.busy = true; refreshAction(); const epoch = version;
@@ -894,12 +915,14 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
         function refreshAction() {
           const stale = revisionGuard(revision!);
           review.disabled = revision!.busy || revision!.rejected || Boolean(stale); reject.disabled = revision!.busy || revision!.rejected;
+          if (inlineShown === revision && (revision!.busy || revision!.rejected || stale)) showInline(null);
           note.textContent = revision!.rejected ? 'Rejected. The local decision receipt is retained.' : revision!.busy ? 'Opening the requested revision action…' : stale ?? (integrated ? '' : 'Review opens the exact whole-scene before/after comparison, where Accept applies the displayed revision.');
         }
         if (integrated) {
           section.append(createQuestionDiffChips(revision.snapshot.selectedText, revision.replacementText));
           const full = button('Review all changes in full scene', () => review.click(), 'question-full-comparison');
-          revisionActions.push(() => {full.disabled = review.disabled;}); section.append(full, note, review, reject, el('p', 'Requires author confirmation', 'muted'));
+          revisionActions.push(() => {full.disabled = review.disabled;}); section.append(note, review, reject, el('p', 'Requires author confirmation', 'muted'));
+          latestInline = {turn, revision, run, keep: () => reject.click(), section};
         } else section.append(createQuestionDiffChips(revision.snapshot.selectedText, revision.replacementText), el('p', `Proposal: ${revision.proposalId}`, 'muted'), note, review, reject);
         if (!revision.replacementText) section.append(el('p', 'The replacement is empty. Accepting after review will delete the selected passage.', 'drafting-warning'));
         revisionActions.push(refreshAction); refreshAction();
@@ -907,6 +930,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
       if (integrated) section.append(details);
       transcript.append(section);
     });
+    if (unified) showInline(latestInline);
   }
   function passageStale(passage: Passage) {
     const current = hooks.current(); const binding = hooks.selectionState?.();
@@ -982,6 +1006,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     if ((authBusy === 'connect' || configuration?.signInPending) && core.cancelQuestionSignIn) {
       try {void core.cancelQuestionSignIn().catch(() => {});} catch { /* UI invalidation still wins */ }
     }
+    if (inlineShown) {inlineShown = null; hooks.inlineRevision?.(null);}
     fullReviewCancel?.(); persist(); passages.length = 0; activePassage = null;
     const wasOpen = !element.hidden; storedKey=null; resetContents(); statusVersion++; checking = false; configuration = null;
     authBusy = null; seenConnection = null; selectedAccountId = null; reauthorizing = false; addingAccount = false; consent.checked = false; accounts.replaceChildren(); models.replaceChildren(); connection.textContent = '';

@@ -1070,6 +1070,20 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     headerTabs: heinleinTabs('ask'),
     copyPrompt: () => {void questions?.open();},
     addressNotes: () => {void addressNotes();},
+    // Decide on the page: the newest Revise result shows in the open scene, where its words live.
+    inlineRevision: revision => {
+      const writer = editor;
+      if (!revision) {writer?.setInlineRevision(null); return false;}
+      if (!writer || opened?.path !== revision.path || readingActive() || standalone?.active) return false;
+      const showing = writer.setInlineRevision(revision);
+      // When Heinlein covers the page, step aside so the change can be read and decided where it sits.
+      if (showing && root.querySelector('.conversation-rail-dialog[open]')) queueMicrotask(() => {
+        chatRail.hide(); writer.view.dispatch({selection: {anchor: writer.view.state.selection.main.head}});
+        requestAnimationFrame(() => writer.view.dom.querySelector('.cm-inline-revision-card')?.scrollIntoView({block: 'nearest'}));
+        status.textContent = 'Heinlein’s revision is on the page. Accept it, or keep your words.'; status.classList.remove('error');
+      });
+      return showing;
+    },
     passages: {
       select: (from, to) => {if (readingActive()) setDocumentView('source'); activeWriter()?.selectPassage(from, to);},
       changed: items => {
