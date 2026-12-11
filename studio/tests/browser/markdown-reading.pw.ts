@@ -22,7 +22,7 @@ async function openReading(page: Page) {
   await expect(reader(page)).toBeVisible();
 }
 const suggestion = (page: Page) => page.getByRole('dialog', {name:'Review suggestion', exact:true});
-const closeReview = async (page: Page) => { const dialog = suggestion(page); if(await dialog.isVisible()) await dialog.getByRole('button', {name:'Close suggestion'}).click(); else await panelOf(page).getByRole('button', {name:'Close Heinlein', exact:true}).click(); };
+const closeReview = async (page: Page) => { const dialog = suggestion(page); if(await dialog.isVisible()) await dialog.getByRole('button', {name:'Close suggestion'}).click(); else await page.locator('button[aria-label="Close Heinlein"]:visible').click(); };
 const mark = (page: Page, id: string) => reader(page).locator(`[data-review-id="${id}"]`);
 
 test('Reading is explicit, formats safely, makes no requests and leaves source bytes alone', async ({ page }) => {
@@ -161,7 +161,7 @@ test('Selecting in Reading cannot ask, split, undo or find through the hidden ed
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(status).toContainText('Switch to Source');
   expect(await source(page)).toBe(before);
-  await expect(page.getByRole('button', { name: /^Ask Heinlein(?: ·.*)?$/ })).toBeVisible();
+  await expect(page.locator('.heinlein-launch:visible').first()).toBeVisible();
 });
 test('Toggling keeps one writer: unsaved text shows in Reading, caret and bytes survive, and marks stop after an edit', async ({ page }) => {
   await start(page);

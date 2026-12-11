@@ -28,12 +28,12 @@ afterEach(() => {app?.destroy(); app = undefined;});
 describe('Studio Address notes', () => {
   it('shows a live note count and never changes the text by itself', async () => {
     app = mountStudio(document.body, bridge()); await app.selectRepository(async () => session); await app.showDocument('ms/scene.md');
-    expect(action().textContent).toBe('Address 2 notes');
+    expect(action().textContent).toBe('Fix 2 notes');
     expect(document.querySelectorAll('.selection-hint')).toHaveLength(1);
-    expect([...document.querySelectorAll('.selection-hint .selection-hint-label')].map(n => n.textContent)).toEqual(['Ask Heinlein', 'Revise', 'Add note', 'Address notes']);
+    expect([...document.querySelectorAll('.selection-hint .selection-hint-label')].map(n => n.textContent)).toEqual(['Ask Heinlein', 'Revise', 'Add note', 'Fix my notes']);
     expect(action().getAttribute('aria-label')).toContain('2 notes in this scene');
     view().dispatch({changes: {from: view().state.doc.length, insert: 'Then. {>>more<<}\n'}});
-    expect(action().textContent).toBe('Address 3 notes');
+    expect(action().textContent).toBe('Fix 3 notes');
     const before = view().state.doc.toString();
     action().click(); await Promise.resolve();
     // Without native revision support it explains why instead of sending anything.

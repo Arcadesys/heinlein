@@ -34,7 +34,7 @@ describe('one revisions list',()=>{
     const {core,panel,changed}=setup();
     core.listProposals.mockRejectedValueOnce(new Error('Specific storage error'));
     await panel.open();
-    const dialog=document.querySelector('[aria-label="Review changes"]')!;
+    const dialog=document.querySelector('[aria-label="Changes to decide"]')!;
     expect(dialog.querySelector('h2 + .revision-toolbar')).not.toBeNull();
     expect(dialog.textContent).toContain('could not be loaded');
     expect(dialog.querySelector('details pre')?.textContent).toBe('Error: Specific storage error');

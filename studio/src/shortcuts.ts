@@ -15,7 +15,7 @@ export const SHORTCUT_GROUPS: {name: string; items: {label: string; keys: string
     {label: 'Ask Heinlein about selection', keys: '⌘J'}, {label: 'Revise selection', keys: '⌘⇧J'}, {label: 'Capture selection into Ask Heinlein', keys: '⌘⌥↵'}, {label: 'Close Ask Heinlein', keys: 'esc'},
   ]},
   {name: 'Notes', items: [
-    {label: 'Add note to selection', keys: '⌘⌥M'}, {label: 'Next note', keys: '⌘⌥↓'}, {label: 'Previous note', keys: '⌘⌥↑'}, {label: 'Have Heinlein address notes', keys: '⌘⌥⇧M'},
+    {label: 'Add note to selection', keys: '⌘⌥M'}, {label: 'Next note', keys: '⌘⌥↓'}, {label: 'Previous note', keys: '⌘⌥↑'}, {label: 'Fix my notes', keys: '⌘⌥⇧M'},
   ]},
   {name: 'View', items: [
     {label: 'Appearance', keys: '⌘,'}, {label: 'Larger / smaller text', keys: '⌘=  ⌘−'}, {label: 'Reset text size', keys: '⌘0'}, {label: 'Full screen', keys: 'F11'}, {label: 'This sheet', keys: '⌘/  ?'},

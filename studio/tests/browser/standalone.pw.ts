@@ -168,14 +168,14 @@ test('wide standalone editors use the existing gutter without changing source or
   await page.keyboard.insertText('A standalone draft — with agents beside it.\n\nThe writing width stays unchanged.');
   await activate(page.getByRole('button',{name:'Keep on this Mac',exact:true}));
   const sourceBox=await writing(page).boundingBox(),source=await writing(page).textContent();
-  await activate(page.getByRole('button',{name:/^Ask Heinlein(?: ·.*)?$/}));
+  await activate(page.locator('.heinlein-launch:visible').first());await activate(page.locator('.heinlein-door [data-choice="ask"]'));
   await expect(page.locator('.conversation-rail-dock')).toBeVisible();
   await expect(page.locator('.conversation-rail-dialog')).not.toBeVisible();
   expect(await writing(page).boundingBox()).toEqual(sourceBox);expect(await writing(page).textContent()).toBe(source);
-  await activate(page.getByRole('button',{name:'Close editors',exact:true}));
+  await activate(page.locator('button[aria-label="Close Heinlein"]:visible'));
   await activate(page.getByRole('button',{name:'Reading',exact:true}));
   const reader=page.getByRole('region',{name:'Draft reading view'}),readingBox=await reader.boundingBox();
-  await activate(page.getByRole('button',{name:/^Ask Heinlein(?: ·.*)?$/}));
+  await activate(page.locator('.heinlein-launch:visible').first());await activate(page.locator('.heinlein-door [data-choice="ask"]'));
   await expect(page.locator('.conversation-rail-dock')).toBeVisible();
   await expect(page.locator('.conversation-rail-dialog')).not.toBeVisible();
   expect(await reader.boundingBox()).toEqual(readingBox);

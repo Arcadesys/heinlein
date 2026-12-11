@@ -1,7 +1,7 @@
 import './heinleinPane.css';
 
 export interface HeinleinHeaderParts {
-  /** The Passage / Whole scene segmented control (`.heinlein-tabs`, `aria-pressed` buttons). */
+  /** The Ask / Revise / Review segmented control (`.heinlein-tabs`, `aria-pressed` buttons). */
   tabs: HTMLElement;
   /** The connection status chip; it gains `.heinlein-status` and keeps its own click behavior. */
   status: HTMLButtonElement;
@@ -18,7 +18,8 @@ function closeIcon() {
 /** Shared compact header for both Heinlein views: title, view tabs, connection chip, close. */
 export function createHeinleinHeader({tabs, status, close}: HeinleinHeaderParts): HTMLElement {
   const head = document.createElement('header'); head.className = 'heinlein-head';
-  const title = document.createElement('h2'); title.textContent = 'Heinlein';
+  // The pane around this header already says Heinlein in large type; the title stays for screen readers only.
+  const title = document.createElement('h2'); title.textContent = 'Heinlein'; title.className = 'sr-only';
   tabs.classList.add('heinlein-tabs');
   status.classList.add('heinlein-status'); status.type = 'button';
   if (!status.querySelector('.heinlein-status-dot')) {const dot = document.createElement('span'); dot.className = 'heinlein-status-dot'; dot.setAttribute('aria-hidden', 'true'); status.prepend(dot);}
@@ -34,7 +35,8 @@ export function setHeinleinStatus(status: HTMLButtonElement, state: 'ready' | 'c
   status.dataset.state = state;
   let label = status.querySelector('.heinlein-status-label');
   if (!label) {label = document.createElement('span'); label.className = 'heinlein-status-label'; status.append(label);}
-  label.textContent = provider;
+  // Words, not just the dot: “Claude · ready ✓”, “Claude · checking…”, “ChatGPT · set up”.
+  label.textContent = provider.startsWith('Connect') ? provider : `${provider} · ${state === 'ready' ? 'ready ✓' : state === 'checking' ? 'checking…' : 'set up'}`;
   // The name starts with the visible label, then states connection health for assistive tech.
   const name = `${provider}${detail ? ` · ${detail}` : ''}`; status.setAttribute('aria-label', name); status.title = `${name} · Connection settings`;
 }

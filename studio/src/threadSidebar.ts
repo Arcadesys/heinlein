@@ -3,13 +3,13 @@ import {readThreads,putThread,setThreadStatus,matchesThread,type ThreadScope,typ
 import './threadSidebar.css';
 const el=<K extends keyof HTMLElementTagNameMap>(tag:K,text='',cls='')=>{const node=document.createElement(tag);node.textContent=text;node.className=cls;return node;};
 export function createThreadSidebar(core:LocalCore,hooks:{project():{id:string;repositoryId:string}|null;scope():ThreadScope|null;reviewScope(result:ReviewResult):ThreadScope;open(thread:WriterThread):Promise<void>;create(scope:ThreadScope):void}) {
-  const element=el('section','','thread-sidebar');element.setAttribute('aria-label','Section threads');
-  const heading=el('h3','Outstanding threads');heading.tabIndex=-1;
+  const element=el('section','','thread-sidebar');element.setAttribute('aria-label','Conversations');
+  const heading=el('h3','History');heading.tabIndex=-1;
   const scopeLabel=el('p','','thread-scope');const list=el('ul','','thread-list');
   const notice=el('p','','thread-notice');notice.setAttribute('role','status');
-  const show=el('input');show.type='checkbox';const label=el('label','Show resolved threads');label.prepend(show);
+  const show=el('input');show.type='checkbox';const label=el('label','Show resolved conversations');label.prepend(show);
   const fresh=el('button','New conversation');fresh.type='button';fresh.onclick=()=>{const scope=hooks.scope();if(scope)hooks.create(scope);};
-  const reload=el('button','Refresh threads');reload.type='button';reload.onclick=()=>void refresh();
+  const reload=el('button','Refresh');reload.type='button';reload.onclick=()=>void refresh();
   show.onchange=()=>render();element.append(heading,scopeLabel,fresh,label,list,reload,notice);
   let revision=0,disposed=false;
   function render(){
@@ -18,7 +18,7 @@ export function createThreadSidebar(core:LocalCore,hooks:{project():{id:string;r
     scopeLabel.textContent=scope.label;list.replaceChildren();
     try {
       const threads=readThreads(project.id).filter(t=>matchesThread(t,scope)&&(show.checked||t.status==='open')).sort((a,b)=>b.updatedAt-a.updatedAt);
-      if(!threads.length){list.append(el('li',show.checked?'No threads in this section.':'No outstanding threads in this section.'));return;}
+      if(!threads.length){list.append(el('li',show.checked?'No conversations for this scene yet.':'No open conversations for this scene yet.'));return;}
       for(const thread of threads){
         const item=el('li');const open=el('button',thread.title,'thread-open');open.type='button';
         open.append(el('span',`${thread.scope.label} · ${thread.kind==='review'?'Review':'Conversation'} · ${thread.status==='open'?'Open':'Resolved'}`,'thread-detail'));

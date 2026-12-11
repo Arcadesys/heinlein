@@ -1,0 +1,12 @@
+/* Decide on the page. Old: struck through with a thick line and an "Old" tag. New: underlined with a "New" tag.
+   The tags and line styles carry the meaning, so the colours are a help, not the message. */
+.cm-inline-revision-old { text-decoration: line-through; text-decoration-thickness: 3px; text-decoration-color: var(--danger, #ff9b8a); color: var(--fg-muted); background: color-mix(in srgb, var(--danger, #ff9b8a) 12%, transparent); }
+.cm-inline-revision-new ins { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: .2em; text-decoration-color: var(--heinlein-ready, #7ee0a8); color: var(--fg); background: color-mix(in srgb, var(--heinlein-ready, #7ee0a8) 12%, transparent); }
+.cm-inline-revision-tag { display: inline-block; margin: 0 .35em 0 0; padding: 0 .4em; border-radius: 4px; font: 700 .75em/1.5 var(--font-ui, var(--ui-fallback)); vertical-align: .15em; color: #000; }
+.cm-inline-revision-tag-old { background: var(--danger, #ff9b8a); }
+.cm-inline-revision-tag-new { background: var(--heinlein-ready, #7ee0a8); }
+.cm-inline-revision-card { margin: .75rem 0 1.25rem; padding: 1rem 1.125rem; border: 2px solid var(--accent); border-radius: var(--radius, 6px); background: var(--surface); font: 400 1rem/1.45 var(--font-ui, var(--ui-fallback)); color: var(--fg); white-space: normal; }
+.cm-inline-revision-card h3 { margin: 0 0 .25rem; font-size: 1.125rem; }
+.cm-inline-revision-card p { margin: 0; color: var(--fg-muted); }
+.cm-inline-revision-actions { display: flex; flex-wrap: wrap; gap: .625rem; margin-top: .75rem; }
+.cm-inline-revision-actions button { min-height: 2.75rem; font-weight: 600; }

@@ -151,8 +151,8 @@ if (!demo) {
 }
 Object.assign(window, { reviewFixture: { calls, failNextReject: () => { failNextReject = true; }, get text() { return stored.text; }, baseline, get record() { return stored.record; } } });
 void app.selectRepository(async () => session).then(() => app.showDocument(scenePath)).then(async () => {
-    [...document.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.startsWith('Ask Heinlein')&&!b.textContent?.includes('Review'))?.click();
-  document.querySelector<HTMLButtonElement>('.question-panel .heinlein-tabs button:nth-child(2)')?.click();
+    document.querySelector<HTMLButtonElement>('.heinlein-launch')?.click();
+  document.querySelector<HTMLButtonElement>('.heinlein-door [data-choice="review"]')?.click();
     if (!demo)
         return;
     mountGuide();

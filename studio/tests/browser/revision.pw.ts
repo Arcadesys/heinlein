@@ -4,7 +4,7 @@ import AxeBuilder from '@axe-core/playwright';
 const activate = async (locator: import('@playwright/test').Locator) => { await locator.focus(); await locator.page().keyboard.press('Enter'); };
 // Discarding is a full clear and lives in the results overflow menu; the × only tucks the review away.
 const discard = async (panel: import('@playwright/test').Locator) => { await activate(panel.getByRole('button', { name: 'More review actions', exact: true })); await activate(panel.getByRole('button', { name: 'Discard review', exact: true })); };
-const closeHeinlein = async (panel: import('@playwright/test').Locator) => { const dialog = panel.page().getByRole('dialog', {name: 'Review suggestion', exact: true}); if (await dialog.isVisible()) await dialog.getByRole('button', {name:'Close suggestion', exact:true}).click(); else await panel.getByRole('button', { name: 'Close Heinlein', exact: true }).click(); };
+const closeHeinlein = async (panel: import('@playwright/test').Locator) => { const dialog = panel.page().getByRole('dialog', {name: 'Review suggestion', exact: true}); if (await dialog.isVisible()) await dialog.getByRole('button', {name:'Close suggestion', exact:true}).click(); else await panel.page().locator('button[aria-label="Close Heinlein"]:visible').click(); };
 const suggestion = (page: import('@playwright/test').Page) => page.getByRole('dialog', {name:'Review suggestion', exact:true});
 // After a confirmed Accept the next waiting suggestion's native confirmation opens by itself. Decline it to stay where the test was.
 const declineNext = async (page: import('@playwright/test').Page) => { const next = page.getByRole('dialog', { name: 'Simulated final confirmation' }); await expect(next).toBeVisible(); await page.keyboard.press('Escape'); await expect(next).toBeHidden(); };
@@ -68,7 +68,7 @@ test('rejected findings disappear only from pending and stay dismissed after clo
     await activate(panel.locator('[data-finding-id="unrelated"]').getByRole('button', { name: 'Keep mine', exact: true }));
     await expect(panel.locator('[data-finding-id="unrelated"]')).toHaveCount(0);
     await discard(panel);
-    await page.getByRole('dialog', {name:'Scene and chapter editors',exact:true}).getByRole('button', {name:'Close editors',exact:true}).click();
+    await page.locator('button[aria-label="Close Heinlein"]:visible').click();
     await openHeinleinReview(page);
     await activate(panel.getByRole('button', { name: 'Reopen saved review synthetic-review-stable', exact: true }));
     await expect(panel.locator('.review-edit')).toHaveCount(2);

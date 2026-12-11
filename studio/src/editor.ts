@@ -6,6 +6,7 @@ import { markdown } from '@codemirror/lang-markdown';
 import type { TypewriterKey } from './writingFeedback';
 import { focusMode } from './focusMode';
 import { redPenMarks } from './redPen';
+import { inlineRevisionField, showInlineRevision, type InlineRevision } from './inlineRevision';
 
 // CodeMirror uses LF positions internally. Preserve every untouched source byte,
 // including mixed newline styles, instead of serializing a parsed manuscript.
@@ -127,7 +128,7 @@ export function createEditor(parent: HTMLElement, source: string, changed: (raw:
   });
   const view = new EditorView({ parent, state: EditorState.create({
     doc: normalize(source),
-    extensions: [editable.of([EditorState.readOnly.of(false), EditorView.editable.of(true)]), rawSource, passageField,
+    extensions: [editable.of([EditorState.readOnly.of(false), EditorView.editable.of(true)]), rawSource, passageField, inlineRevisionField,
       EditorState.transactionFilter.of(transaction => {
         if (!transaction.docChanged || !transaction.isUserEvent('input.paste')) return transaction;
         let hasText = false;
@@ -187,6 +188,8 @@ export function createEditor(parent: HTMLElement, source: string, changed: (raw:
       const converted = passages.map(p => ({...p, from: normalize(raw.slice(0, p.from)).length, to: normalize(raw.slice(0, p.to)).length}));
       view.dispatch({effects: passageEffect.of(converted)});
     },
+    /** Show a Revise result on the page (raw source offsets), or clear it with null. Returns whether it is showing. */
+    setInlineRevision: (revision: InlineRevision | null) => showInlineRevision(view, revision && {...revision, from: normalize(raw.slice(0, revision.from)).length, to: normalize(raw.slice(0, revision.to)).length, before: normalize(revision.before)}),
     selectPassage: (from: number, to: number) => view.dispatch({selection: {anchor: normalize(raw.slice(0, from)).length, head: normalize(raw.slice(0, to)).length}, scrollIntoView: true}),
     restorePassage: (from: number, to: number, passage: string) => {
       // Include adjacent CR/LF characters in the edit when a splice can form
