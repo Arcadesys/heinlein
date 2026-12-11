@@ -78,7 +78,7 @@ pub(crate) fn to_messages_body(body: &[u8]) -> Result<Vec<u8>, QuestionError> {
     // MAX_ANSWER_BYTES and MAX_RESPONSE_BYTES when it arrives.
     let short = source["max_output_tokens"].as_u64() == Some(u64::from(MAX_OUTPUT_TOKENS));
     let (effort, max_tokens) = if short {
-        ("low", 8_000)
+        ("low", 16_000)
     } else {
         ("medium", 32_000)
     };

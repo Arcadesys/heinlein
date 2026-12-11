@@ -168,7 +168,7 @@ describe('nonmodal drafting questions', () => {
     const core = bridge(); core.askQuestion.mockRejectedValueOnce({code: 'network', message: 'OpenAI is unreachable.'}); await start(core); await send('Keep my question');
     expect(status()).toBe('OpenAI is unreachable.'); expect(input().value).toBe('Keep my question'); expect(core.askQuestion).toHaveBeenCalledTimes(1);
     core.askQuestion.mockRejectedValueOnce('untrusted raw failure'); button('Send to OpenAI').click();
-    await vi.waitFor(() => expect(status()).toContain('Nothing was retried automatically')); expect(status()).not.toContain('untrusted');
+    await vi.waitFor(() => expect(status()).toContain('Check your connection and try again')); expect(status()).not.toContain('untrusted');
   });
   it('ignores mismatched request IDs', async () => {
     const core = bridge(); core.askQuestion.mockImplementation(async request => ({...reply(request, 'Wrong answer'), requestId: 'other'})); await start(core); await send();

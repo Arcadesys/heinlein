@@ -769,7 +769,7 @@ impl QuestionService {
             remaining,
             reports,
             progress,
-            send_request,
+            crate::send_request_once,
             REVIEW_REQUEST_TIMEOUT,
         )
         .await

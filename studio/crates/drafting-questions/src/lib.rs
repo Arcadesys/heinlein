@@ -19,8 +19,11 @@ pub const MAX_HISTORY_MESSAGES: usize = 8;
 pub const MAX_INPUT_BYTES: usize = 96_000;
 pub const MAX_REVISION_INPUT_BYTES: usize = 32_000;
 pub const MAX_ANSWER_BYTES: usize = 32_000;
-pub const MAX_OUTPUT_TOKENS: u32 = 2_000;
-pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+pub const MAX_OUTPUT_TOKENS: u32 = 8_000;
+/// The most one Ask or Revise try may take in all, while the answer keeps arriving.
+pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(300);
+/// A try fails sooner if the provider sends nothing at all for this long.
+pub const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(90);
 #[macro_use]
 mod comments;
 pub use comments::{
@@ -734,13 +737,15 @@ impl QuestionService {
     }
 
     /// Call only for an explicit author Send action. There are no automatic
-    /// retries, polling, model discovery, or network work during initialization.
+    /// polling, model discovery, or network work during initialization. A transient
+    /// failure (busy, rate limited, network, timeout) is tried again, at most
+    /// [`MAX_ATTEMPTS`] times in all; see `send_decoded_request`.
     pub async fn ask(
         &self,
         request: QuestionRequest,
         config: Configuration,
     ) -> Result<QuestionAnswer, QuestionError> {
-        self.ask_with(request, config, send_request, REQUEST_TIMEOUT)
+        self.ask_with(request, config, send_request, retry_budget(REQUEST_TIMEOUT))
             .await
     }
 
@@ -750,7 +755,7 @@ impl QuestionService {
         config: Configuration,
         permit: QuestionPermit,
     ) -> Result<QuestionAnswer, QuestionError> {
-        self.run_with(request, config, permit, send_request, REQUEST_TIMEOUT)
+        self.run_with(request, config, permit, send_request, retry_budget(REQUEST_TIMEOUT))
             .await
     }
 
@@ -767,7 +772,7 @@ impl QuestionService {
             config,
             permit,
             send_revision_request,
-            REQUEST_TIMEOUT,
+            retry_budget(REQUEST_TIMEOUT),
         )
         .await
     }
@@ -801,10 +806,25 @@ impl QuestionService {
             result = tokio::time::timeout(timeout, transport(config, body)) => {
                 match result {
                     Ok(Ok(bytes)) => parse_revision(&request.request_id, &bytes)
-                        .and_then(|(answer, edits)| {
-                            let replacement = apply_revision_diffs(&selected, &edits)?;
-                            if request.notes_only && !edits_within_notes(&selected, &edits) {
+                        .and_then(|(mut answer, edits)| {
+                            // Unusable edits are left out one by one instead of
+                            // throwing away the whole proposal.
+                            let total = edits.len();
+                            let (kept, outside) = salvage_revision_diffs(&selected, edits, request.notes_only);
+                            if kept.is_empty() && total > 0 {
+                                return Err(if outside > 0 { QuestionError::outside_notes() } else { QuestionError::invalid_revision() });
+                            }
+                            let replacement = apply_revision_diffs(&selected, &kept)?;
+                            if request.notes_only && !edits_within_notes(&selected, &kept) {
                                 return Err(QuestionError::outside_notes());
+                            }
+                            let dropped = total - kept.len();
+                            if dropped > 0 {
+                                answer.text.push_str(&format!(
+                                    " (Heinlein left out {dropped} change{} that did not match your text exactly{}.)",
+                                    if dropped == 1 { "" } else { "s" },
+                                    if outside > 0 { " or reached outside your notes" } else { "" }
+                                ));
                             }
                             Ok((answer, replacement))
                         }),
@@ -1362,11 +1382,63 @@ async fn send_request(config: Configuration, body: Vec<u8>) -> Result<Vec<u8>, Q
     send_decoded_request(config, body, false).await
 }
 
+/// One try, no retry: for callers that retry on their own (chapter review chunks).
+pub(crate) async fn send_request_once(
+    config: Configuration,
+    body: Vec<u8>,
+) -> Result<Vec<u8>, QuestionError> {
+    let provider = config.provider;
+    send_provider_request(config, body, false)
+        .await
+        .map_err(|error| error.for_provider(provider))
+}
+
 async fn send_revision_request(
     config: Configuration,
     body: Vec<u8>,
 ) -> Result<Vec<u8>, QuestionError> {
     send_decoded_request(config, body, true).await
+}
+
+/// Tries a failed call this many times in all when the failure is transient.
+pub const MAX_ATTEMPTS: u32 = 3;
+/// Waits before the second and third tries.
+const RETRY_DELAYS: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(6)];
+
+/// Failures worth trying again: the provider was busy, limited, unreachable
+/// or slow. A rejected key, a bad request or an unusable answer is never retried.
+fn retryable(error: &QuestionError) -> bool {
+    matches!(
+        error.code,
+        "network" | "timeout" | "interrupted" | "rateLimited" | "providerBusy" | "providerUnavailable"
+    )
+}
+
+/// How many tries a failure gets. A timeout already waited the full limit, so it gets one more try.
+fn attempts_for(error: &QuestionError) -> u32 {
+    if error.code == "timeout" { 2 } else { MAX_ATTEMPTS }
+}
+
+/// The whole time allowed for a call and its retries.
+pub(crate) fn retry_budget(per_attempt: Duration) -> Duration {
+    per_attempt * MAX_ATTEMPTS + RETRY_DELAYS.iter().sum::<Duration>() + Duration::from_secs(4)
+}
+
+/// Rewords a final transient failure so the writer knows Heinlein already tried again.
+fn after_retries(mut error: QuestionError, provider: Provider) -> QuestionError {
+    let claude = provider == Provider::Anthropic;
+    error.message = match (error.code, claude) {
+        ("rateLimited", true) => "Anthropic's rate or usage limit was reached. Heinlein tried again and it was still limited. Wait a minute, then send again.",
+        ("rateLimited", false) => "OpenAI's rate or usage limit was reached. Heinlein tried again and it was still limited. Wait a minute, then send again.",
+        ("providerBusy", _) => "Claude is busy right now. Heinlein tried 3 times, a few seconds apart. Wait a minute, then send again.",
+        ("timeout", true) => "Claude did not answer in time, twice. Try a shorter passage, or wait a minute and send again. Each try may have incurred usage.",
+        ("timeout", false) => "OpenAI did not answer in time, twice. Try a shorter passage, or wait a minute and send again. Each try may have incurred usage.",
+        ("network", true) | ("interrupted", true) => "Could not get a Claude answer. Heinlein tried 3 times. Check your internet connection, then send again. Each try may have incurred usage.",
+        ("network", false) | ("interrupted", false) => "Could not get an OpenAI answer. Heinlein tried 3 times. Check your internet connection, then send again. Each try may have incurred usage.",
+        (_, true) => "Claude could not answer this request. Heinlein tried 3 times. Wait a minute, then send again.",
+        (_, false) => "OpenAI could not answer this request. Heinlein tried 3 times. Wait a minute, then send again.",
+    };
+    error
 }
 
 async fn send_decoded_request(
@@ -1375,9 +1447,31 @@ async fn send_decoded_request(
     revision: bool,
 ) -> Result<Vec<u8>, QuestionError> {
     let provider = config.provider;
-    send_provider_request(config, body, revision)
-        .await
-        .map_err(|error| error.for_provider(provider))
+    retry_transient(provider, || send_provider_request(config.clone(), body.clone(), revision)).await
+}
+
+/// Runs `attempt` until it succeeds, fails for a reason that won't change, or
+/// has used its tries; a final transient failure says Heinlein tried again.
+async fn retry_transient<F, Fut>(provider: Provider, mut attempt: F) -> Result<Vec<u8>, QuestionError>
+where
+    F: FnMut() -> Fut,
+    Fut: Future<Output = Result<Vec<u8>, QuestionError>>,
+{
+    let mut tries = 0;
+    loop {
+        tries += 1;
+        let error = match attempt().await {
+            Ok(bytes) => return Ok(bytes),
+            Err(error) => error.for_provider(provider),
+        };
+        if !retryable(&error) {
+            return Err(error);
+        }
+        if tries >= attempts_for(&error) {
+            return Err(after_retries(error, provider));
+        }
+        tokio::time::sleep(RETRY_DELAYS[(tries as usize - 1).min(RETRY_DELAYS.len() - 1)]).await;
+    }
 }
 
 async fn send_provider_request(
@@ -1392,6 +1486,7 @@ async fn send_provider_request(
         .https_only(true)
         .no_proxy()
         .connect_timeout(Duration::from_secs(10))
+        .read_timeout(STREAM_IDLE_TIMEOUT)
         .timeout(config.request_timeout)
         .build()
         .map_err(|_| QuestionError::unavailable())?;
@@ -1673,6 +1768,49 @@ fn edits_within_notes(selected: &str, edits: &[RevisionDiff]) -> bool {
     ranges.is_some_and(|ranges| ranges_within_notes(selected, &ranges))
 }
 
+/// Keeps the edits that can be applied on their own: non-empty, a real change,
+/// within size, anchored exactly once, in source order without overlap, not
+/// inventing notes and, for a notes-only request, inside annotated paragraphs.
+/// Returns the kept edits and how many were left out for reaching outside notes.
+fn salvage_revision_diffs(
+    selected: &str,
+    edits: Vec<RevisionDiff>,
+    notes_only: bool,
+) -> (Vec<RevisionDiff>, usize) {
+    let mut kept = Vec::new();
+    let mut cursor = 0;
+    let mut outside = 0;
+    for edit in edits {
+        if kept.len() >= 32
+            || edit.original.is_empty()
+            || edit.original == edit.replacement
+            || edit.original.len() > 4000
+            || edit.replacement.len() > 4000
+            || edit
+                .original
+                .chars()
+                .chain(edit.replacement.chars())
+                .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+            || !edit_preserves_comments(&edit.original, &edit.replacement)
+        {
+            continue;
+        }
+        let Some(from) = selected.find(&edit.original) else { continue };
+        let next = from + selected[from..].chars().next().map_or(1, char::len_utf8);
+        if selected[next..].contains(&edit.original) || from < cursor {
+            continue;
+        }
+        let to = from + edit.original.len();
+        if notes_only && !ranges_within_notes(selected, &[(from, to)]) {
+            outside += 1;
+            continue;
+        }
+        cursor = to;
+        kept.push(edit);
+    }
+    (kept, outside)
+}
+
 fn apply_revision_diffs(selected: &str, edits: &[RevisionDiff]) -> Result<String, QuestionError> {
     let mut result = String::new();
     let mut cursor = 0;
@@ -1760,19 +1898,9 @@ fn parse_revision(
         // stripping, substring extraction, or repair can turn advice into edits.
         let value: RevisionOutput = serde_json::from_str(&text)
             .map_err(|_| QuestionError::invalid_response().at(ProtocolDiagnostic::AnswerContent))?;
+        // A single unusable edit is left out later (see `salvage_revision_diffs`);
+        // only the answer as a whole is judged here.
         if value.explanation.trim().is_empty()
-            || value.edits.len() > 32
-            || value.edits.iter().any(|edit| {
-                edit.original.is_empty()
-                    || edit.original == edit.replacement
-                    || edit.original.len() > 4000
-                    || edit.replacement.len() > 4000
-                    || edit
-                        .original
-                        .chars()
-                        .chain(edit.replacement.chars())
-                        .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
-            })
             || value.explanation.len()
                 + value
                     .edits
