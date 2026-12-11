@@ -5,7 +5,7 @@ dialog.heinlein-door::backdrop { background: rgba(0, 0, 0, .6); }
 .heinlein-door-using { margin: 0 0 1.25rem; font-size: 1.125rem; overflow-wrap: anywhere; }
 .heinlein-door-using > span { color: var(--fg-muted); }
 .heinlein-door-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; }
-dialog.heinlein-door button.heinlein-door-choice { display: flex; flex-direction: column; align-items: stretch; gap: .5rem; min-height: 7rem; padding: 1.125rem 1.25rem; border: 2px solid var(--border-strong); border-radius: 8px; background: transparent; color: var(--fg); text-align: left; }
+dialog.heinlein-door button.heinlein-door-choice { display: flex; flex-direction: column; align-items: stretch; gap: .5rem; min-height: 7rem; padding: 1.125rem 1.25rem; border: 2px solid var(--border-strong); border-radius: var(--control-radius, 8px); background: transparent; color: var(--fg); text-align: left; }
 dialog.heinlein-door button.heinlein-door-choice:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--accent); }
 dialog.heinlein-door button.heinlein-door-choice:focus-visible { outline: 4px solid var(--accent); outline-offset: 2px; background: var(--surface-hover); }
 dialog.heinlein-door button.heinlein-door-choice:disabled { opacity: .7; border-style: dashed; }
