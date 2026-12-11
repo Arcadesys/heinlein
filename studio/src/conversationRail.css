@@ -23,7 +23,11 @@
 
 .tree-row > .tree-group-expand {flex:0 0 44px;min-width:44px;text-align:center;}
 .tree-toggle::before {display:none;}
-.tree-row > .tree-toggle {white-space:normal;overflow-wrap:anywhere;text-overflow:clip;}
+/* Wrap long titles between words. overflow-wrap:anywhere let a flex item shrink to one letter wide ("Bait and Switc/h"). */
+.tree-row > .tree-toggle {white-space:normal;overflow-wrap:break-word;word-break:normal;text-overflow:clip;min-width:6ch;}
+.tree-book > .tree-row > .tree-toggle {display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .5rem;overflow:visible;}
+.tree-book > .tree-row > .tree-toggle::before {display:none;}
+.tree-book-title {flex:1 1 8ch;min-width:0;overflow-wrap:break-word;}
 
 .conversation-rail-list {flex:1;min-height:0;overflow:auto;}
 

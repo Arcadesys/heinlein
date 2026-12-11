@@ -1059,6 +1059,8 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
       return true;
     },
     visible: () => !element.hidden,
+    /** The saved thread this conversation belongs to, once it has one. */
+    currentThread: () => selectedThread,
     close: () => integrated ? collapse() : close(true),
     activatePassage, passageItems, presentReview, collapse,
     activity: () => pending || preparing ? 'Asking…' : turns.length ? 'Answer ready' : '',

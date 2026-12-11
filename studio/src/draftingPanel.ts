@@ -753,7 +753,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
       const later = button('Move later', () => reorderLibraryItem(group.id, 1)); later.disabled = at === siblings.length - 1;
       if (isBook) {
         const label = el('span', 'Book', 'tree-book-label'); label.setAttribute('aria-hidden', 'true');
-        toggle.prepend(label); toggle.setAttribute('aria-label', `Book: ${group.title}`);
+        toggle.replaceChildren(label, el('span', group.title, 'tree-book-title')); toggle.setAttribute('aria-label', `Book: ${group.title}`);
       }
       line.prepend(expand,toggle, badge, rowMenu(`Actions for ${group.title}`, [
         ...(isBook ? [] : [button('New scene here', () => { selectedGroup = group.id; newSheet(); })]),
