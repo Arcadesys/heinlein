@@ -8,7 +8,7 @@ for (const zoom of [100,200]) for (const failure of [false,true]) {
   await page.evaluate(async zoom=>{await (window as any).questionsFixture.ready;document.documentElement.dataset.zoom=String(zoom);await document.fonts.ready;},zoom);
   const shape=()=>page.locator('.cm-content').evaluate(n=>({width:n.getBoundingClientRect().width,lines:[...n.children].map(c=>({width:c.getBoundingClientRect().width,height:c.getBoundingClientRect().height}))}));
   const before=await shape();await page.emulateMedia({reducedMotion:'reduce'});
-  await page.getByRole('button',{name:'Ask Heinlein',exact:true}).click();await page.getByRole('button',{name:'Whole scene',exact:true}).click();
+  await page.getByRole('button',{name:'Ask Heinlein',exact:true}).click();await page.getByRole('button',{name:'Editor review',exact:true}).click();
   const pane=page.locator('.heinlein-review-panel'), activity=page.locator('.review-background');
   await pane.getByRole('button',{name:'Run review',exact:true}).click();
   if(info.project.name==='desktop'&&zoom===100&&!failure)await page.mouse.click(30,160);

@@ -5,7 +5,7 @@ test('@smoke failed output can be retried explicitly and changed writing starts 
  await page.goto('/tests/browser/review-retry.html');
  const writer=page.locator('.active-document-pane .cm-content');await expect(writer).toBeVisible();await page.evaluate(async()=>{await document.fonts.ready;});
  const shape=()=>writer.evaluate(n=>({text:n.textContent,width:n.getBoundingClientRect().width,height:n.getBoundingClientRect().height}));const before=await shape();
- await page.getByRole('button',{name:'Ask Heinlein',exact:true}).click();await page.getByRole('button',{name:'Whole scene',exact:true}).click();
+ await page.getByRole('button',{name:'Ask Heinlein',exact:true}).click();await page.getByRole('button',{name:'Editor review',exact:true}).click();
  const panel=page.getByRole('region',{name:'Heinlein Review',exact:true});
  await panel.getByRole('button',{name:'Reopen saved review saved-failed'}).click();
  const retry=panel.getByRole('button',{name:'Retry failed chunks',exact:true});await expect(retry).toBeEnabled();
@@ -18,7 +18,7 @@ test('@smoke failed output can be retried explicitly and changed writing starts 
  expect((await new AxeBuilder({page}).include('.heinlein-review-panel').analyze()).violations).toEqual([]);
  await retry.scrollIntoViewIfNeeded();await page.screenshot({path:`/tmp/heinlein-manual-retry-${info.project.name}.png`});
  await panel.getByRole('button',{name:'Close Heinlein',exact:true}).click();await page.evaluate(()=>(window as any).retryFixture.acceptElsewhere());
- await page.getByRole('button',{name:'Ask Heinlein',exact:true}).click();await page.getByRole('button',{name:'Whole scene',exact:true}).click();
+ await page.getByRole('button',{name:'Ask Heinlein',exact:true}).click();await page.getByRole('button',{name:'Editor review',exact:true}).click();
  await expect(panel.locator('.review-progress')).toContainText('1 decided');
  await panel.getByRole('button',{name:'Start a new review',exact:true}).click();await expect(panel).toContainText('Current text captured.');
  await panel.getByRole('button',{name:'Preview review',exact:true}).click();await expect(panel.getByRole('button',{name:'Run review',exact:true})).toBeEnabled();
@@ -28,7 +28,7 @@ test('@smoke failed output can be retried explicitly and changed writing starts 
 
 for(const action of ['repair','discard']) test(`source mismatch offers accessible ${action}`,async({page},info)=>{
  await page.goto('/tests/browser/review-retry.html');
- await page.getByRole('button',{name:'Ask Heinlein',exact:true}).click();await page.getByRole('button',{name:'Whole scene',exact:true}).click();
+ await page.getByRole('button',{name:'Ask Heinlein',exact:true}).click();await page.getByRole('button',{name:'Editor review',exact:true}).click();
  const panel=page.getByRole('region',{name:'Heinlein Review',exact:true});
  await panel.getByRole('button',{name:'Reopen saved review saved-failed'}).click();
  await page.evaluate(()=>(window as any).retryFixture.mismatch());

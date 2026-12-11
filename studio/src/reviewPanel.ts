@@ -524,8 +524,6 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
     }
     let sourceSignature = '';
     function update() {
-        const scopeTab = hooks.headerTabs?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
-        if (scopeTab) scopeTab.textContent = scope?.scope === 'chapter' ? 'Whole chapter' : 'Whole scene';
         const signature = scope && workflowMode ? JSON.stringify([...selectedPaths, '|', ...included().map(s => s.path)]) : '';
         if (scope && workflowMode && signature !== sourceSignature) {
             sourceSignature = signature;

@@ -14,7 +14,7 @@ test('@smoke entire chapter returns targeted edits without moving or reflowing t
   const before = await shape();
   const original = await page.evaluate(() => JSON.stringify((window as any).readingFixture.docs));
   await page.getByRole('button',{name:'Ask Heinlein',exact:true}).click();
-  await page.getByRole('button', {name: 'Whole scene', exact: true}).click();
+  await page.getByRole('button', {name:'Editor review',exact:true}).click();
   const panel = page.getByRole('region', {name: 'Heinlein Review', exact: true});
   const chapter = panel.getByRole('button', {name: /Entire chapter…/});
   await chapter.focus(); await chapter.scrollIntoViewIfNeeded();
@@ -23,7 +23,7 @@ test('@smoke entire chapter returns targeted edits without moving or reflowing t
   await page.screenshot({path: `/tmp/heinlein-chapter-entry-${info.project.name}.png`});
   await page.keyboard.press('Enter');
   await expect(panel).toContainText('Entire chapter captured.');
-  await expect(panel.getByRole('button', {name: 'Whole chapter', exact: true})).toHaveAttribute('aria-pressed', 'true');
+  await expect(panel.getByRole('button', {name:'Editor review',exact:true})).toHaveAttribute('aria-pressed', 'true');
   await expect(panel).toContainText('This chapter');
   await expect(panel.locator('.review-target input:checked')).toHaveCount(2);
   await page.screenshot({path: `/tmp/heinlein-chapter-captured-${info.project.name}.png`});

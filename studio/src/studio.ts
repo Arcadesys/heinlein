@@ -1042,7 +1042,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   const libraryReviewEntry = button('Review library scenes…', () => reviewLibrary(), 'heinlein-library');
   function heinleinTabs(active: 'passage' | 'scene') {
     const tabs=el('div','','heinlein-tabs');tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Heinlein view');
-    for (const [view,label] of [['passage','Passage'],['scene','Whole scene']] as const) {const tab=button(label,()=>openHeinlein(view));tab.setAttribute('aria-pressed',String(view===active));tabs.append(tab);}
+    for (const [view,label] of [['passage','Ask & Revise'],['scene','Editor review']] as const) {const tab=button(label,()=>openHeinlein(view));tab.setAttribute('aria-pressed',String(view===active));tabs.append(tab);}
     return tabs;
   }
   function syncHeinleinLayout() {
