@@ -19,8 +19,11 @@ pub const MAX_HISTORY_MESSAGES: usize = 8;
 pub const MAX_INPUT_BYTES: usize = 96_000;
 pub const MAX_REVISION_INPUT_BYTES: usize = 32_000;
 pub const MAX_ANSWER_BYTES: usize = 32_000;
-pub const MAX_OUTPUT_TOKENS: u32 = 2_000;
-pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+pub const MAX_OUTPUT_TOKENS: u32 = 8_000;
+/// The most one Ask or Revise try may take in all, while the answer keeps arriving.
+pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(300);
+/// A try fails sooner if the provider sends nothing at all for this long.
+pub const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(90);
 #[macro_use]
 mod comments;
 pub use comments::{
@@ -803,10 +806,25 @@ impl QuestionService {
             result = tokio::time::timeout(timeout, transport(config, body)) => {
                 match result {
                     Ok(Ok(bytes)) => parse_revision(&request.request_id, &bytes)
-                        .and_then(|(answer, edits)| {
-                            let replacement = apply_revision_diffs(&selected, &edits)?;
-                            if request.notes_only && !edits_within_notes(&selected, &edits) {
+                        .and_then(|(mut answer, edits)| {
+                            // Unusable edits are left out one by one instead of
+                            // throwing away the whole proposal.
+                            let total = edits.len();
+                            let (kept, outside) = salvage_revision_diffs(&selected, edits, request.notes_only);
+                            if kept.is_empty() && total > 0 {
+                                return Err(if outside > 0 { QuestionError::outside_notes() } else { QuestionError::invalid_revision() });
+                            }
+                            let replacement = apply_revision_diffs(&selected, &kept)?;
+                            if request.notes_only && !edits_within_notes(&selected, &kept) {
                                 return Err(QuestionError::outside_notes());
+                            }
+                            let dropped = total - kept.len();
+                            if dropped > 0 {
+                                answer.text.push_str(&format!(
+                                    " (Heinlein left out {dropped} change{} that did not match your text exactly{}.)",
+                                    if dropped == 1 { "" } else { "s" },
+                                    if outside > 0 { " or reached outside your notes" } else { "" }
+                                ));
                             }
                             Ok((answer, replacement))
                         }),
@@ -1468,6 +1486,7 @@ async fn send_provider_request(
         .https_only(true)
         .no_proxy()
         .connect_timeout(Duration::from_secs(10))
+        .read_timeout(STREAM_IDLE_TIMEOUT)
         .timeout(config.request_timeout)
         .build()
         .map_err(|_| QuestionError::unavailable())?;
@@ -1749,6 +1768,49 @@ fn edits_within_notes(selected: &str, edits: &[RevisionDiff]) -> bool {
     ranges.is_some_and(|ranges| ranges_within_notes(selected, &ranges))
 }
 
+/// Keeps the edits that can be applied on their own: non-empty, a real change,
+/// within size, anchored exactly once, in source order without overlap, not
+/// inventing notes and, for a notes-only request, inside annotated paragraphs.
+/// Returns the kept edits and how many were left out for reaching outside notes.
+fn salvage_revision_diffs(
+    selected: &str,
+    edits: Vec<RevisionDiff>,
+    notes_only: bool,
+) -> (Vec<RevisionDiff>, usize) {
+    let mut kept = Vec::new();
+    let mut cursor = 0;
+    let mut outside = 0;
+    for edit in edits {
+        if kept.len() >= 32
+            || edit.original.is_empty()
+            || edit.original == edit.replacement
+            || edit.original.len() > 4000
+            || edit.replacement.len() > 4000
+            || edit
+                .original
+                .chars()
+                .chain(edit.replacement.chars())
+                .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+            || !edit_preserves_comments(&edit.original, &edit.replacement)
+        {
+            continue;
+        }
+        let Some(from) = selected.find(&edit.original) else { continue };
+        let next = from + selected[from..].chars().next().map_or(1, char::len_utf8);
+        if selected[next..].contains(&edit.original) || from < cursor {
+            continue;
+        }
+        let to = from + edit.original.len();
+        if notes_only && !ranges_within_notes(selected, &[(from, to)]) {
+            outside += 1;
+            continue;
+        }
+        cursor = to;
+        kept.push(edit);
+    }
+    (kept, outside)
+}
+
 fn apply_revision_diffs(selected: &str, edits: &[RevisionDiff]) -> Result<String, QuestionError> {
     let mut result = String::new();
     let mut cursor = 0;
@@ -1836,19 +1898,9 @@ fn parse_revision(
         // stripping, substring extraction, or repair can turn advice into edits.
         let value: RevisionOutput = serde_json::from_str(&text)
             .map_err(|_| QuestionError::invalid_response().at(ProtocolDiagnostic::AnswerContent))?;
+        // A single unusable edit is left out later (see `salvage_revision_diffs`);
+        // only the answer as a whole is judged here.
         if value.explanation.trim().is_empty()
-            || value.edits.len() > 32
-            || value.edits.iter().any(|edit| {
-                edit.original.is_empty()
-                    || edit.original == edit.replacement
-                    || edit.original.len() > 4000
-                    || edit.replacement.len() > 4000
-                    || edit
-                        .original
-                        .chars()
-                        .chain(edit.replacement.chars())
-                        .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
-            })
             || value.explanation.len()
                 + value
                     .edits

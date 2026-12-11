@@ -134,7 +134,7 @@ fn payload_contains_only_supplied_text_and_fixed_read_only_settings() {
     assert_eq!(body["store"], false);
     assert_eq!(body["stream"], true);
     assert_eq!(body["tools"], json!([]));
-    assert_eq!(body["max_output_tokens"], 2_000);
+    assert_eq!(body["max_output_tokens"], MAX_OUTPUT_TOKENS);
     assert!(body.get("previous_response_id").is_none());
     assert!(body.get("conversation").is_none());
     assert!(body.get("requestId").is_none());
@@ -1390,8 +1390,8 @@ fn review_timeout_does_not_expand_ordinary_question_timeout() {
     let review = ordinary
         .clone()
         .with_timeout(review::REVIEW_REQUEST_TIMEOUT);
-    assert_eq!(ordinary.request_timeout, Duration::from_secs(60));
-    assert_eq!(review.request_timeout, Duration::from_secs(180));
+    assert_eq!(ordinary.request_timeout, REQUEST_TIMEOUT);
+    assert_eq!(review.request_timeout, Duration::from_secs(600));
 }
 
 #[test]
@@ -1535,8 +1535,6 @@ fn every_model_instruction_treats_comments_as_author_directives() {
 fn revision_parser_rejects_full_prose_and_invalid_patch_shapes() {
     for text in [
         r#"{"explanation":"Reason","replacement":"Rewritten scene"}"#,
-        r#"{"explanation":"Reason","edits":[{"original":"","replacement":"x"}]}"#,
-        r#"{"explanation":"Reason","edits":[{"original":"x","replacement":"x"}]}"#,
         r#"{"explanation":"Reason","edits":[{"original":"x","replacement":"y","apply":true}]}"#,
         r#"{"explanation":"Reason","edits":[{"original":"x","original":"y","replacement":"z"}]}"#,
     ] {
@@ -1693,4 +1691,24 @@ async fn failures_that_will_not_change_are_never_retried() {
         assert_eq!((code, calls.load(Ordering::SeqCst)), (code, 1));
         assert_eq!(error.code, code);
     }
+}
+
+#[test]
+fn revision_keeps_usable_edits_and_leaves_out_the_rest() {
+    let source = "Rain fell. {>>colder<<}\n\nShe waited. The bell rang.";
+    let diff = |o: &str, r: &str| RevisionDiff { original: o.into(), replacement: r.into() };
+    let edits = vec![
+        diff("Rain fell. {>>colder<<}", "Sleet fell."),      // addresses the note
+        diff("", "x"),                                       // empty anchor
+        diff("Snow fell.", "Hail fell."),                    // not in the text
+        diff("Rain", "Rain"),                                // no change
+        diff("She waited.", "She waited{>>new<<}."),         // invents a note
+    ];
+    let (kept, outside) = salvage_revision_diffs(source, edits, false);
+    assert_eq!((kept.len(), outside), (1, 0));
+    assert_eq!(apply_revision_diffs(source, &kept).unwrap(), "Sleet fell.\n\nShe waited. The bell rang.");
+    // Notes-only: a change in a paragraph without a note is left out, the note's change kept.
+    let edits = vec![diff("Rain fell. {>>colder<<}", "Sleet fell."), diff("The bell rang.", "The bell tolled.")];
+    let (kept, outside) = salvage_revision_diffs(source, edits, true);
+    assert_eq!((kept.len(), outside), (1, 1));
 }
