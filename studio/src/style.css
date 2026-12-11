@@ -1296,15 +1296,15 @@ body:has(.question-panel-integrated) .selection-ask-action, body:has(.question-p
 /* Document chrome: quiet defaults, large controls, and a distinct keyboard ring. */
 .document-workspace .document-tabs { column-gap:.5rem; row-gap:4px; border-block-end:1px solid var(--fg-muted); }
 .document-workspace .document-tab-strip { grid-template-columns:repeat(var(--tab-count),max-content max-content); }
-.document-workspace .document-tabs [role="tab"] { border:var(--control-edge-width) solid transparent; border-radius:var(--radius-sm); background:transparent; box-shadow:none; outline:none; font-weight:500; }
+.document-workspace .document-tabs [role="tab"] { border:var(--control-edge-width) solid transparent; border-radius:var(--control-radius); background:transparent; box-shadow:none; outline:none; font-weight:500; }
 .document-workspace .document-tabs [role="tab"][aria-selected="true"] { outline:none; background:var(--control-bg); font-weight:700; box-shadow:inset 0 -3px 0 var(--accent); }
-.document-workspace .document-tab-close { min-inline-size:5.5ch; padding:4px 10px; font-size:1rem; font-weight:600; border:var(--control-edge-width) solid var(--control-edge); border-radius:var(--radius-sm); background:var(--control-bg); box-shadow:var(--control-lip); }
-.document-workspace .document-tab-actions > button { border:var(--control-edge-width) solid var(--control-edge); border-radius:var(--radius-sm); background:var(--control-bg); box-shadow:var(--control-lip); font-weight:600; }
+.document-workspace .document-tab-close { min-inline-size:5.5ch; padding:4px 10px; font-size:1rem; font-weight:600; border:var(--control-edge-width) solid var(--control-edge); border-radius:var(--control-radius); background:var(--control-bg); box-shadow:var(--control-lip); }
+.document-workspace .document-tab-actions > button { border:var(--control-edge-width) solid var(--control-edge); border-radius:var(--control-radius); background:var(--control-bg); box-shadow:var(--control-lip); font-weight:600; }
 .document-workspace .editor-toolbar { gap:.75rem; }
-.document-workspace .editor-toolbar .md-view-toggle { gap:2px; border:var(--control-edge-width) solid var(--control-edge); border-radius:var(--radius-sm); padding:2px; background:var(--bg); }
-.document-workspace .editor-toolbar .md-view-toggle button { border:0; border-radius:var(--radius-sm); background:transparent; box-shadow:none; font-weight:500; }
+.document-workspace .editor-toolbar .md-view-toggle { gap:2px; border:var(--control-edge-width) solid var(--control-edge); border-radius:var(--control-radius); padding:2px; background:var(--bg); }
+.document-workspace .editor-toolbar .md-view-toggle button { border:0; border-radius:calc(var(--control-radius) - 3px); background:transparent; box-shadow:none; font-weight:500; }
 .document-workspace .editor-toolbar .md-view-toggle button[aria-pressed="true"] { background:var(--control-bg); font-weight:700; box-shadow:inset 0 -3px 0 var(--accent); }
-.document-workspace .editor-toolbar button[aria-controls="drafting-questions"] { border:var(--control-edge-width) solid var(--control-edge); border-radius:var(--radius-sm); background:var(--control-bg); box-shadow:var(--control-lip); color:var(--fg); min-block-size:48px; flex:0 0 18ch; inline-size:18ch; max-inline-size:18ch; font-weight:600; }
+.document-workspace .editor-toolbar button[aria-controls="drafting-questions"] { border:var(--control-edge-width) solid var(--control-edge); border-radius:var(--control-radius); background:var(--control-bg); box-shadow:var(--control-lip); color:var(--fg); min-block-size:48px; flex:0 0 18ch; inline-size:18ch; max-inline-size:18ch; font-weight:600; }
 .document-workspace :is(.document-tabs button,.editor-toolbar button):hover:not(:disabled) { background:var(--control-bg-hover); border-color:var(--accent); }
 .document-workspace .document-tabs [role="tab"]:hover:not([aria-selected="true"]) { border-color:transparent; }
 .document-workspace .editor-toolbar .md-view-toggle button:hover:not(:disabled) { border-color:transparent; }
@@ -1442,13 +1442,14 @@ button:hover { background: var(--surface-hover); }
   --control-fg: var(--fg);
   --control-lip: inset 0 -2px 0 rgb(0 0 0 / .35);
   --control-edge-width: 2px;
+  --control-radius: 8px; /* a little rounder than panels (4-6px); never a pill */
 }
 :root[data-theme="paper"] { --control-bg: color-mix(in srgb, var(--fg) 8%, var(--surface)); --control-bg-hover: color-mix(in srgb, var(--fg) 15%, var(--surface)); --control-lip: inset 0 -2px 0 rgb(0 0 0 / .14); }
 button,
 .ghost, .card-close, .nav-back, .corner-actions button, .editor-toolbar button,
 .question-panel .question-heading button, .studio > .status-pill > button, .studio > .status-pill > .project-switcher,
 .heinlein-review-panel :is(.review-more, .review-note-toggle, .review-reload), .pill-menu:not(:disabled), .project-first .project-switcher {
-  background: var(--control-bg); color: var(--control-fg); border: var(--control-edge-width) solid var(--control-edge); box-shadow: var(--control-lip); font-weight: 600;
+  background: var(--control-bg); color: var(--control-fg); border: var(--control-edge-width) solid var(--control-edge); border-radius: var(--control-radius); box-shadow: var(--control-lip); font-weight: 600;
 }
 .corner-actions button, .card-close, .editor-toolbar button { font-weight: 600; }
 :is(button, .ghost, .card-close, .nav-back, .corner-actions button, .editor-toolbar button, .question-panel .question-heading button, .studio > .status-pill > button, .heinlein-review-panel :is(.review-more, .review-note-toggle, .review-reload)):hover:not(:disabled) {
@@ -1481,7 +1482,8 @@ button[aria-pressed="true"] { border-color: var(--accent); color: var(--fg); box
 
 /* Tabs and segmented switches: one framed strip; the chosen tab gets the raised face, bold
    text and a 3px accent bar, so "which one is on" never rests on colour alone. */
-.segmented, .zoom { border: var(--control-edge-width) solid var(--control-edge); background: var(--bg); }
+.segmented, .zoom { border: var(--control-edge-width) solid var(--control-edge); border-radius: var(--control-radius); background: var(--bg); }
+.segmented button { border-radius: calc(var(--control-radius) - 3px); }
 .segmented button, .zoom button, .revisions-dialog .revision-filters button { background: transparent; border: 0; box-shadow: none; color: var(--fg); font-weight: 500; }
 .segmented button:hover:not(:disabled), .zoom button:hover:not(:disabled) { background: var(--control-bg-hover); color: var(--fg); }
 .segmented button[aria-pressed="true"], .revisions-dialog .revision-filters button[aria-pressed="true"] { background: var(--control-bg); color: var(--fg); font-weight: 700; box-shadow: inset 0 -3px 0 var(--accent); }
