@@ -33,6 +33,8 @@ export interface QuestionPanelHooks {
   visibilityChanged?(open: boolean): void;
   headerTabs?: HTMLElement;
   copyPrompt?(): void;
+  /** Start Address my notes for the notes in the open scene (picks the passage, then presets the request). */
+  addressNotes?(): void;
 }
 interface Revision {snapshot: SelectionQuestionSnapshot; contextVersion: number; proposalId: string; replacementText: string; rejected: boolean; busy: boolean}
 interface Turn { question: string; answer: QuestionAnswer; contextBytes: number; scenePath?: string; proposalId?: string; revision?: Revision }
@@ -243,7 +245,12 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     const text = target ? target.source.slice(target.from, target.to) : activePassage && !passageStale(activePassage) ? activePassage.scene.source.slice(activePassage.scene.from, activePassage.scene.to) : integrated ? '' : (() => {const s = hooks.selectionState?.(); return s ? s.source.slice(s.from, s.to) : '';})();
     return findAuthorComments(text).length;
   }
-  function addressingNotes() { return notesBox.checked && !notesLabel.hidden; }
+  /** Notes in the whole open scene, when no passage is picked yet and the app can pick one. */
+  function sceneNotes() {
+    if (!integrated || !hooks.addressNotes || target || (activePassage && !passageStale(activePassage))) return 0;
+    const scene = hooks.current(); return scene?.canCapture ? findAuthorComments(scene.source).length : 0;
+  }
+  function addressingNotes() { return notesBox.checked && !notesLabel.hidden && passageNotes() > 0; }
   /** The exact question sent: with Address my notes, the fixed instruction plus any guidance the writer adds. */
   function outgoingQuestion() {
     if (!addressingNotes()) return question.value;
@@ -401,6 +408,8 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
   question.addEventListener('input', () => {update(); persist();});
   notesBox.addEventListener('change', () => {
     if (!live() || pending || preparing || authBusy) {notesBox.checked = !notesBox.checked; return;}
+    // Whole scene: let the app pick the passage that holds the notes; it checks the box again once the passage is ready.
+    if (notesBox.checked && !passageNotes() && sceneNotes()) {notesBox.checked = false; hooks.addressNotes?.(); return;}
     if (notesBox.checked && mode.value !== 'revision' && !mode.disabled) {
       if (activePassage && !passageStale(activePassage)) hooks.passages?.select(activePassage.scene.from, activePassage.scene.to);
       mode.value = 'revision'; mode.dispatchEvent(new Event('change'));
@@ -531,7 +540,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     contextHeading.textContent = contextMode === 'scene' ? 'Current scene · inspect or change' : context ? 'Writing context attached · inspect or change' : 'Add writing context';
     settings.open = Boolean(configuration && !connectionReady()) || Boolean(authBusy) || Boolean(configuration?.signInPending) ? true : settings.open;
     const revising = mode.value === 'revision';
-    notesLabel.hidden = !passageNotes(); notesBox.disabled = Boolean(pending) || preparing || Boolean(authBusy);
+    notesLabel.hidden = !passageNotes() && !sceneNotes(); notesBox.disabled = Boolean(pending) || preparing || Boolean(authBusy);
     const notesPlaceholder = 'Optional: anything else Heinlein should know about these notes';
     if (addressingNotes()) question.placeholder = notesPlaceholder;
     else if (question.placeholder === notesPlaceholder) question.placeholder = integrated ? 'What would you like to know or change?' : 'Ask about an idea, a detail, or where to go next…';
