@@ -1,0 +1,43 @@
+/* Sidebar switch (Manuscript / Threads), the Threads list, and Heinlein threads shown as full-screen tabs.
+   Large labelled controls; the selected side is inverted and carries a check mark, so it never relies on colour. */
+.nav-switch { display:grid; grid-template-columns:1fr 1fr; margin:0 0 .75rem; border:var(--control-edge-width,2px) solid var(--control-edge,var(--border-strong)); border-radius:var(--control-radius,8px); overflow:hidden; flex:none; }
+.nav-switch[hidden] { display:none; }
+.nav-switch-option { border:0; border-radius:0; min-height:3rem; padding:.5rem .25rem; text-align:center; font-size:1rem; font-weight:700; color:var(--fg-muted); background:transparent; white-space:normal; overflow-wrap:break-word; }
+.nav-switch-option + .nav-switch-option { border-inline-start:var(--control-edge-width,2px) solid var(--control-edge,var(--border-strong)); }
+.nav-switch-option:hover { color:var(--fg); background:var(--surface-hover); }
+.nav-switch-option[aria-selected="true"] { background:var(--fg); color:var(--bg); }
+.nav-switch-option[aria-selected="true"]::before { content:"✓ "; }
+.nav-switch-option:focus-visible { outline:3px solid var(--accent); outline-offset:-5px; }
+
+.threads-nav { padding:.25rem .75rem 1rem; overflow-wrap:break-word; }
+.threads-nav[hidden] { display:none; }
+.threads-nav-head { display:flex; align-items:center; justify-content:space-between; gap:.5rem; flex-wrap:wrap; }
+.threads-nav .threads-nav-head h2 { margin:0; font-size:1.15rem; font-weight:700; }
+.threads-nav-hint { color:var(--fg-muted); font-size:.95rem; margin:.4rem 0 .6rem; }
+.threads-nav-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:.5rem; }
+.threads-nav-item { display:flex; flex-direction:column; border:2px solid var(--border); border-radius:var(--control-radius,8px); }
+.threads-nav-item.is-open { border-color:var(--accent); border-inline-start-width:6px; }
+.threads-nav-open { display:flex; flex-direction:column; align-items:flex-start; gap:.25rem; width:100%; border:0; border-radius:0; padding:.7rem .8rem .4rem; white-space:normal; text-align:start; }
+.threads-nav-open:hover { background:var(--surface-hover); }
+.threads-nav-title { font-weight:700; font-size:1.05rem; color:var(--fg); }
+.threads-nav-about { color:var(--fg-muted); font-size:.95rem; }
+.threads-nav-tags { display:flex; flex-wrap:wrap; gap:.35rem; margin-top:.2rem; }
+.threads-nav-tag { border:2px solid currentColor; border-radius:var(--radius-sm,4px); padding:0 .35rem; font-size:.78rem; font-weight:800; letter-spacing:.05em; text-transform:uppercase; color:var(--fg); }
+.threads-nav-resolve { align-self:flex-end; margin:0 .5rem .5rem; min-height:2.5rem; font-size:.9rem; }
+.threads-nav-resolved { display:flex; align-items:center; gap:.6rem; min-height:44px; margin-top:.6rem; }
+.threads-nav-resolved input { width:24px; height:24px; flex:none; }
+.threads-nav-empty { color:var(--fg-muted); padding:.5rem 0; }
+
+/* Every tab names its kind in words: SCENE, CHAPTER, CHAT or REVIEW. */
+.document-workspace .document-tabs [role=tab][data-kind]::before { content:attr(data-kind); display:inline-block; margin-inline-end:.5rem; padding:0 .35rem; border:2px solid currentColor; border-radius:var(--radius-sm,4px); font-size:.72rem; font-weight:800; letter-spacing:.08em; text-transform:uppercase; vertical-align:.12em; line-height:1.4; }
+
+/* A Heinlein thread shown as a tab fills the writing area. */
+.chat-tab-pane { flex:1; min-height:0; display:flex; flex-direction:column; overflow:auto; padding:1rem clamp(1rem,4vw,3rem) 0; }
+.chat-tab-pane[hidden] { display:none; }
+.chat-tab-pane > * { position:static !important; inset:auto !important; transform:none !important; width:100% !important; max-width:60rem !important; height:auto !important; max-height:none !important; margin-inline:auto; flex:1; min-height:0; box-shadow:none !important; border-block:0 !important; }
+.chat-tab-pane { font-size:1.1rem; }
+.chat-tab-pane :is(p,li,textarea,label) { font-size:1.1rem; line-height:1.65; }
+.chat-tab-active .conversation-rail-root { display:none; }
+.document-workspace.chat-tab-showing > .document-reading-panes,
+.document-workspace.chat-tab-showing .document-command-bar,
+.document-workspace.chat-tab-showing .split-reading-offer { display:none; }

@@ -2,7 +2,7 @@ import type {LocalCore, ReviewResult} from './localCore';
 import {readThreads,putThread,setThreadStatus,matchesThread,type ThreadScope,type WriterThread} from './threadStore';
 import './threadSidebar.css';
 const el=<K extends keyof HTMLElementTagNameMap>(tag:K,text='',cls='')=>{const node=document.createElement(tag);node.textContent=text;node.className=cls;return node;};
-export function createThreadSidebar(core:LocalCore,hooks:{project():{id:string;repositoryId:string}|null;scope():ThreadScope|null;reviewScope(result:ReviewResult):ThreadScope;open(thread:WriterThread):Promise<void>;create(scope:ThreadScope):void}) {
+export function createThreadSidebar(core:LocalCore,hooks:{project():{id:string;repositoryId:string}|null;scope():ThreadScope|null;reviewScope(result:ReviewResult):ThreadScope;open(thread:WriterThread):Promise<void>;create(scope:ThreadScope):void;rendered?():void}) {
   const element=el('section','','thread-sidebar');element.setAttribute('aria-label','Conversations');
   const heading=el('h3','History');heading.tabIndex=-1;
   const scopeLabel=el('p','','thread-scope');const list=el('ul','','thread-list');
@@ -14,6 +14,7 @@ export function createThreadSidebar(core:LocalCore,hooks:{project():{id:string;r
   let revision=0,disposed=false;
   function render(){
     if(disposed)return;
+    hooks.rendered?.();
     const project=hooks.project(),scope=hooks.scope();element.hidden=!project||!scope;if(!project||!scope)return;
     scopeLabel.textContent=scope.label;list.replaceChildren();
     try {

@@ -164,7 +164,8 @@ describe('Studio chrome', () => {
     const editor = document.querySelector('.cm-editor');
     const panel = document.querySelector<HTMLElement>('.navigation-drawer > .panel')!;
     const project = document.querySelector<HTMLElement>('.manuscript.nav-view')!; const sources = document.querySelector<HTMLElement>('.files.nav-view')!;
-    expect(document.querySelectorAll('.navigation-drawer > .panel')).toHaveLength(1); expect(document.querySelector('.navigator [role="tab"]')).toBeNull();
+    expect(document.querySelectorAll('.navigation-drawer > .panel')).toHaveLength(1); // The only tabs in the navigator are the labelled Manuscript / Threads switch.
+    expect([...document.querySelectorAll('.navigator [role="tab"]')].map(tab=>tab.textContent)).toEqual(['Manuscript','Threads']);
     press('\\', {ctrlKey: true});
     expect(document.querySelector<HTMLElement>('#navigation-drawer')!.getAttribute('aria-hidden')).toBe('true');
     expect(document.querySelector<HTMLElement>('#navigation-drawer')!.inert).toBe(true);

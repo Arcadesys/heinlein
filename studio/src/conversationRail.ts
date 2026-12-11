@@ -45,5 +45,7 @@ export function createConversationRail(list:HTMLElement,measure:()=>HTMLElement|
   });
   function showList(){detail=null;render();}
   const resize=()=>render();window.addEventListener('resize',resize);const appearance=new MutationObserver(resize);appearance.observe(document.documentElement,{attributes:true,attributeFilter:['style','data-zoom','data-theme']});void document.fonts?.ready.then(()=>render());
-  return {element:root,body,focus(value:boolean){focusHidden=value;render();},show,hide,showList,refresh:render,showDetail(node:HTMLElement){detail=node;if(node.parentElement!==body)body.append(node);show();},destroy(){disposed=true;appearance.disconnect();window.removeEventListener('resize',resize);if(modal.open&&modal.close)modal.close();root.remove();}};
+  return {element:root,body,focus(value:boolean){focusHidden=value;render();},show,hide,
+    /** Close the rail quietly (no focus move): a thread opened as a tab takes the panel instead. */
+    dismiss(){initialized=true;open=false;detail=null;render();},showList,refresh:render,showDetail(node:HTMLElement){detail=node;if(node.parentElement!==body)body.append(node);show();},destroy(){disposed=true;appearance.disconnect();window.removeEventListener('resize',resize);if(modal.open&&modal.close)modal.close();root.remove();}};
 }

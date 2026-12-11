@@ -253,6 +253,38 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await expect(saveState(page)).toHaveAttribute('aria-label','Saved on this Mac');
  });
 
+ test('threads: the sidebar switches to Threads, a new chat opens as a full-screen CHAT tab, and the scene tab comes back unchanged',async({page})=>{
+  await openProject(page);await openScene(page,'Arrival');
+  const switcher=page.getByRole('tablist',{name:'Sidebar shows'});
+  await expect(switcher.getByRole('tab',{name:'Manuscript'})).toHaveAttribute('aria-selected','true');
+  await switcher.getByRole('tab',{name:'Threads'}).click();
+  await expect(drawer(page).getByRole('heading',{name:'Threads'})).toBeVisible();
+  await expect(drawer(page).getByRole('button',{name:'Arrival',exact:true})).toBeHidden();
+  await drawer(page).getByRole('button',{name:'New chat',exact:true}).click();
+  const chatTab=page.getByRole('tab',{name:'Chat: New chat'});
+  await expect(chatTab).toHaveAttribute('aria-selected','true');
+  await expect(editor(page)).toBeHidden();
+  const question=page.locator('.chat-tab-pane').getByLabel('Your drafting question');
+  await question.fill('Is the opening slow?');await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(page.locator('.chat-tab-pane').getByText('MOCK ANSWER: the passage reads clearly.').first()).toBeVisible();
+  // The tab and the Threads list take the saved conversation's title.
+  await expect(page.getByRole('tab',{name:'Chat: Is the opening slow?'})).toBeVisible();
+  await expect(switcher.getByRole('tab',{name:'Threads (1)'})).toBeVisible();
+  await expect(drawer(page).getByRole('button',{name:/^Chat: Is the opening slow\?\. About Arrival\..*Open in a tab\.$/})).toBeVisible();
+  // Back to the scene: same text, no reload, nothing sent or changed.
+  await page.getByRole('tab',{name:'Arrival',exact:true}).click();
+  await expect(editor(page)).toBeVisible();await expect(page.locator('.chat-tab-pane')).toBeHidden();
+  expect(await stored(page)).toBe(opening);
+  // Reopen from the list, then close the chat tab: the scene is what remains.
+  await drawer(page).getByRole('button',{name:/^Chat: Is the opening slow\?/}).click();
+  await expect(page.getByRole('tab',{name:'Chat: Is the opening slow?'})).toHaveAttribute('aria-selected','true');
+  await page.getByRole('button',{name:'Close chat Is the opening slow?'}).click();
+  await expect(page.getByRole('tab',{name:/^Chat:/})).toHaveCount(0);
+  await expect(page.getByRole('tab',{name:'Arrival',exact:true})).toHaveAttribute('aria-selected','true');
+  await expect(editor(page)).toBeVisible();
+  expect((await providerCalls(page)).map(c=>c.kind)).toEqual(['ask']);
+ });
+
  test('one door: the Heinlein button asks what you want help with, names what it will use, and opens the chosen verb',async({page})=>{
   await openProject(page);await openScene(page,'Arrival');
   await select(page,'Marlo counted the crates twice.');

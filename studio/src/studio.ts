@@ -6,6 +6,7 @@ import {bindPreferenceStatus,flushPreferences} from './preferences';
 import {createConversationRail} from './conversationRail';
 import {createChapterWriter,chapterEditExtension} from './chapterEditing';
 import {createThreadSidebar} from './threadSidebar';
+import {createNavSwitch,createThreadsNav,type NavMode} from './threadsNav';
 import {readThreads,putThread,sceneThreadScope,groupThreadScope,chapterThreadScope,scopeForReview,type ThreadScope,type WriterThread} from './threadStore';
 import {actionMenu} from './actionMenu';
 import {createMarkdownExport} from './markdownExport';
@@ -783,7 +784,12 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     project:()=>{const session=reviewRepository();return session&&(!repositoryDetached||standalone?.active)?{id:session.projectKey??session.id,repositoryId:session.id}:null;},
     scope:documentThreadScope,
     reviewScope:result=>standalone?.active?documentThreadScope()??scopeForReview(result,null,null):scopeForReview(result,drafting.state,currentBook),
-    open:async thread=>{
+    open:thread=>openThread(thread),
+    rendered:()=>refreshNavSwitch(),
+    create:scope=>{void openWriterThread(undefined,scope).catch(reportError);}
+  });
+  /** Open a saved thread in the Heinlein panel, wherever that panel is showing. */
+  async function openThread(thread:WriterThread){
       if(thread.kind==='review'){
         if(!thread.reviewId)return;
         if(standalone?.active){if(!await prepareWritingReview())return;draftingQuestions?.collapse();await reviewPanel?.openSaved(thread.reviewId);syncHeinleinLayout();return;}
@@ -791,18 +797,36 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
         if(thread.scope.kind==='scene'&&thread.scope.path&&opened?.path!==thread.scope.path&&!currentChapter?.parts.some(p=>p.document.path===thread.scope.path)){await showDocument(thread.scope.path);if(opened?.path!==thread.scope.path)return;}
         threadScopeOverride=thread.scope;draftingQuestions?.collapse();await reviewPanel?.openSaved(thread.reviewId);syncHeinleinLayout();
       }else await openWriterThread(thread,thread.scope);
-    },
-    create:scope=>{void openWriterThread(undefined,scope).catch(reportError);}
-  });
-  const chatRail=createConversationRail(threadSidebar.element,()=>standalone?.active?standalone.writingElement:documentReader&&!documentReader.element.hidden?documentReader.element:(chapterEditor??editor)?.view.contentDOM??null,returnFromQuestions,modal=>navigation.suspend(modal));
-  const navPanel = el('section', '', 'panel nav-panel'); navPanel.setAttribute('aria-label', 'Project navigator');
-  navPanel.append(manuscriptPane, files);
-  /** The drawer shows the project tree, or the source files view reached from the project menu. */
-  function showNavView(view: 'project' | 'files', focus = false) {
-    manuscriptPane.hidden = view !== 'project'; files.hidden = view !== 'files';
-    if (focus) (view === 'files' ? backToProject : projectMenu.querySelector('summary'))?.focus();
   }
-  function showProject(focus = true) { showNavView('project'); navigation.select(focus); }
+  const chatRail=createConversationRail(threadSidebar.element,()=>standalone?.active?standalone.writingElement:documentReader&&!documentReader.element.hidden?documentReader.element:(chapterEditor??editor)?.view.contentDOM??null,returnFromQuestions,modal=>navigation.suspend(modal));
+  // The sidebar does double duty: Manuscript (the binder) or Threads (Heinlein chats and reviews, opened as tabs).
+  let navMode:NavMode='manuscript',navView:'project'|'files'='project';
+  const navSwitch=createNavSwitch(mode=>setNavMode(mode,true));
+  const threadsNav=createThreadsNav({
+    project:()=>{const session=reviewRepository();return session&&!repositoryDetached&&!standalone?.active?{id:session.projectKey??session.id}:null;},
+    open:thread=>openThreadTab(thread),
+    create:()=>{void newChatTab().catch(reportError);},
+    canCreate:()=>!repository||standalone?.active?'Open a project to start a chat.':!opened&&!currentChapter?'Open a scene first. A new chat starts about the scene you have open.':null,
+    openTabs:()=>documentTabs.threadIds(),
+    changed:()=>threadSidebar.render(),
+  });
+  const navPanel = el('section', '', 'panel nav-panel'); navPanel.setAttribute('aria-label', 'Project navigator');
+  navPanel.append(navSwitch.element, manuscriptPane, threadsNav.element, files);
+  /** The drawer shows the project tree (or Threads, by the switch), or the source files view reached from the project menu. */
+  function showNavView(view: 'project' | 'files', focus = false) {
+    navView=view;const threads=view==='project'&&navMode==='threads';
+    manuscriptPane.hidden = view !== 'project' || threads; files.hidden = view !== 'files'; threadsNav.element.hidden=!threads;
+    navSwitch.element.hidden = view !== 'project' || Boolean(standalone?.active);
+    refreshNavSwitch();
+    if (focus) (view === 'files' ? backToProject : threads ? null : projectMenu.querySelector('summary'))?.focus();
+  }
+  function refreshNavSwitch(){navSwitch.set(navMode,threadsNav.render());}
+  function setNavMode(mode:NavMode,fromSwitch=false){
+    navMode=mode;showNavView('project');
+    if(mode==='threads')void threadSidebar.refresh();
+    if(fromSwitch)navSwitch.element.querySelector<HTMLElement>(`[data-mode="${mode}"]`)?.focus({preventScroll:true});
+  }
+  function showProject(focus = true) { navMode='manuscript'; showNavView('project'); navigation.select(focus); }
   showNavView(projectLibrary.supported ? 'project' : 'files');
   const preview = el('section', '', 'panel preview');
   preview.setAttribute('aria-label', 'Document preview');
@@ -819,7 +843,60 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   activeDocumentPane.addEventListener('scroll',scheduleProjectPosition);
   const typingChrome=createTypingChrome({root,writerPane:activeDocumentPane,controls:[documentTabs.element,documentCommandBar,splitReadingOffer],canHide:()=>!disposed&&!structuralBusy&&!selecting&&!repositoryDetached&&!recoveryPending&&!root.inert&&!readingActive()});
   readingPanes.append(activeDocumentPane,reference.element);documentWorkspace.append(typingChrome.element,readingPanes);
-  function mountActive(page:HTMLElement){typingChrome.reset();if(window.matchMedia?.('(max-width:760px)').matches)navigation.close();activeDocumentPane.replaceChildren(page);if(!preview.contains(documentWorkspace))preview.replaceChildren(documentWorkspace);refreshHeaderLayout();}
+  // A Heinlein thread can fill the writing area as its own tab. The scene underneath stays loaded.
+  const chatTabPane=el('section','','chat-tab-pane');chatTabPane.id='chat-tab-pane';chatTabPane.setAttribute('role','tabpanel');chatTabPane.hidden=true;documentWorkspace.append(chatTabPane);
+  let chatTab:DocumentTab|null=null,underTab:DocumentTab|null=null,switchingThread=false,newChats=0;
+  function heinleinDetail(){return draftingQuestions?.visible()?draftingQuestions.element:reviewPanel?.visible()?reviewPanel.element:null;}
+  function enterChatTab(tab:DocumentTab,prior:DocumentTab|undefined){
+    if(prior&&prior.kind!=='thread')underTab=prior;
+    chatTab=tab;root.classList.add('chat-tab-active');documentWorkspace.classList.add('chat-tab-showing');chatTabPane.hidden=false;chatTabPane.setAttribute('aria-labelledby',tab.id);
+    if(!preview.contains(documentWorkspace))preview.replaceChildren(documentWorkspace);
+    syncHeinleinLayout();refreshNavSwitch();
+  }
+  function leaveChatTab(){
+    if(!chatTab)return;chatTab=null;root.classList.remove('chat-tab-active');documentWorkspace.classList.remove('chat-tab-showing');chatTabPane.hidden=true;chatTabPane.removeAttribute('aria-labelledby');
+    // The conversation is saved; tuck it away so the page is just the page again.
+    switchingThread=true;try{if(draftingQuestions?.visible())draftingQuestions.collapse();if(reviewPanel?.visible())reviewPanel.hide();}finally{switchingThread=false;}
+    for(const child of [...chatTabPane.children])chatRail.body.append(child);
+    syncHeinleinLayout();refreshNavSwitch();
+  }
+  async function openThreadTab(thread:WriterThread){
+    if(disposed||selecting||repositoryDetached||standalone?.active)return;
+    switchingThread=true;
+    try{
+      const live=thread.kind==='conversation'&&draftingQuestions?.currentThread()?.id===thread.id&&draftingQuestions.visible();
+      if(!live)await openThread(thread);
+      if(!heinleinDetail())return;
+      const prior=documentTabs.active();
+      const tab=documentTabs.showThread({kind:'thread',path:`thread:${thread.id}`,title:thread.title,threadId:thread.id,threadKind:thread.kind});
+      enterChatTab(tab,prior);
+    }finally{switchingThread=false;}
+    chatTabPane.querySelector<HTMLElement>('textarea,h2,h3')?.focus({preventScroll:true});
+  }
+  async function newChatTab(){
+    const scope=currentThreadScope();if(!scope||standalone?.active)return;
+    switchingThread=true;
+    try{
+      await openWriterThread(undefined,scope);if(!draftingQuestions?.visible())return;
+      const prior=documentTabs.active(),id=`new-${++newChats}`;
+      const tab=documentTabs.showThread({kind:'thread',path:`thread:${id}`,title:'New chat',threadId:id,threadKind:'conversation'});
+      enterChatTab(tab,prior);
+    }finally{switchingThread=false;}
+    chatTabPane.querySelector<HTMLElement>('textarea')?.focus({preventScroll:true});
+  }
+  /** A new chat tab takes its saved thread's id and title once its first message is kept. */
+  function syncChatTab(){
+    const thread=draftingQuestions?.currentThread();
+    if(chatTab?.threadKind==='conversation'&&thread&&(chatTab.threadId===thread.id||chatTab.threadId?.startsWith('new-')))documentTabs.updateThread(chatTab,thread.id,thread.title);
+  }
+  async function openThreadTabFromTab(tab:DocumentTab){
+    if(tab===chatTab){chatTabPane.querySelector<HTMLElement>('textarea')?.focus({preventScroll:true});return true;}
+    const project=threadsNav&&reviewRepository();let thread:WriterThread|undefined;
+    try{thread=project?readThreads(project.projectKey??project.id).find(t=>t.id===tab.threadId):undefined;}catch(error){reportError(error);return false;}
+    if(thread){await openThreadTab(thread);return chatTab===tab;}
+    documentTabs.remove(tab);refreshNavSwitch();status.textContent='That chat had no messages yet, so its tab was closed.';return false;
+  }
+  function mountActive(page:HTMLElement){leaveChatTab();typingChrome.reset();if(window.matchMedia?.('(max-width:760px)').matches)navigation.close();activeDocumentPane.replaceChildren(page);if(!preview.contains(documentWorkspace))preview.replaceChildren(documentWorkspace);refreshHeaderLayout();}
   function refuseReferenceAction(){if(!reference.fromReference())return false;status.textContent=REFERENCE_ACTION_MESSAGE;status.classList.add('error');return true;}
   function writerAction(run:()=>void){if(!refuseReferenceAction())run();}
   // Reading has no editing selection: nothing may act on the hidden editor's caret or selection from there.
@@ -896,9 +973,26 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     const epoch=documentEpoch,selection=target.state.selection;
     target.requestMeasure({read:()=>primaryScroller(),write:scroller=>{if(disposed||documentEpoch!==epoch||!selection.eq(target.state.selection)||(editor?.view!==target&&chapterEditor?.view!==target))return;if(scroller)scroller.scrollTop=top;}});
   }
-  function openDocumentTab(tab:DocumentTab){return !tab.unavailable&&!repositoryDetached&&!structuralBusy?showDocument(tab.path,false,()=>true,tab.chapter):Promise.resolve(false);}
+  function openDocumentTab(tab:DocumentTab){
+    if(tab.kind==='thread')return openThreadTabFromTab(tab);
+    // Back from a chat to the scene still loaded underneath it: no reload, no reflow.
+    if(chatTab&&tab===underTab&&!tab.unavailable){leaveChatTab();documentTabs.mount(tab);focusWriterView();return Promise.resolve(true);}
+    return !tab.unavailable&&!repositoryDetached&&!structuralBusy?showDocument(tab.path,false,()=>true,tab.chapter):Promise.resolve(false);
+  }
   async function closeDocumentTab(tab:DocumentTab){
     if(disposed||selecting||structuralBusy||repositoryDetached)return;
+    if(tab.kind==='thread'){
+      if(chatTab!==tab){documentTabs.remove(tab);documentTabs.focus();refreshNavSwitch();return;}
+      const under=underTab&&documentTabs.items().includes(underTab)?underTab:null;
+      leaveChatTab();documentTabs.remove(tab);refreshNavSwitch();
+      if(under){documentTabs.mount(under);documentTabs.focus();return;}
+      const next=documentTabs.items().find(item=>!item.unavailable);
+      if(next){await openDocumentTab(next);documentTabs.focus();}
+      else if(!opened&&!currentChapter){resetPreview();preview.focus({preventScroll:true});}
+      return;
+    }
+    if(tab===underTab)underTab=null;
+    if(chatTab&&documentTabs.active()===chatTab){documentTabs.remove(tab);documentTabs.focus();return;}
     if(documentTabs.active()!==tab){documentTabs.remove(tab);documentTabs.focus();return;}
     const entries=documentTabs.items();const index=entries.indexOf(tab);const next=entries.slice(index+1).find(item=>!item.unavailable)??entries.slice(0,index).reverse().find(item=>!item.unavailable);
     if(next){await openDocumentTab(next);if(documentTabs.active()===next){documentTabs.remove(tab);documentTabs.focus();}return;}
@@ -1056,6 +1150,12 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   function syncHeinleinLayout() {
     const detail=draftingQuestions?.visible()?draftingQuestions.element:reviewPanel?.visible()?reviewPanel.element:null;
     for(const [child,inert] of questionBackground)child.inert=inert;questionBackground.clear();
+    if(chatTab||switchingThread){
+      if(detail){if(detail.parentElement!==chatTabPane)chatTabPane.replaceChildren(detail);chatRail.dismiss();}
+      // Heinlein's own Close inside a thread tab closes the tab.
+      else if(chatTab&&!switchingThread)queueMicrotask(()=>{if(chatTab&&!switchingThread&&!heinleinDetail())void closeDocumentTab(chatTab);});
+      layout.classList.remove('questions-open');questionButton?.setAttribute('aria-expanded',String(Boolean(detail)));return;
+    }
     if(detail)chatRail.showDetail(detail);else chatRail.showList();
     layout.classList.toggle('questions-open',Boolean(detail));questionButton?.setAttribute('aria-expanded',String(Boolean(detail)));
   }
@@ -1069,7 +1169,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   draftingQuestions = createQuestionPanel(core, {
     rail:true,closePane:()=>{chatRail.hide();focusWriterView();},
     threadScope:currentThreadScope,
-    threadsChanged:()=>threadSidebar.render(),
+    threadsChanged:()=>{syncChatTab();threadSidebar.render();},
     headerTabs: heinleinTabs('ask'),
     copyPrompt: () => {void questions?.open();},
     addressNotes: () => {void addressNotes();},
