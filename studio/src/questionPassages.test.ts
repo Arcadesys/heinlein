@@ -75,3 +75,21 @@ describe('passage-linked Questions',()=>{
     panel.clear();panel.open();await vi.waitFor(()=>expect(panel.element.textContent).toContain('Advice only'));expect(core.askQuestion).toHaveBeenCalledOnce();
   });
 });
+describe('Address my notes on the whole scene',()=>{
+  it('shows the checkbox when the open scene holds notes and hands off to the notes flow',async()=>{
+    const source='Rain fell. {>>colder<<}\n\nShe waited.';
+    state={...state,source,from:0,to:0};
+    const addressNotes=vi.fn();
+    panel=createQuestionPanel(bridge() as unknown as LocalCore,{current:()=>({...state,canCapture:true}),selectionState:()=>state,focusEditor:focus,passages:{changed,select:()=>{}},prepareRevision:async()=>{},addressNotes});
+    document.body.append(panel.element); panel.open();
+    const box=await vi.waitFor(()=>{const node=document.querySelector<HTMLInputElement>('.heinlein-address-notes input[type="checkbox"]')!;expect(node.closest('label')!.hidden).toBe(false);return node;});
+    box.click();
+    expect(addressNotes).toHaveBeenCalledOnce(); expect(box.checked).toBe(false);
+  });
+  it('stays hidden when the open scene has no notes',async()=>{
+    state={...state,from:0,to:0};
+    panel=createQuestionPanel(bridge() as unknown as LocalCore,{current:()=>({...state,canCapture:true}),selectionState:()=>state,focusEditor:focus,passages:{changed,select:()=>{}},prepareRevision:async()=>{},addressNotes:vi.fn()});
+    document.body.append(panel.element); panel.open(); await Promise.resolve();
+    expect(document.querySelector<HTMLInputElement>('.heinlein-address-notes')!.hidden).toBe(true);
+  });
+});

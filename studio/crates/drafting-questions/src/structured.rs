@@ -67,6 +67,40 @@ pub fn locate(source: &str, original: &str) -> Result<(usize, usize), QuestionEr
     }
     Ok((from, from + original.len()))
 }
+/// The advisory answer's limit in characters (the schema's maxLength).
+pub const ANSWER_CHARS: usize = 2000;
+/// Trim advisory prose to `max_chars`, replacing control characters other than
+/// line breaks and tabs with spaces. An over-long answer ends with an ellipsis.
+pub(crate) fn clean_prose(text: &str, max_chars: usize) -> String {
+    let text: String = text
+        .chars()
+        .map(|c| if c.is_control() && !matches!(c, '\n' | '\r' | '\t') { ' ' } else { c })
+        .collect();
+    if text.chars().count() <= max_chars {
+        return text;
+    }
+    let mut kept: String = text.chars().take(max_chars.saturating_sub(1)).collect();
+    kept.push('…');
+    kept
+}
+impl Edit {
+    /// The checks every edit must pass, apart from uniqueness and its source.
+    fn well_formed(&self) -> bool {
+        crate::valid_id(&self.id)
+            && self.scene_index < 16
+            && valid_text(&self.original, 4000)
+            && self.original != self.replacement
+            && self.replacement.len() <= 4000
+            && valid_text(&self.reason, 1000)
+            && !self.original.contains('—')
+            && !self.replacement.contains('—')
+            && crate::edit_preserves_comments(&self.original, &self.replacement)
+            && !self
+                .replacement
+                .chars()
+                .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+    }
+}
 impl Response {
     pub fn parse(text: &str) -> Result<Self, QuestionError> {
         if text.len() > MAX_ANSWER_BYTES {
@@ -87,21 +121,7 @@ impl Response {
         }
         let mut ids = HashSet::new();
         for edit in &result.edits {
-            if !crate::valid_id(&edit.id)
-                || !ids.insert(&edit.id)
-                || edit.scene_index >= 16
-                || !valid_text(&edit.original, 4000)
-                || edit.original == edit.replacement
-                || edit.replacement.len() > 4000
-                || !valid_text(&edit.reason, 1000)
-                || edit.original.contains('—')
-                || edit.replacement.contains('—')
-                || !crate::edit_preserves_comments(&edit.original, &edit.replacement)
-                || edit
-                    .replacement
-                    .chars()
-                    .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
-            {
+            if !edit.well_formed() || !ids.insert(&edit.id) {
                 return Err(invalid());
             }
         }
@@ -119,6 +139,66 @@ impl Response {
             }
         }
         Ok(result)
+    }
+    /// Ask only: keep a well-formed answer even when some of its suggestions
+    /// can't be used, instead of discarding the writer's whole answer.
+    ///
+    /// The advisory answer is trimmed to its limit, and each strength, finding
+    /// or edit that would fail [`Response::parse`] or [`Response::validate_sources`]
+    /// is left out on its own. An edit is also left out when it overlaps a kept
+    /// edit or can't be spliced into its source. Nothing is ever loosened: what
+    /// remains passes the strict checks. Returns the response and how many
+    /// findings and edits were left out.
+    pub fn salvage(text: &str, sources: &[&str]) -> Result<(Self, usize), QuestionError> {
+        if text.len() > MAX_ANSWER_BYTES {
+            return Err(QuestionError::response_too_large());
+        }
+        let mut result: Self = serde_json::from_str(text).map_err(|_| invalid())?;
+        if result.schema_version != 2 {
+            return Err(invalid());
+        }
+        if let Some(assessment) = result.assessment.as_mut() {
+            assessment.strengths = clean_prose(&assessment.strengths, 2000);
+            assessment.improvements = clean_prose(&assessment.improvements, 2000);
+        }
+        if result.assessment.as_ref().is_some_and(|a| a.validate().is_err()) {
+            result.assessment = None;
+        }
+        result.answer = clean_prose(&result.answer, ANSWER_CHARS);
+        if result.answer.trim().is_empty() {
+            return Err(invalid());
+        }
+        result.strengths.retain(|s| valid_prose(s, 2000));
+        result.strengths.truncate(32);
+        let before = result.edits.len() + result.findings.len();
+        let mut ids = HashSet::new();
+        let mut ranges: Vec<(usize, usize, usize)> = Vec::new();
+        result.edits.retain(|edit| {
+            if ids.len() >= 32 || !edit.well_formed() || ids.contains(&edit.id) {
+                return false;
+            }
+            let Some(source) = sources.get(edit.scene_index) else { return false };
+            let Ok((from, to)) = locate(source, &edit.original) else { return false };
+            if ranges.iter().any(|&(scene, a, b)| scene == edit.scene_index && from < b && to > a)
+                || crate::splice_revision(source, from, to, &edit.original, &edit.replacement).is_err()
+            {
+                return false;
+            }
+            ranges.push((edit.scene_index, from, to));
+            ids.insert(edit.id.clone());
+            true
+        });
+        result.findings.retain_mut(|finding| {
+            finding.text = clean_prose(&finding.text, 2000);
+            let mut linked = HashSet::new();
+            finding.edit_ids.retain(|id| ids.contains(id) && linked.insert(id.clone()));
+            !finding.text.trim().is_empty()
+                && valid_prose(&finding.evidence, 2000)
+                && sources.iter().any(|s| s.contains(&finding.evidence))
+        });
+        result.findings.truncate(32);
+        let dropped = before - result.edits.len() - result.findings.len();
+        Ok((result, dropped))
     }
     pub fn validate_sources(&self, sources: &[&str]) -> Result<Vec<(usize, usize)>, QuestionError> {
         if self
@@ -170,6 +250,55 @@ mod tests {
         let mut response = crate::tests::answer_value();
         response["output"][0]["content"][0]["text"] = json!(value.to_string());
         serde_json::to_vec(&response).unwrap()
+    }
+    #[test]
+    fn salvage_keeps_the_answer_and_drops_only_unusable_suggestions() {
+        let source = "Rain tapped. She waited{>>make this tense<<}. The door opened.";
+        let mut value = advice();
+        value["answer"] = json!("x".repeat(2600));
+        value["edits"] = json!([
+            {"id":"e1","sceneIndex":0,"original":"Rain tapped.","replacement":"Rain drummed.","reason":"More immediate.","role":"editor"},
+            {"id":"e2","sceneIndex":0,"original":"She waited{>>make this tense<<}.","replacement":"She waited{>>invented<<}.","reason":"Adds a note.","role":"editor"},
+            {"id":"e3","sceneIndex":0,"original":"The door opened.","replacement":"The door\u{2014}slowly\u{2014}opened.","reason":"Em dash.","role":"editor"},
+            {"id":"e4","sceneIndex":0,"original":"Not in the text.","replacement":"Still not.","reason":"Misquoted.","role":"editor"}
+        ]);
+        value["findings"] = json!([
+            {"text":"Use a stronger verb.","evidence":"Rain tapped.","editIds":["e1","e2"]},
+            {"text":"Misquoted evidence.","evidence":"Snow fell.","editIds":[]}
+        ]);
+        let text = value.to_string();
+        assert!(Response::parse(&text).is_err());
+        let (kept, dropped) = Response::salvage(&text, &[source]).unwrap();
+        assert_eq!(dropped, 4);
+        assert_eq!(kept.edits.len(), 1);
+        assert_eq!(kept.edits[0].id, "e1");
+        assert_eq!(kept.findings.len(), 1);
+        assert_eq!(kept.findings[0].edit_ids, vec!["e1".to_string()]);
+        assert_eq!(kept.answer.chars().count(), ANSWER_CHARS);
+        let again = serde_json::to_string(&kept).unwrap();
+        Response::parse(&again).unwrap().validate_sources(&[source]).unwrap();
+    }
+    #[test]
+    fn salvage_still_refuses_answers_that_are_not_advice() {
+        assert!(Response::salvage("not json", &["Rain tapped."]).is_err());
+        let mut value = advice();
+        value["schemaVersion"] = json!(1);
+        assert!(Response::salvage(&value.to_string(), &["Rain tapped."]).is_err());
+        let mut value = advice();
+        value["answer"] = json!("   ");
+        assert!(Response::salvage(&value.to_string(), &["Rain tapped."]).is_err());
+    }
+    #[test]
+    fn salvage_drops_overlapping_edits_after_the_first() {
+        let source = "Rain tapped on the glass.";
+        let mut value = advice();
+        value["findings"] = json!([]);
+        value["edits"] = json!([
+            {"id":"e1","sceneIndex":0,"original":"Rain tapped","replacement":"Rain drummed","reason":"a","role":"editor"},
+            {"id":"e2","sceneIndex":0,"original":"tapped on the glass","replacement":"hit the glass","reason":"b","role":"editor"}
+        ]);
+        let (kept, dropped) = Response::salvage(&value.to_string(), &[source]).unwrap();
+        assert_eq!((kept.edits.len(), dropped), (1, 1));
     }
     #[test]
     fn advisory_fields_follow_character_limits_while_patch_text_stays_byte_bounded() {

@@ -1619,3 +1619,25 @@ fn notes_only_requests_need_a_note_and_say_so_to_the_model() {
             .unwrap();
     assert!(!parsed.notes_only);
 }
+
+#[test]
+fn ask_keeps_a_whole_scene_answer_when_one_suggestion_does_not_match() {
+    let mut req = request("ask-salvage");
+    req.context = "Rain tapped. The door opened.".into();
+    let advice = json!({"schemaVersion":2,"answer":"The opening is quiet and steady.","strengths":[],
+        "findings":[],
+        "edits":[
+            {"id":"e1","sceneIndex":0,"original":"Rain tapped.","replacement":"Rain drummed.","reason":"More immediate.","role":"editor"},
+            {"id":"e2","sceneIndex":0,"original":"The door opened.","replacement":"The door\u{2014}slowly\u{2014}opened.","reason":"Pause.","role":"editor"}
+        ]});
+    let mut response = answer_value();
+    response["output"][0]["content"][0]["text"] = json!(advice.to_string());
+    let bytes = serde_json::to_vec(&response).unwrap();
+    let answer = parse_question_response(&req, &bytes).unwrap();
+    let kept: Value = serde_json::from_str(&answer.text).unwrap();
+    assert_eq!(kept["edits"].as_array().unwrap().len(), 1);
+    assert!(kept["answer"].as_str().unwrap().contains("left out 1 suggestion that did not match"));
+    // A clean answer comes back byte for byte.
+    let clean = parse_question_response(&request("ask-clean"), &structured_answer_bytes()).unwrap();
+    assert_eq!(clean.text, json!({"schemaVersion":2,"answer":"Keep the door open—literally.","strengths":[],"findings":[],"edits":[]}).to_string());
+}

@@ -1064,6 +1064,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     threadsChanged:()=>threadSidebar.render(),
     headerTabs: heinleinTabs('passage'),
     copyPrompt: () => {void questions?.open();},
+    addressNotes: () => {void addressNotes();},
     passages: {
       select: (from, to) => {if (readingActive()) setDocumentView('source'); activeWriter()?.selectPassage(from, to);},
       changed: items => {
