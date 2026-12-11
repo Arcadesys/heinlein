@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { EditorView } from '@codemirror/view';
 import { ACCENTS, DEFAULT_APPEARANCE, THEMES, appearanceVariables, applyAppearance, parseAppearance } from './appearance';
 import { contrast } from './themeTokens';
@@ -40,6 +41,19 @@ describe('appearance preferences', () => {
     const vars = appearanceVariables(DEFAULT_APPEARANCE);
     expect(contrast(vars['--border-strong'], vars['--bg'])).toBeGreaterThanOrEqual(3);
     expect(contrast(vars['--border-strong'], vars['--surface'])).toBeGreaterThanOrEqual(3);
+  });
+  it('gives every built-in theme button edges of at least 3:1 against the page and panels', () => {
+    for (const theme of THEMES) {
+      const vars = appearanceVariables({...DEFAULT_APPEARANCE, theme: theme.id});
+      expect(contrast(vars['--border-strong'], vars['--bg']), theme.id).toBeGreaterThanOrEqual(3);
+      expect(contrast(vars['--border-strong'], vars['--surface']), theme.id).toBeGreaterThanOrEqual(3);
+    }
+  });
+  it('fills action buttons and keeps flat rows flat', () => {
+    const css = readFileSync('src/style.css', 'utf8');
+    expect(css).toMatch(/--control-bg: color-mix/);
+    expect(css).toMatch(/border: var\(--control-edge-width\) solid var\(--control-edge\)/);
+    expect(css).toMatch(/button:disabled, button:disabled:hover \{[^}]*border-style: dashed/);
   });
   it('offers Courier New as a text font', () => { expect(FONT_PRESETS.text).toContain('Courier New'); });
 });
