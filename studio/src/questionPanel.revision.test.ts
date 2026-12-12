@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {createQuestionPanel, questionBytes} from './questionPanel';
+import {createQuestionPanel, questionBytes, QUESTION_LIMITS} from './questionPanel';
 import {ADDRESS_NOTES_QUESTION} from './authorComments';
 import type {LocalCore, QuestionRequest, QuestionRevisionAnswer, QuestionStatus} from './localCore';
 import type {SelectionQuestionState} from './selectionQuestion';
@@ -118,8 +118,8 @@ describe('explicit revision requests', () => {
   it('rejects mismatched saved hashes and oversized total payloads before dispatch', async () => {
     const bridge = await start(); state.sourceHash = 'wrong'; mode('revision'); write(); button('Send to OpenAI').click();
     await vi.waitFor(() => expect(panel.element.textContent).toContain('does not match its saved hash')); expect(bridge.suggestQuestionRevision).not.toHaveBeenCalled();
-    state.source = 'x'.repeat(16000); state.from = 0; state.to = 16000; button('Capture revision selection').click(); button('Capture current scene').click(); write('q');
-    expect(button('Send to OpenAI').disabled).toBe(true); expect(button('Send to OpenAI').title).toContain('32,000');
+    state.source = 'x'.repeat(QUESTION_LIMITS.context); state.from = 0; state.to = QUESTION_LIMITS.context; button('Capture revision selection').click(); button('Capture current scene').click(); write('q');
+    expect(button('Send to OpenAI').disabled).toBe(true); expect(button('Send to OpenAI').title).toContain(QUESTION_LIMITS.input.toLocaleString());
   });
   it('shows a no-change answer without creating review or rejection controls', async () => {
     const bridge = core(); bridge.suggestQuestionRevision.mockImplementation(async request => ({...answer(request), text: 'Keep this passage.', proposalId: '', replacementText: state.source.slice(state.from, state.to)}));

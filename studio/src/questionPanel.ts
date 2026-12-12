@@ -11,7 +11,7 @@ import type {LocalCore, QuestionProvider, QuestionRevisionAnswer, QuestionAnswer
 import {isNativeOrigin, originProvider} from './localCore';
 
 /** These are UTF-8 byte limits, shared with the native provider boundary. */
-export const QUESTION_LIMITS = Object.freeze({question: 4000, context: 16000, input: 32000, scene: 64000, sceneInput: 96000, history: 8, answer: 32000, memory: 64000});
+export const QUESTION_LIMITS = Object.freeze({question: 4000, context: 160000, input: 300000, scene: 400000, sceneInput: 420000, history: 8, answer: 32000, memory: 64000});
 export const questionBytes = (text: string) => new TextEncoder().encode(text).length;
 export interface QuestionScene {
   repositoryId: string; projectKey?: string; path: string; source: string; from: number; to: number;
@@ -477,10 +477,10 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     if (snapshot) return selectionQuestionProblem(snapshot, current) ?? (snapshot.sourceHash !== current?.sourceHash ? 'The saved source changed. Capture the selection again.' : null);
     const captured = target; const problem = selectionQuestionAvailability(captured); if (problem) return problem;
     if (!captured || !current || ['repositoryId', 'path', 'sceneId', 'documentEpoch', 'revision', 'source', 'sourceHash', 'from', 'to'].some(key => captured[key as keyof SelectionQuestionState] !== current[key as keyof SelectionQuestionState])) return 'The scene or selection changed. Capture the selected passage again before requesting a revision.';
-    if (targetBytes() > QUESTION_LIMITS.context) return 'The revision target exceeds 16,000 UTF-8 bytes. Select a shorter passage.';
+    if (targetBytes() > QUESTION_LIMITS.context) return `The revision target exceeds ${QUESTION_LIMITS.context.toLocaleString()} UTF-8 bytes (about 27,000 words). Select a shorter passage.`;
     return selectionQuestionAvailability(current);
   }
-  function outgoingProblem() {return (selectedThread && configuration && (selectedThread.accountId !== configuration.activeAccountId || selectedThread.model !== configuration.selectedModel) ? 'This saved thread is read-only with the current connection. Switch to its account and model, or start a new conversation.' : null) ?? (contextMode === 'scene' && mode.value !== 'revision' && !hooks.current()?.canCapture ? 'The current scene is unavailable. Open an editable scene or choose Remove context.' : null) ?? questionProblem(outgoingQuestion(), context, contextMode === 'scene' && mode.value !== 'revision' ? QUESTION_LIMITS.scene : QUESTION_LIMITS.context) ?? (mode.value === 'revision' ? revisionProblem() : null) ?? (questionBytes(outgoingQuestion()) + questionBytes(context) + targetBytes() > (mode.value === 'revision' ? QUESTION_LIMITS.input : QUESTION_LIMITS.sceneInput) ? 'The question, target, and context exceed 32,000 UTF-8 bytes. Remove context or shorten the selection.' : null);}
+  function outgoingProblem() {return (selectedThread && configuration && (selectedThread.accountId !== configuration.activeAccountId || selectedThread.model !== configuration.selectedModel) ? 'This saved thread is read-only with the current connection. Switch to its account and model, or start a new conversation.' : null) ?? (contextMode === 'scene' && mode.value !== 'revision' && !hooks.current()?.canCapture ? 'The current scene is unavailable. Open an editable scene or choose Remove context.' : null) ?? questionProblem(outgoingQuestion(), context, contextMode === 'scene' && mode.value !== 'revision' ? QUESTION_LIMITS.scene : QUESTION_LIMITS.context) ?? (mode.value === 'revision' ? revisionProblem() : null) ?? (questionBytes(outgoingQuestion()) + questionBytes(context) + targetBytes() > (mode.value === 'revision' ? QUESTION_LIMITS.input : QUESTION_LIMITS.sceneInput) ? `The question, target, and context exceed ${(mode.value === 'revision' ? QUESTION_LIMITS.input : QUESTION_LIMITS.sceneInput).toLocaleString()} UTF-8 bytes. Remove context or shorten the selection.` : null);}
   function refreshSceneContext() {
     if (contextMode !== 'scene' || mode.value === 'revision') return;
     const current = hooks.current();

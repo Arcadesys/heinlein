@@ -3,7 +3,10 @@ use crate::*;
 use std::collections::HashSet;
 
 pub const MAX_REVIEW_SCENES: usize = 16;
-pub const MAX_REVIEW_BYTES: usize = 16_000;
+/// The most text one review call may carry: a whole chapter as read-only context plus its target.
+pub const MAX_REVIEW_BYTES: usize = 200_000;
+/// Editable windows when a review is split across calls without full context.
+pub const REVIEW_WINDOW_BYTES: usize = 16_000;
 pub const MAX_REVIEW_EDITS: usize = 32;
 // Structured scene feedback needs room for reasoning as well as exact-text edits.
 pub const MAX_REVIEW_OUTPUT_TOKENS: u32 = 12_000;
@@ -387,7 +390,7 @@ pub(crate) fn request_body(request: &ReviewRequest, model: &str) -> Result<Vec<u
         text: Some(serde_json::json!({"format":review_format()})),
     })
     .map_err(|_| invalid())?;
-    if bytes.len() > MAX_REQUEST_BODY_BYTES {
+    if bytes.len() > crate::MAX_REVIEW_BODY_BYTES {
         return Err(invalid());
     }
     Ok(bytes)
@@ -413,7 +416,7 @@ pub(crate) fn workflow_body(
             .map(|s| s.source.len())
             .sum::<usize>()
         + options.context_note.len()
-        > 16000
+        > MAX_REVIEW_BYTES
     {
         return Err(invalid());
     }
@@ -805,7 +808,7 @@ mod tests {
         let text = serde_json::json!({"schemaVersion":1,"edits":vec![edit();33]}).to_string();
         assert!(parse_review(&request(), &response(&text)).is_err());
         let mut r = request();
-        r.snapshots[0].source = "x".repeat(16_001);
+        r.snapshots[0].source = "x".repeat(MAX_REVIEW_BYTES + 1);
         assert!(r.validate().is_err());
         let mut r = request();
         r.scope = ReviewScope::Chapter;

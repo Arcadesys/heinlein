@@ -337,7 +337,7 @@ pub fn plan(r: &ReviewRequest) -> Result<Vec<Coverage>, QuestionError> {
     } else {
         context_bytes.div_ceil(127) + 8
     };
-    let core_budget = 16000usize
+    let core_budget = if full_bytes.is_some() { MAX_REVIEW_BYTES } else { REVIEW_WINDOW_BYTES }
         .checked_sub(o.context_note.len() + context_budget + 1000)
         .filter(|v| *v >= 4)
         .ok_or_else(invalid)?;
@@ -541,7 +541,7 @@ fn consolidation_body(reports: &[ReviewerReport], model: &str) -> Result<Vec<u8>
         store: false, stream: true, max_output_tokens: MAX_REVIEW_OUTPUT_TOKENS, tools: [],
         text: Some(serde_json::json!({"format":format})),
     }).map_err(|_| invalid())?;
-    if bytes.len() > MAX_REQUEST_BODY_BYTES {
+    if bytes.len() > crate::MAX_CONSOLIDATION_BODY_BYTES {
         return Err(QuestionError::new("consolidationTooLarge", "Individual assessments exceed the consolidation limit. Review a smaller scope; individual results are retained."));
     }
     Ok(bytes)
@@ -602,7 +602,7 @@ fn add_chapter_neighbors(request: &ReviewRequest, coverage: &Coverage, sub: &mut
             .map(|s| s.source.len())
             .sum::<usize>()
         + options.context_note.len();
-    let budget = 16000usize.saturating_sub(used);
+    let budget = REVIEW_WINDOW_BYTES.saturating_sub(used);
     let neighbors = [
         coverage.source_index.checked_sub(1),
         (coverage.source_index + 1 < request.snapshots.len()).then_some(coverage.source_index + 1),
@@ -1743,7 +1743,7 @@ mod tests {
         let coverage = plan(&r).unwrap();
         assert_eq!(coverage.len(), 2);
         let mut too_large = r.clone();
-        too_large.workflow.as_mut().unwrap().context[0].source = "x".repeat(16000);
+        too_large.workflow.as_mut().unwrap().context[0].source = "x".repeat(MAX_REVIEW_BYTES);
         assert!(plan(&too_large).is_err());
         let service = QuestionService::default();
         let permit = service

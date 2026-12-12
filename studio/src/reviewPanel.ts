@@ -499,15 +499,15 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
             if (scope.contextPaths) {
                 const contextBytes = scope.snapshots.filter(s => scope!.contextPaths!.includes(s.path)).reduce((n, s) => n + bytes(s.source), 0);
                 const largestTarget = Math.max(0, ...scope.snapshots.filter(s => selectedPaths.has(s.path)).map(s => bytes(s.source)));
-                if (contextBytes + largestTarget + bytes(contextNote) + 1000 > 16000)
+                if (contextBytes + largestTarget + bytes(contextNote) + 1000 > 200000)
                     return 'The complete context and target are too large for one request. Choose fewer or shorter scenes.';
             }
             if (total > 1024 * 1024 || scope.snapshots.length > 128 || bytes(contextNote) > 4000)
                 return 'Choose at most 1 MiB of source and read-only context, plus at most 4,000 UTF-8 bytes of author notes within that scope. Nothing is truncated.';
             return null;
         }
-        if (!scope.snapshots.length || scope.snapshots.length > 16 || scope.snapshots.reduce((n, s) => n + bytes(s.source), 0) > 16000)
-            return 'This review exceeds 16 scenes or 16,000 UTF-8 bytes. Open a smaller source scene. Nothing was sent.';
+        if (!scope.snapshots.length || scope.snapshots.length > 16 || scope.snapshots.reduce((n, s) => n + bytes(s.source), 0) > 200000)
+            return 'This review exceeds 16 scenes or 200,000 UTF-8 bytes (about 33,000 words). Open a smaller source scene. Nothing was sent.';
         if (new Set(scope.snapshots.map(s => s.path)).size !== scope.snapshots.length)
             return 'This scope repeats a source scene. Open that source scene to review it.';
         return null;

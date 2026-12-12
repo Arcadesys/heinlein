@@ -11,7 +11,7 @@ export interface CapturedLibraryScope { context: ReviewSnapshot[]; targets: Revi
 /** Resolve explicit references in library order and capture exact source once. */
 export async function captureLibraryScope(
   state: DraftingState, selection: LibraryScopeSelection, active: {id: string; document: Document} | null,
-  read: (path: string) => Promise<Document>, limit = 16000,
+  read: (path: string) => Promise<Document>, limit = 200000,
 ): Promise<CapturedLibraryScope> {
   const entries: LibraryEntry[] = state.library?.map(e => ({...e})) ?? [
     ...state.groups.map(g => ({id:g.id, kind:'group' as const, parentId:null})),

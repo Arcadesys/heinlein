@@ -12,12 +12,12 @@ use std::{
 use tokio::sync::watch;
 
 pub const MAX_QUESTION_BYTES: usize = 4_000;
-pub const MAX_CONTEXT_BYTES: usize = 16_000;
+pub const MAX_CONTEXT_BYTES: usize = 160_000;
 /// Full-scene question context; revision targets retain the smaller limit.
-pub const MAX_SCENE_CONTEXT_BYTES: usize = 64_000;
+pub const MAX_SCENE_CONTEXT_BYTES: usize = 400_000;
 pub const MAX_HISTORY_MESSAGES: usize = 8;
-pub const MAX_INPUT_BYTES: usize = 96_000;
-pub const MAX_REVISION_INPUT_BYTES: usize = 32_000;
+pub const MAX_INPUT_BYTES: usize = 420_000;
+pub const MAX_REVISION_INPUT_BYTES: usize = 300_000;
 pub const MAX_ANSWER_BYTES: usize = 32_000;
 pub const MAX_OUTPUT_TOKENS: u32 = 8_000;
 /// The most one Ask or Revise try may take in all, while the answer keeps arriving.
@@ -34,7 +34,11 @@ pub use comments::{
 const MAX_RESPONSE_BYTES: usize = 256_000;
 const MAX_STREAM_BYTES: usize = 1_000_000;
 const MAX_ERROR_BYTES: usize = 16_000;
-const MAX_REQUEST_BODY_BYTES: usize = 200_000;
+const MAX_REQUEST_BODY_BYTES: usize = 2_000_000;
+/// Review and consolidation bodies keep their own, smaller bound.
+const MAX_REVIEW_BODY_BYTES: usize = 600_000;
+/// Consolidation of individual reviews keeps its original bound.
+const MAX_CONSOLIDATION_BODY_BYTES: usize = 200_000;
 const RECENT_REQUESTS: usize = 64;
 
 const ENDPOINT: &str = "https://api.openai.com/v1/responses";
@@ -1836,7 +1840,7 @@ fn apply_revision_diffs(selected: &str, edits: &[RevisionDiff]) -> Result<String
     if !edit_preserves_comments(selected, &result) {
         return Err(QuestionError::invalid_revision());
     }
-    if result.len() > MAX_ANSWER_BYTES {
+    if result.len() > MAX_CONTEXT_BYTES * 2 {
         return Err(QuestionError::response_too_large());
     }
     if !edit_preserves_comments(selected, &result) {
