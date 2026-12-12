@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { EditorView } from '@codemirror/view';
 import { ACCENTS, DEFAULT_APPEARANCE, THEMES, appearanceVariables, applyAppearance, parseAppearance } from './appearance';
 import { contrast } from './themeTokens';
@@ -10,6 +9,10 @@ import { paragraphAround } from './focusMode';
 import { FONT_PRESETS } from './fonts';
 import { mountStudio as mount } from './studio';
 import type { LocalCore, RepositorySession } from './localCore';
+
+// Loaded dynamically so `tsc` (browser types only) does not need Node typings.
+const fsModule = 'node:fs';
+const { readFileSync } = await import(fsModule) as { readFileSync(path: string, encoding: 'utf8'): string };
 
 describe('appearance preferences', () => {
   it('defaults to Arcades with a pink accent and ignores malformed storage', () => {
