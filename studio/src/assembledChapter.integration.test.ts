@@ -87,3 +87,21 @@ describe('assembled chapter to proposed revision', () => {
     expect(document.body.textContent).toContain('Source scene · Editable Markdown');
   });
 });
+
+it('keeps chapter edits in the writer after recovery staging fails and retries on Save', async () => {
+  const {core, files} = bridge();
+  await start(core);
+  const writer = view();
+  const original = files.get('one.md')!;
+  vi.mocked(core.stageRecovery).mockRejectedValueOnce(Error('No space'));
+  writer.dispatch({changes: {from: 0, to: 8, insert: 'Different'}});
+  await vi.waitFor(() => expect(document.querySelector('.status')?.textContent).toContain('No space'));
+  expect(view()).toBe(writer);
+  expect(writer.state.doc.toString()).toContain('Different');
+  expect(files.get('one.md')).toBe(original);
+  expect(core.saveDocument).not.toHaveBeenCalled();
+  expect(await app.saveCurrent()).toBe(true);
+  expect(files.get('one.md')).toBe(original.replace('Repeated', 'Different'));
+  expect(files.get('two.md')).toBe('Repeated 🦊—passage.');
+  expect(core.saveDocument).toHaveBeenCalledOnce();
+});

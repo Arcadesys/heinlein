@@ -255,15 +255,15 @@ describe('Studio attributed revision workflow', () => {
     button('Changes to decide').click(); await vi.waitFor(() => expect(revisions()).not.toBeNull());
     expect(revisions().textContent).toContain('Native OpenAI suggestion'); button('Keep mine').click();
     await vi.waitFor(() => expect(revisions().querySelector('.revision-count')?.textContent).toBe('All decided'));
-    // Deciding keeps To decide selected; the immutable receipt belongs in Done.
+    // Deciding keeps To decide selected; the immutable receipt belongs in History.
     expect(button('To decide 0').getAttribute('aria-pressed')).toBe('true');
     expect(revisions().querySelector('.proposal-receipt')).toBeNull();
-    button('Done 1').click(); expect(button('Done 1').getAttribute('aria-pressed')).toBe('true'); assertReceipt();
+    button('History 1').click(); expect(button('History 1').getAttribute('aria-pressed')).toBe('true'); assertReceipt();
     [...revisions().querySelectorAll<HTMLButtonElement>('button')].find(node => node.textContent === 'Close')!.click();
     expect(revisions()).toBeNull();
     bridge.listProposals.mockResolvedValue({pending: [], receipts: [receipt]} as never); button('Changes to decide').click();
     await vi.waitFor(() => expect(revisions()?.querySelector('.proposal-receipt')?.textContent).toContain('Receipt: receipt'));
-    expect(button('Done 1').getAttribute('aria-pressed')).toBe('true'); assertReceipt();
+    expect(button('History 1').getAttribute('aria-pressed')).toBe('true'); assertReceipt();
   });
 });
 

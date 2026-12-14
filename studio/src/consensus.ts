@@ -18,13 +18,11 @@ export interface Consensus {
 export const reviewersOf = (edit: ReviewEdit): string[] => [...new Set((edit.provenance ?? []).map(p => p.displayName))];
 
 export function summarizeConsensus(open: ReviewEdit[]): Consensus {
-  const groups = new Map<string, ReviewEdit[]>();
+  const groups = groupDecisions(open.filter(edit => edit.conflictGroup), decisionKey);
   const agreed: ReviewEdit[] = [], single: ReviewEdit[] = [];
   for (const edit of open) {
-    if (edit.conflictGroup) {
-      const members = groups.get(edit.conflictGroup) ?? [];
-      members.push(edit); groups.set(edit.conflictGroup, members);
-    } else if (reviewersOf(edit).length > 1) agreed.push(edit);
+    if (edit.conflictGroup) continue;
+    if (reviewersOf(edit).length > 1) agreed.push(edit);
     else single.push(edit);
   }
   const names = new Set(open.flatMap(reviewersOf));
@@ -38,13 +36,23 @@ export function summarizeConsensus(open: ReviewEdit[]): Consensus {
  * Count decisions rather than raw edits: competing alternatives for one span share a
  * conflict group and are one choice for the author, as in the card list and summary.
  */
-export function countDecisions(edits: ReviewEdit[], waiting: (edit: ReviewEdit) => boolean): {total: number; decided: number; open: number} {
-  const units = new Map<string, ReviewEdit[]>();
-  for (const edit of edits) {
-    const key = edit.conflictGroup ? `group:${edit.conflictGroup}` : `edit:${edit.id}`;
-    const members = units.get(key) ?? [];
-    members.push(edit); units.set(key, members);
+export function decisionKey(edit: Pick<ReviewEdit, 'id' | 'conflictGroup'>) {
+  return edit.conflictGroup ? `group:${edit.conflictGroup}` : `edit:${edit.id}`;
+}
+
+export function groupDecisions<T>(rows: T[], key: (row: T) => string) {
+  const units = new Map<string, T[]>();
+  for (const row of rows) {
+    const id = key(row);
+    const members = units.get(id) ?? [];
+    members.push(row);
+    units.set(id, members);
   }
+  return units;
+}
+
+export function countDecisions(edits: ReviewEdit[], waiting: (edit: ReviewEdit) => boolean): {total: number; decided: number; open: number} {
+  const units = groupDecisions(edits, decisionKey);
   // Accepting one alternative settles its span; rejecting one leaves the others to choose from.
   const open = [...units.values()].filter(members => !members.some(m => m.status === 'accepted') && members.some(waiting)).length;
   return {total: units.size, decided: units.size - open, open};

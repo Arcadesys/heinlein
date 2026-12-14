@@ -1,22 +1,30 @@
-import {insertIllustration} from './illustrations';
-import {openSceneHistory} from './sceneHistory';
+import {createConversationContext} from './conversationContext';
+import {createReviewSources} from './reviewSources';
+import {createReviewPageBridge} from './reviewPageBridge';
+import {planManuscriptRefresh, reconcileManuscript, resolveSplitSections, verifyFileSplit} from './manuscriptRefresh';
+import {button, el} from './studioControls';
+import {createManuscriptOperations} from './manuscriptOperations';
+import {createDocumentSession, type SessionHost} from './documentSession';
+import {createWriterPage} from './writerPage';
+import {createSourceEditor, createChapterEditor, addSourceFileActions, installNoteKeys} from './writerEditors';
 import {createWritingChrome} from './writingChrome';
 import {createFullScreenControl} from './fullScreenControl';
 import {bindPreferenceStatus,flushPreferences} from './preferences';
 import {createConversationRail} from './conversationRail';
-import {createChapterWriter,chapterEditExtension} from './chapterEditing';
+import type {createChapterWriter} from './chapterEditing';
 import {createThreadSidebar} from './threadSidebar';
-import {createNavSwitch,createThreadsNav,type NavMode} from './threadsNav';
-import {readThreads,putThread,sceneThreadScope,groupThreadScope,chapterThreadScope,scopeForReview,type ThreadScope,type WriterThread} from './threadStore';
+import {createProjectNavigator, createWorkspaceLayout} from './workspaceLayout';
+import {editorialTabs} from './editorialControls';
+import {readThreads,putThread,sceneThreadScope,groupThreadScope,scopeForReview} from './threadStore';
 import {actionMenu} from './actionMenu';
 import {createMarkdownExport} from './markdownExport';
 import {createBookPublish} from './bookPublish';
-import {createDocumentTabs,type DocumentTab} from './documentTabs';
-import {createTypingChrome} from './typingChrome';
-import {createReferencePane,REFERENCE_ACTION_MESSAGE} from './referencePane';
+import {createWorkspaceTabs} from './workspaceTabs';
+import {REFERENCE_ACTION_MESSAGE} from './referencePane';
 import {requestGitHub} from './githubRequests';
 import type {GitHubLocalEvidence} from './githubTypes';
-import {createProjectLibrary,type Project,type ProjectResume} from './projects';
+import {createProjectLifecycle} from './projectLifecycle';
+import {createProjectLibrary,type ProjectResume} from './projects';
 import {createRepositoryHome, documentOrigin, sharingStatus} from './repositoryHome';
 import {wordCount} from './writingFeedback';
 import {createWordCountDialog} from './wordCountDialog';
@@ -27,20 +35,20 @@ import {createGitHubPanel} from './githubPanel';
 import {createFirstStory} from './firstStory';
 import { createReviewPanel } from './reviewPanel';
 import { createReviewerManager } from './reviewerEditor';
-import { createMarkdownReader, type ReaderContent } from './markdownReader';
-import { computeReviewMarks, createReviewMarkPublisher, reviewMarkExtension, reviewMarksIn, setReviewMarks, type ReviewMarkTarget } from './reviewMarks';
-import { createDocumentDetails } from './documentDetails';
+import {createDocumentView} from './documentView';
+import {createDocumentNavigation, type LoadedDocument} from './documentNavigation';
+import { createReviewMarkPublisher, reviewMarkExtension, reviewMarksIn, setReviewMarks } from './reviewMarks';
 import { sceneBreaks } from './sceneNavigator';
 import { rowMenu } from './rowMenu';
 import { createNavigationDrawer } from './navigationDrawer';
-import { assembleChapter, chapterSelection, frontmatterEnd, type AssembledChapter } from './assembledChapter';
+import { chapterSelection, frontmatterEnd, type AssembledChapter } from './assembledChapter';
 import { createManuscriptSearch, editorOffset, type SearchScope, type SearchMatch } from './manuscriptSearch';
 import {Prec, StateEffect} from '@codemirror/state';
 import {EditorView, keymap} from '@codemirror/view';
 import { createProposalPanel } from './proposalPanel';
 import {createMcpAccessPanel} from './mcpAccess';
 import { createWritingPanel, type WritingSummary } from './writingPanel';
-import { createEditor, rawOffset } from './editor';
+import { type createEditor, rawOffset } from './editor';
 import { captureSelectionQuestion, createSelectionQuestionPanel, selectionQuestionAvailability, selectionQuestionProblem, type SelectionQuestionState } from './selectionQuestion';
 import { createQuestionPanel, questionBytes, QUESTION_LIMITS } from './questionPanel';
 import { createSelectionAskAction } from './selectionAsk';
@@ -64,18 +72,6 @@ import { formatKeys, shortcutSheet } from './shortcuts';
 import { openHelpSheet } from './helpSheet';
 import { ZOOM_STEPS, loadZoom, saveZoom, nextZoom, shortcutAction, type ZoomAction } from './zoom';
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className = ''): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.textContent = text;
-  node.className = className;
-  return node;
-}
-function button(label: string, action: () => void, className = '') {
-  const node = el('button', label, className);
-  node.type = 'button';
-  node.addEventListener('click', action);
-  return node;
-}
 const basename = (path: string) => path.split('/').pop() || path;
 const parentPath = (path: string) => path.split('/').slice(0, -1).join('/');
 
@@ -103,8 +99,7 @@ let zoomKeyHandler: ((event: KeyboardEvent) => void) | null = null;
 const SAMPLE_TEXT = 'The mist hung heavy, clinging to his skin and muffling the distant hum of late-night traffic. He had been walking along the Seine, the fog hiding the river’s dark waters, his fingers threaded through his short, curly hair.';
 const typingTarget = (target: EventTarget | null) => target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 
-export const AUTOSAVE_DELAY_MS = 600;
-export const AUTOSAVE_MAX_WAIT_MS = 5000;
+export {AUTOSAVE_DELAY_MS, AUTOSAVE_MAX_WAIT_MS} from './documentSession';
 export const SAVE_NOTICE_IDLE_MS = 5000;
 
 export function mountStudio(root: HTMLElement, core: LocalCore) {
@@ -125,11 +120,6 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   let draftingQuestions: ReturnType<typeof createQuestionPanel> | null = null;
   let reviewPanel: ReturnType<typeof createReviewPanel> | null = null;
   let reviewApplying = false;
-  let documentReader: ReturnType<typeof createMarkdownReader> | null = null;
-  let documentView: {host: HTMLElement; toolbar: HTMLElement; source: HTMLButtonElement; reading: HTMLButtonElement; editor: EditorView; modeChanged?: (mode: 'source' | 'reading') => void} | null = null;
-  let readerSourceScroll = 0;
-  let editorCommands:ReturnType<typeof actionMenu>|null=null;
-  const readingDocuments = new Set<string>();
   let currentChapter: AssembledChapter | null = null;
   let questionButton: HTMLButtonElement | null = null;
   let inlineRevisionKey = '';
@@ -137,37 +127,16 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   let noteHint: ReturnType<typeof createSelectionHint> | null = null;
   let selectionCaptureVersion = 0; let selectionCapturePending = false;
   let dirty = false;
-  let saving = false;
   let edits = 0;
-  let documentEpoch = 0;
   let disposed = false;
   let repositoryDetached = false;
-  let projectResumeQueue:Promise<void>=Promise.resolve();
-  let projectPositionTimer:ReturnType<typeof setTimeout>|null=null;
-  let initialSessionStarted = false;
   let initialHistory:Promise<void>=Promise.resolve();
-  let projectSelectionIntent=0;
   let placedText: {repositoryId:string;path:string}|null=null;
-  let structuralBusy = false;
   let structuralFocusPath:string|null=null;
-  let structuralEditRevision = 0;
-  let proposalBusy = false;
-  let proposalEditRevision = 0;
   let dropUnlisten: (() => void) | null = null;
   let dropErrorUnlisten: (() => void) | null = null;
-  let recovery: RecoveryDraft | null = null;
-  let recoveryPending = false;
-  let writeBaseHash = '';
-  let recoveryErrorMessage: string | null = null;
-  let writePaused: 'conflict' | 'error' | 'discard' | null = null;
-  let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
-  let maxWaitTimer: ReturnType<typeof setTimeout> | null = null;
-  let stageQueue: Promise<unknown> = Promise.resolve();
-  let staging = 0;
-  let writeInFlight: Promise<boolean> | null = null;
   let saveButton: HTMLButtonElement | null = null;
   let dirtyBadge: HTMLElement | null = null;
-  let guardPending: Promise<boolean> | null = null;
   let quitRefusedUnlisten:(()=>void)|null=null;
   let checkUpdatesUnlisten:(()=>void)|null=null;
   let quitInProgress=false;
@@ -220,19 +189,18 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   }
 
   function updateSaveState() {
-    const label = recoveryPending ? 'Recovery available' : saving ? 'Saving on this Mac…' : dirty ? (writePaused ? 'Unsaved · autosave paused' : 'Unsaved changes') : 'Saved on this Mac';
+    const label = docSession.recoveryPending ? 'Recovery available' : docSession.saving ? 'Saving on this Mac…' : dirty ? (docSession.writePaused ? 'Unsaved · autosave paused' : 'Unsaved changes') : 'Saved on this Mac';
     if (dirtyBadge) dirtyBadge.textContent = label;
     if (chromeReady) {
       const fullState=standalone?.active ? (dirty?'Keeping on this Mac…':'Kept on this Mac') : dirtyBadge ? label : opened?.generatedCompatibility ? 'Assembled chapter' : opened ? 'Read-only' : 'Nothing open';
-      pillSaveLabel.textContent=standalone?.active?(dirty?'Keeping':'Kept'):dirtyBadge?(recoveryPending?'Recovery':writePaused?'Paused':saving?'Saving':dirty?'Unsaved':'Saved'):opened?.generatedCompatibility?'Assembled':opened?'Read-only':'Nothing open';pillSave.setAttribute('aria-label',fullState);
-      pillSave.dataset.state = !dirtyBadge ? 'idle' : recoveryPending || writePaused ? 'error' : saving ? 'saving' : dirty ? 'dirty' : 'saved';
+      pillSaveLabel.textContent=standalone?.active?(dirty?'Keeping':'Kept'):dirtyBadge?(docSession.recoveryPending?'Recovery':docSession.writePaused?'Paused':docSession.saving?'Saving':dirty?'Unsaved':'Saved'):opened?.generatedCompatibility?'Assembled':opened?'Read-only':'Nothing open';pillSave.setAttribute('aria-label',fullState);
+      pillSave.dataset.state = !dirtyBadge ? 'idle' : docSession.recoveryPending || docSession.writePaused ? 'error' : docSession.saving ? 'saving' : dirty ? 'dirty' : 'saved';
     }
-    if (saveButton) saveButton.disabled = saving || recoveryPending || !dirty;
+    if (saveButton) saveButton.disabled = docSession.saving || docSession.recoveryPending || !dirty;
     if (chromeReady) renderOrigin();
     draftingQuestions?.stateChanged();
     reviewPanel?.stateChanged();
-    if (documentView) {documentView.reading.disabled = recoveryPending; documentView.reading.title = recoveryPending ? 'Resolve recovery in Source before using Reading.' : '';}
-    if (recoveryPending && readingActive()) setDocumentView('source');
+    documentViews.syncRecovery();
     const marked = activeWriter()?.view;
     if (reviewPanel && marked && reviewMarksIn(marked.state).length && !reviewMarkTargets()) {setReviewMarks(marked, []); reviewPanel.marksInvalidated();}
   }
@@ -248,206 +216,41 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       status.classList.add('error');
     });
   }
-  function cancelAutosave() {
-    if (autosaveTimer !== null) clearTimeout(autosaveTimer);
-    if (maxWaitTimer !== null) clearTimeout(maxWaitTimer);
-    autosaveTimer = null; maxWaitTimer = null;
-  }
-  function scheduleAutosave() {
-    if (disposed || structuralBusy || selecting || repositoryDetached || recoveryPending || guardPending || (!editor&&!chapterWriter)) { cancelAutosave(); return; }
-    if (autosaveTimer !== null) clearTimeout(autosaveTimer);
-    const flush = () => { cancelAutosave(); void persistCurrent(false); };
-    autosaveTimer = setTimeout(flush, AUTOSAVE_DELAY_MS);
-    // Continuous typing must not postpone the first durable snapshot forever.
-    // While a save is pending this timer stages only, without a concurrent save.
-    if (maxWaitTimer === null) maxWaitTimer = setTimeout(flush, AUTOSAVE_MAX_WAIT_MS);
-  }
-  function active(epoch: number) { return !disposed && epoch === documentEpoch; }
-  // Recovery writes are ordered separately, so typing during a slow manuscript
-  // save can still become durable without allowing concurrent manuscript saves.
-  function stageCurrent() {
-    const snapshot = {epoch: documentEpoch, repositoryId: repository!.id, path: opened!.path, baseHash: writeBaseHash, text: editor!.text()};
-    staging++;
-    const task = stageQueue.then(async () => {
-      if (!active(snapshot.epoch)) return null;
-      const draft = await core.stageRecovery(snapshot.repositoryId, snapshot.path, snapshot.baseHash, snapshot.text);
-      if (!active(snapshot.epoch)) return null;
-      recovery = draft;
-      if (draft.text === editor?.text()) recoveryErrorMessage = null;
-      return {snapshot, draft};
-    });
-    stageQueue = task.catch(() => {}).finally(() => { staging--; });
-    return task;
-  }
-  function recoveryFailure(error: unknown) {
-    writePaused = 'error'; updateSaveState();
-    recoveryErrorMessage = `Recovery could not be saved: ${String(error)}. Your edits remain in this window; keep it open and retry Save. The manuscript was not written for this snapshot.`;
-    status.textContent = recoveryErrorMessage;
-    status.classList.add('error');
-  }
-  async function clearRecovery(draft: RecoveryDraft, repositoryId: string, epoch: number) {
-    // A newer staged draft is not ours to remove. The native CAS also protects
-    // against a stage finishing between this check and the delete.
-    if (!active(epoch) || recovery?.id !== draft.id) return true;
-    try {
-      await core.discardRecovery(repositoryId, draft.path, draft.id);
-      if (active(epoch) && recovery?.id === draft.id) recovery = null;
-      return true;
-    } catch (error) {
-      if (!active(epoch) || recovery?.id !== draft.id) return true;
-      status.textContent = `Manuscript saved locally, but recovery cleanup failed: ${String(error)}. The saved file is safe; a recovery copy remains.`;
-      status.classList.add('error');
-      return false;
-    }
-  }
-  async function persistChapter():Promise<boolean> {
-    const writer=chapterWriter,epoch=documentEpoch;if(!writer||!repository||repositoryDetached||disposed)return false;
-    if(saving)return false;saving=true;updateSaveState();
-    try{const clean=await writer.save();if(!active(epoch)||chapterWriter!==writer)return false;
-      currentChapter=writer.view();if(opened)opened={...opened,text:currentChapter.text};writePaused=null;setDirty(!clean);status.textContent=clean?'Chapter saved to its source scenes on this Mac.':'Earlier chapter edits saved; newer edits are still being kept.';return clean;
-    }catch(error){if(active(epoch)){writePaused='error';status.textContent=`Chapter save paused: ${String(error)}. Your chapter buffer and staged scene drafts are retained.`;status.classList.add('error');}return false;}
-    finally{if(active(epoch)){saving=false;updateSaveState();if(dirty&&!writePaused)scheduleAutosave();}}
-  }
-  async function persistCurrent(manual: boolean): Promise<boolean> {
-    if(chapterWriter){if(!manual&&writePaused){try{await chapterWriter.stage();}catch(error){reportError(error);}return false;}return persistChapter();}
-    if(standalone?.active)return standalone.flush();
-    if (repositoryDetached) { reportDetachedRepository(); return false; }
-    if (disposed || proposalBusy || selecting || !opened || !editor || !repository || recoveryPending) return false;
-    if (writeInFlight) {
-      if (manual) {
-        const epoch = documentEpoch;
-        await writeInFlight;
-        if (!active(epoch)) return false;
-        return dirty ? persistCurrent(true) : true;
-      }
-      try { await stageCurrent(); } catch (error) { if (!disposed) recoveryFailure(error); }
-      return false;
-    }
-    if (!dirty && !recovery) return true;
-    const epoch = documentEpoch;
-    saving = true; updateSaveState();
-    let failed = false;
-    const task = (async () => {
-      let staged: Awaited<ReturnType<typeof stageCurrent>>;
-      try { staged = await stageCurrent(); }
-      catch (error) { if (active(epoch)) recoveryFailure(error); failed = true; return false; }
-      if (!staged || !active(epoch)) return false;
-      const {snapshot, draft} = staged;
-      if (!dirty && snapshot.text === opened!.text) {
-        await clearRecovery(draft, snapshot.repositoryId, epoch);
-        return true;
-      }
-      if (writePaused && !manual) return false;
-      if (manual) writePaused = null;
-      cancelSaveNotice();
-      status.classList.remove('error');
-      if (manual) status.textContent = `Saving ${snapshot.path}…`;
-      let saved: Document;
-      try {
-        saved = await core.saveDocument(snapshot.repositoryId, snapshot.path, snapshot.baseHash, snapshot.text);
-      } catch (error) {
-        failed = true;
-        if (active(epoch)) {
-          writePaused = /conflict|changed/i.test(String(error)) ? 'conflict' : 'error';
-          status.textContent = `Save failed: ${String(error)}. ${recoveryErrorMessage ?? 'A draft is kept in local recovery.'} Automatic manuscript saves are paused; compare the file on disk before retrying a conflict.`;
-          status.classList.add('error');
-        }
-        return false;
-      }
-      if (!active(epoch)) return false;
-      opened = saved; writeBaseHash = saved.contentHash; reference.markChanged(saved.path);
-      writing.saved(repository?.projectKey ?? '', snapshot.path, saved.text);
-      editor!.markSaved(saved.text);
-      setDirty(editor!.text() !== saved.text);
-      const cleaned = await clearRecovery(draft, snapshot.repositoryId, epoch);
-      if (!active(epoch)) return false;
-      if (dirty && recoveryErrorMessage) { status.textContent = recoveryErrorMessage; status.classList.add('error'); }
-      else if (cleaned) {
-        if (dirty) status.textContent = 'Saved the submitted revision. Newer edits are still unsaved.';
-        else {
-          if (status.textContent === `Saving ${snapshot.path}…`) status.textContent = '';
-          queueSaveNotice(saved.path, epoch);
-        }
-      }
-      return !dirty;
-    })();
-    writeInFlight = task;
-    try { return await task; }
-    finally {
-      if (writeInFlight === task) writeInFlight = null;
-      if (active(epoch)) {
-        saving = false; updateSaveState();
-        if(!dirty&&!failed)void refreshSharing();
-        if (dirty && !failed && !writePaused) scheduleAutosave();
-      }
-    }
-  }
-  async function saveCurrent(): Promise<boolean> {
-    cancelAutosave();
-    return persistCurrent(true);
-  }
-  async function discardCurrent(): Promise<boolean> {
-    if(chapterWriter){cancelAutosave();writePaused='discard';try{await chapterWriter.discard();return true;}catch(error){reportError(error);return false;}}
-    cancelAutosave();
-    const epoch = documentEpoch;
-    const revision = edits;
-    // If the subsequent read/picker fails, keep the visible buffer and do not
-    // unexpectedly autosave text the author just asked to discard.
-    writePaused = 'discard';
-    await stageQueue;
-    if (!active(epoch) || revision !== edits) return false;
-    try {
-      if (recovery && !repositoryDetached) await core.discardRecovery(repository!.id, opened!.path, recovery.id);
-      if (!active(epoch) || revision !== edits) return false;
-      recovery = null;
-      return true;
-    } catch (error) {
-      status.textContent = `Recovery could not be discarded: ${String(error)}. Your edits remain here.`;
-      status.classList.add('error');
-      return false;
-    }
-  }
-  function allowLeave(): Promise<boolean> {
-    if (disposed) return Promise.resolve(false);
-    if (structuralBusy) { status.textContent = 'Finish the current manuscript change before leaving.'; return Promise.resolve(false); }
-    if(standalone?.active) return standalone.flush();
-    if (saving || staging) { status.textContent = 'Wait for the current local save to finish; your editor is still available.'; return Promise.resolve(false); }
-    if(!dirty&&chapterWriter)return chapterWriter.stage().then(()=>true).catch(error=>{reportError(error);return false;});
-    if (!dirty) return recovery && !recoveryPending ? persistCurrent(false) : Promise.resolve(true);
-    if (guardPending) return Promise.resolve(false);
-    cancelAutosave();
-    const prompt = el('dialog', '', 'appearance-dialog');
-    prompt.setAttribute('aria-label', 'Unsaved changes');
-    prompt.append(el('h2', 'Keep your changes?'), el('p', currentChapter?'This chapter has unsaved changes. Save them to their source scenes before leaving, or discard their recovery drafts.':'This scene has unsaved changes. Save them before leaving, or discard them and their recovery copy.'));
-    guardPending = new Promise(resolve => {
-      let settled = false;
-      let committing = false;
-      const finish = (allowed: boolean) => {
-        if (settled || committing) return;
-        settled = true; prompt.remove(); guardPending = null;
-        if (!allowed && !writePaused) scheduleAutosave();
-        resolve(allowed);
-      };
-      const commit = (action: () => Promise<boolean>) => {
-        if (committing || settled) return;
-        committing = true; prompt.querySelectorAll('button').forEach(control => { control.disabled = true; });
-        void action().then(ok => { committing = false; finish(ok); });
-      };
-      prompt.append(button('Keep editing', () => finish(false)), button('Discard changes', () => commit(discardCurrent)), button('Save and continue', () => commit(saveCurrent), 'primary'));
-      prompt.addEventListener('cancel', event => { event.preventDefault(); finish(false); });
-      root.append(prompt);
-      if (prompt.showModal) prompt.showModal(); else prompt.setAttribute('open', '');
-      prompt.querySelector('button')?.focus();
-    });
-    return guardPending;
-  }
-  const unload = (event: BeforeUnloadEvent) => { if (dirty || saving || staging || structuralBusy) { event.preventDefault(); event.returnValue = ''; } };
+  const sessionHost: SessionHost = {
+    root, updateSaveState, setDirty, cancelSaveNotice, queueSaveNotice, refreshSharing, reportError, reportDetachedRepository,
+    saved(doc) {
+      reference.markChanged(doc.path);
+      writing.saved(repository?.projectKey ?? '', doc.path, doc.text);
+    },
+    get disposed() { return disposed; },
+    get selecting() { return selecting; },
+    get repositoryDetached() { return repositoryDetached; },
+    get structuralBusy() { return operations.busy; },
+    get proposalBusy() { return operations.proposing; },
+    get editor() { return editor; },
+    get chapterWriter() { return chapterWriter; },
+    get standalone() { return standalone; },
+    get repository() { return repository; },
+    get opened() { return opened; },
+    get currentChapter() { return currentChapter; },
+    get status() { return status; },
+    get edits() { return edits; },
+    get dirty() { return dirty; },
+    set opened(doc) { opened = doc; },
+    set currentChapter(chapter) { currentChapter = chapter; },
+  };
+  const docSession = createDocumentSession(core, sessionHost);
+  const operations = createManuscriptOperations(sessionHost, docSession, {
+    dirtySync: () => dirtySync, refuseReferenceAction, lock: lockManuscript,
+  });
+  const {runStructural, runLibraryOrganization, runProposal, verifyStructuralBuffer} = operations;
+  const {active, allowLeave, cancelAutosave, scheduleAutosave, clearRecovery, saveCurrent} = docSession;
+  const unload = (event: BeforeUnloadEvent) => { if (dirty || docSession.saving || docSession.staging || operations.busy) { event.preventDefault(); event.returnValue = ''; } };
   window.addEventListener('beforeunload', unload);
   let selecting = false;
   let repository: RepositorySession | null = null;
   let fileFirstRepository = false;
   let directoryRequest = 0;
-  let documentRequest = 0;
   let manuscriptRequest = 0;
   root.classList.add('studio');
   const glow = el('div', '', 'stage-glow'); glow.setAttribute('aria-hidden', 'true');
@@ -581,19 +384,28 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   const directoryPath = el('p', '', 'path');
   const originStatus=el('p','','repository-origin-status');originStatus.setAttribute('role','status');
   const originSend=button('Send to GitHub…',()=>{void github.openSend();},'repository-send');originSend.hidden=true;originSend.setAttribute('aria-haspopup','dialog');
+  const projectLifecycle: ReturnType<typeof createProjectLifecycle> = createProjectLifecycle(core, {
+    docSession, status, reportError, reportDetachedRepository,
+    get repository(){return repository;}, get opened(){return opened;}, get editor(){return editor;},
+    get standalone(){return standalone;}, get dirty(){return dirty;}, get edits(){return edits;},
+    get disposed(){return disposed;}, get selecting(){return selecting;}, get generation(){return generation;},
+    get repositoryDetached(){return repositoryDetached;}, get initialHistory(){return initialHistory;},
+    get dirtySync(){return dirtySync;}, busy:()=>operations.busy,
+    sceneId:path=>drafting.state?.scenes.find(scene=>scene.path===path)?.id??null,
+    readerScrollTop:()=>primaryScroller()?.scrollTop??0, writerScrollTop:()=>writerScrollTop(), readingActive:()=>readingActive(),
+    begin:beginProjectSelection, load:loadSelectedProject,
+    detach:()=>{repositoryDetached=true;docSession.pause('error');reportDetachedRepository();},
+    resume:(position,current)=>showDocument(position.path,true,current,undefined,position),
+    focus:position=>focusResumedDocument(position),
+    recover:session=>{void reviewPanel?.recoverOutstanding(session.id,session.projectKey??session.id);},
+  });
+  const {switchProject,selectRepository,startInitialSession,projectWritingBlocksLeave,
+    rememberProjectPositionAfterLeave,scheduleProjectPosition}=projectLifecycle;
   const projectLibrary=createProjectLibrary(core,{
     current:()=>standalone?.active?null:repository,
     switchProject,
-    openLocal:async()=>{const before=repository?.id;await dirtySync;if(writeInFlight)await writeInFlight;await stageQueue;if(dirty&&!await saveCurrent())return false;await selectRepository(()=>core.pickRepository());return !!repository&&repository.id!==before&&!repositoryDetached;},
-    createLocal:async name=>{
-      const before=repository?.id;
-      await dirtySync;if(writeInFlight)await writeInFlight;await stageQueue;
-      if(dirty&&!await saveCurrent())return false;
-      let creationError:unknown;
-      await selectRepository(async()=>{try{return core.createLocalProject?await core.createLocalProject(name):await core.projectRequest!({action:'create',name}) as RepositorySession|null;}catch(error){creationError=error;throw error;}});
-      if(creationError)throw creationError;
-      return !!repository&&repository.id!==before&&!repositoryDetached;
-    },
+    openLocal:()=>projectLifecycle.openLocal(),
+    createLocal:name=>projectLifecycle.openLocal(name),
     openGitHub:()=>{void github.open(true);},
     newDraft:async()=>{await standalone?.newDraft();},drafts:async()=>{await standalone?.list();},
     metadata:p=>{if(repository?.projectId===p.id&&p.revision>=(repository.projectRevision??0)){repository.name=p.name;repository.projectRevision=p.revision;renderOrigin();if(chromeReady)renderPill();}},
@@ -623,7 +435,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   const firstStoryEntry = button('First story', () => {void firstStory.open();}, 'first-story-entry');
   firstStoryEntry.setAttribute('aria-haspopup', 'dialog');
   const firstStory = createFirstStory(core, {session: () => repository,
-    problem: () => dirty || saving || recoveryPending || recoveryErrorMessage || structuralBusy || selecting || repositoryDetached ? 'Save your story and resolve recovery drafts before proofing or preparing a publishing copy.' : null,
+    problem: () => dirty || docSession.saving || docSession.recoveryPending || docSession.recoveryErrorMessage || operations.busy || selecting || repositoryDetached ? 'Save your story and resolve recovery drafts before proofing or preparing a publishing copy.' : null,
     settle: async () => {await dirtySync;},
     openFolder: async () => {await selectRepository(() => core.pickRepository());},
     draft: async () => {showProject(); await openDrafting();},
@@ -634,9 +446,9 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     quitInProgress = true;
     let requested = false;
     try {
-      if (disposed || selecting || structuralBusy || saving || staging) return;
-      const revision = edits,epoch=documentEpoch,session=repository?.id;
-      if (!await allowLeave() || disposed || revision !== edits || saving || structuralBusy || selecting || staging) return;
+      if (disposed || selecting || operations.busy || docSession.saving || docSession.staging) return;
+      const revision = edits,epoch=docSession.documentEpoch,session=repository?.id;
+      if (!await allowLeave() || disposed || revision !== edits || docSession.saving || operations.busy || selecting || docSession.staging) return;
       if(!await rememberProjectPositionAfterLeave())return;
       root.inert=true;
       // Closing from standalone writing should return to drafts next time,
@@ -653,7 +465,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
         });
         if(!discard)return;
       }
-      if (!disposed && revision === edits && epoch === documentEpoch && session === repository?.id && !projectWritingBlocksLeave() && !saving && !structuralBusy && !selecting && !staging) {
+      if (!disposed && revision === edits && epoch === docSession.documentEpoch && session === repository?.id && !projectWritingBlocksLeave() && !docSession.saving && !operations.busy && !selecting && !docSession.staging) {
         root.inert=true;
         await core.requestClose(true);
         requested = true;
@@ -669,7 +481,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   const updates=createUpdatePanel(core,{quit:quitSafely});
   const updateEntry=button('Updates…',()=>{void updates.open();},'update-entry');updateEntry.setAttribute('aria-haspopup','dialog');
   const openGitHubEntry = button('Open GitHub project…', () => {void github.open(true);}, 'github-open-entry');
-  const mcpAccess=createMcpAccessPanel(core,{current:()=>({session:standalone?.active?null:repository,problem:structuralBusy||selecting||repositoryDetached?'Finish the current project change before allowing access.':null})});
+  const mcpAccess=createMcpAccessPanel(core,{current:()=>({session:standalone?.active?null:repository,problem:operations.busy||selecting||repositoryDetached?'Finish the current project change before allowing access.':null})});
   if(mcpAccess.supported){const entry=button('AI connections…',()=>{void mcpAccess.open();});entry.setAttribute('aria-haspopup','dialog');corner.append(entry);const projectEntry=button('AI connections…',()=>{void mcpAccess.open();},'project-connection-entry');projectEntry.setAttribute('aria-haspopup','dialog');files.insertBefore(projectEntry,filesBody);}
   const reviewerManager=createReviewerManager(core,root);
   if(core.listCustomReviewers&&core.saveCustomReviewer){const entry=button('Reviewers…',()=>{void reviewerManager.open();});entry.setAttribute('aria-haspopup','dialog');corner.append(entry);}
@@ -678,9 +490,9 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   githubEntry.setAttribute('aria-haspopup', 'dialog');
   const github = createGitHubPanel(core, {
     session: () => standalone?.active ? null : repository,
-    saveForSend: async () => {await dirtySync; if(writeInFlight)await writeInFlight; await stageQueue; return dirty ? saveCurrent() : !recoveryPending && !recoveryErrorMessage && !writePaused;},
-    problem: () => dirty || saving || recoveryPending || recoveryErrorMessage || structuralBusy || selecting || repositoryDetached ? 'Save your writing and resolve recovery before preparing a GitHub action.' : null,
-    settle: async () => {await dirtySync; if (writeInFlight) await writeInFlight; await stageQueue;},
+    saveForSend: async () => {await dirtySync; if(docSession.writeInFlight)await docSession.writeInFlight; await docSession.stageQueue; return dirty ? saveCurrent() : !docSession.recoveryPending && !docSession.recoveryErrorMessage && !docSession.writePaused;},
+    problem: () => dirty || docSession.saving || docSession.recoveryPending || docSession.recoveryErrorMessage || operations.busy || selecting || repositoryDetached ? 'Save your writing and resolve recovery before preparing a GitHub action.' : null,
+    settle: async () => {await dirtySync; if (docSession.writeInFlight) await docSession.writeInFlight; await docSession.stageQueue;},
     select: selectRepository,
     authorAction: async action => {let executed = false; await runStructural(async () => {await action(); executed = true;}); if (!executed) throw new Error('GitHub action stopped. Check the local save or recovery status before trying again.');},
     changed:()=>{void refreshSharing();void repositoryHome.refresh();},
@@ -698,8 +510,6 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   draftingEntry.hidden = true;
   const outline = el('div');
   outline.append(el('p', 'Open a folder with a scene-manifest.json to browse manuscript order.', 'empty'));
-  let threadScopeOverride:ThreadScope|null=null;
-  let threadContext:{scopeId:string;source:string;label:string}|null=null;
   const manuscriptBody = el('div', '', 'panel-body');
   const projectEntries = el('div', '', 'recent');
   const searchManuscript = button('Find in manuscript', openManuscriptSearch);
@@ -732,7 +542,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     if(!scope.scenePaths?.length){status.textContent='This chapter has no scenes yet.';return;}
     const chapter:Chapter={number:state.groups.findIndex(g=>g.id===id)+1,title:scope.label,path:'',source:`__chapter__/${encodeURIComponent(id)}.md`,scenes:scope.scenePaths.map(path=>({path}))};
     if(await showDocument(chapter.source,false,()=>drafting.state?.revision===state.revision,chapter)){
-      threadScopeOverride=scope;void threadSidebar.refresh();chatRail.refresh();
+      conversations.reset(scope);void threadSidebar.refresh();chatRail.refresh();
     }
   }
   async function revealSourceFolder() {
@@ -748,267 +558,103 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   }
   async function prepareWritingReview(){
     if(!standalone?.active)return !disposed;
-    try{if(disposed||selecting||structuralBusy||!await standalone.prepareReview())return false;void threadSidebar.refresh();return true;}
+    try{if(disposed||selecting||operations.busy||!await standalone.prepareReview())return false;void threadSidebar.refresh();return true;}
     catch(error){reportError(error);return false;}
   }
   async function openRevisions(){if(await prepareWritingReview())await proposals.open();}
-  function documentThreadScope():ThreadScope|null {
-    const draft=standalone?.reviewTarget;
-    if(standalone?.active)return draft?{kind:'scene',id:`draft:${draft.draft.id}`,label:'Standalone draft',path:draft.path,sceneId:draft.sceneId??undefined}:null;
-    if(!repository)return null;
-    if(currentChapter){const match=/^__chapter__\/(.+)\.md$/.exec(currentChapter.chapter.source);const id=match?decodeURIComponent(match[1]):null;
-      return id&&drafting.state?.groups.some(g=>g.id===id)?groupThreadScope(id,drafting.state):chapterThreadScope(currentChapter.chapter);}
-    return opened?sceneThreadScope(opened.path,drafting.state):{kind:'project',id:'project',label:repository.name};
-  }
-  function currentThreadScope():ThreadScope|null {return threadScopeOverride??documentThreadScope();}
-  async function openWriterThread(thread:WriterThread|undefined,scope:ThreadScope) {
-    if(standalone?.active){if(disposed||selecting||!await prepareWritingReview())return;threadScopeOverride=scope;threadContext=null;reviewPanel?.hide();draftingQuestions?.openConversation(thread);syncHeinleinLayout();return;}
-    if(!repository||disposed||selecting||repositoryDetached)return;
-    if(scope.kind==='scene'&&scope.sceneId){const scene=drafting.state?.scenes.find(s=>s.id===scope.sceneId);if(scene)scope=sceneThreadScope(scene.path,drafting.state);}
-    if(draftingQuestions?.activity()==='Asking…'){status.textContent='Wait for the current question or cancel it before switching threads.';return;}
-    if(scope.kind==='scene'&&scope.path&&opened?.path!==scope.path&&!currentChapter?.parts.some(p=>p.document.path===scope.path)){await showDocument(scope.path);if(opened?.path!==scope.path)return;}
-    threadScopeOverride=scope;threadContext=null;const threadEpoch=documentEpoch,threadRevision=drafting.state?.revision;
-    if(scope.kind==='chapter'&&scope.scenePaths?.length&&!currentChapter){
-      const session=repository.id;const snapshots:string[]=[];let total=0;
-      for(const path of currentThreadScope()?.scenePaths??[]){
-        const document=await core.readDocument(session,path);if(repository?.id!==session||disposed||documentEpoch!==threadEpoch||drafting.state?.revision!==threadRevision)return;
-        const text=opened?.path===path&&editor?editor.text():document.text;total+=questionBytes(text)+(snapshots.length?2:0);
-        if(total>QUESTION_LIMITS.scene){status.textContent='This chapter is too large for conversation context. Choose a smaller scene.';return;}
-        snapshots.push(text);
-      }
-      threadContext={scopeId:scope.id,source:snapshots.join('\n\n'),label:`${scope.label} · chapter context snapshot`};
-    }
-    reviewPanel?.hide();if(draftingQuestions)chatRail.body.append(draftingQuestions.element);draftingQuestions?.openConversation(thread);syncHeinleinLayout();
-  }
+  const conversations: ReturnType<typeof createConversationContext> = createConversationContext(core, sessionHost, docSession, {
+    drafting: () => drafting.state, reading: () => readingActive(), chapterText: () => chapterEditor?.text(),
+    fromReference: () => reference.fromReference(), asking: () => draftingQuestions?.activity() === 'Asking…',
+    prepareDraft: prepareWritingReview, showDocument: path => showDocument(path),
+    present(thread) {
+      if (!draftingQuestions?.openConversation(thread)) return false;
+      reviewPanel?.hide();
+      syncHeinleinLayout();
+      return true;
+    },
+    async review(id) {
+      draftingQuestions?.collapse();
+      const opened = await reviewPanel?.openSaved(id);
+      syncHeinleinLayout();
+      return !!opened;
+    },
+  });
+  const {documentThreadScope, currentThreadScope, openWriterThread, openThread} = conversations;
   const threadSidebar=createThreadSidebar(core,{
     project:()=>{const session=reviewRepository();return session&&(!repositoryDetached||standalone?.active)?{id:session.projectKey??session.id,repositoryId:session.id}:null;},
     scope:documentThreadScope,
     reviewScope:result=>standalone?.active?documentThreadScope()??scopeForReview(result,null,null):scopeForReview(result,drafting.state,currentBook),
-    open:thread=>openThread(thread),
+    open:async thread=>{await openThread(thread);},
     rendered:()=>refreshNavSwitch(),
     create:scope=>{void openWriterThread(undefined,scope).catch(reportError);}
   });
-  /** Open a saved thread in the Heinlein panel, wherever that panel is showing. */
-  async function openThread(thread:WriterThread){
-      if(thread.kind==='review'){
-        if(!thread.reviewId)return;
-        if(standalone?.active){if(!await prepareWritingReview())return;draftingQuestions?.collapse();await reviewPanel?.openSaved(thread.reviewId);syncHeinleinLayout();return;}
-        if(!opened&&thread.scope.scenePaths?.[0])await showDocument(thread.scope.scenePaths[0]);
-        if(thread.scope.kind==='scene'&&thread.scope.path&&opened?.path!==thread.scope.path&&!currentChapter?.parts.some(p=>p.document.path===thread.scope.path)){await showDocument(thread.scope.path);if(opened?.path!==thread.scope.path)return;}
-        threadScopeOverride=thread.scope;draftingQuestions?.collapse();await reviewPanel?.openSaved(thread.reviewId);syncHeinleinLayout();
-      }else await openWriterThread(thread,thread.scope);
-  }
-  const chatRail=createConversationRail(threadSidebar.element,()=>standalone?.active?standalone.writingElement:documentReader&&!documentReader.element.hidden?documentReader.element:(chapterEditor??editor)?.view.contentDOM??null,returnFromQuestions,modal=>navigation.suspend(modal));
+  const chatRail=createConversationRail(threadSidebar.element,()=>standalone?.active?standalone.writingElement:documentViews.readingElement()??(chapterEditor??editor)?.view.contentDOM??null,returnFromQuestions,modal=>navigation.suspend(modal));
   // The sidebar does double duty: Manuscript (the binder) or Threads (Heinlein chats and reviews, opened as tabs).
-  let navMode:NavMode='manuscript',navView:'project'|'files'='project';
-  const navSwitch=createNavSwitch(mode=>setNavMode(mode,true));
-  const threadsNav=createThreadsNav({
-    project:()=>{const session=reviewRepository();return session&&!repositoryDetached&&!standalone?.active?{id:session.projectKey??session.id}:null;},
-    open:thread=>openThreadTab(thread),
-    create:()=>{void newChatTab().catch(reportError);},
-    canCreate:()=>!repository||standalone?.active?'Open a project to start a chat.':!opened&&!currentChapter?'Open a scene first. A new chat starts about the scene you have open.':null,
-    openTabs:()=>documentTabs.threadIds(),
-    changed:()=>threadSidebar.render(),
+  const {navPanel, showNavView, refreshNavSwitch, showProject} = createProjectNavigator({
+    manuscriptPane, files, backToProject, projectMenu, standalone: () => Boolean(standalone?.active),
+    refreshThreads: () => { void threadSidebar.refresh(); },
+    select: focus => navigation.select(focus),
+    threads: {
+      project:()=>{const session=reviewRepository();return session&&!repositoryDetached&&!standalone?.active?{id:session.projectKey??session.id}:null;},
+      open:thread=>openThreadTab(thread),
+      create:()=>{void newChatTab().catch(reportError);},
+      canCreate:()=>!repository||standalone?.active?'Open a project to start a chat.':!opened&&!currentChapter?'Open a scene first. A new chat starts about the scene you have open.':null,
+      openTabs:()=>documentTabs.threadIds(),
+      changed:()=>threadSidebar.render(),
+    },
   });
-  const navPanel = el('section', '', 'panel nav-panel'); navPanel.setAttribute('aria-label', 'Project navigator');
-  navPanel.append(navSwitch.element, manuscriptPane, threadsNav.element, files);
-  /** The drawer shows the project tree (or Threads, by the switch), or the source files view reached from the project menu. */
-  function showNavView(view: 'project' | 'files', focus = false) {
-    navView=view;const threads=view==='project'&&navMode==='threads';
-    manuscriptPane.hidden = view !== 'project' || threads; files.hidden = view !== 'files'; threadsNav.element.hidden=!threads;
-    navSwitch.element.hidden = view !== 'project' || Boolean(standalone?.active);
-    refreshNavSwitch();
-    if (focus) (view === 'files' ? backToProject : threads ? null : projectMenu.querySelector('summary'))?.focus();
-  }
-  function refreshNavSwitch(){navSwitch.set(navMode,threadsNav.render());}
-  function setNavMode(mode:NavMode,fromSwitch=false){
-    navMode=mode;showNavView('project');
-    if(mode==='threads')void threadSidebar.refresh();
-    if(fromSwitch)navSwitch.element.querySelector<HTMLElement>(`[data-mode="${mode}"]`)?.focus({preventScroll:true});
-  }
-  function showProject(focus = true) { navMode='manuscript'; showNavView('project'); navigation.select(focus); }
   showNavView(projectLibrary.supported ? 'project' : 'files');
-  const preview = el('section', '', 'panel preview');
-  preview.setAttribute('aria-label', 'Document preview');
-  preview.tabIndex = 0;
-  const activeDocumentPane=el('section','','active-document-pane');activeDocumentPane.id='active-document-pane';activeDocumentPane.setAttribute('role','tabpanel');
-  const readingPanes=el('div','','document-reading-panes');
-  const documentWorkspace=el('div','','document-workspace');
-  const documentCommandBar=el('div','','document-command-bar');
-  const splitReadingOffer=el('div','','split-reading-offer');splitReadingOffer.hidden=true;
-  const reference=createReferencePane(core,{binding:()=>!disposed&&!selecting&&!repositoryDetached&&repository?{session:repository.id,generation}:null,
-    edit:path=>{void showDocument(path);},focusWriter:()=>{focusWriterView();if(!editor&&!chapterEditor)activeDocumentPane.focus();}});
-  const documentTabs=createDocumentTabs({open:openDocumentTab,close:closeDocumentTab,read:tab=>{if(!repositoryDetached&&!selecting)void reference.read({path:tab.path,sceneId:tab.sceneId});}});
-  for(const host of [activeDocumentPane,documentCommandBar])for(const event of ['focusin','pointerdown'])host.addEventListener(event,e=>{if((e.target as Element)?.closest('.markdown-editor,.source-text,.markdown-reader,.md-view-toggle'))reference.activateWriter();});activeDocumentPane.tabIndex=-1;
-  activeDocumentPane.addEventListener('scroll',scheduleProjectPosition);
-  const typingChrome=createTypingChrome({root,writerPane:activeDocumentPane,controls:[documentTabs.element,documentCommandBar,splitReadingOffer],canHide:()=>!disposed&&!structuralBusy&&!selecting&&!repositoryDetached&&!recoveryPending&&!root.inert&&!readingActive()});
-  readingPanes.append(activeDocumentPane,reference.element);documentWorkspace.append(typingChrome.element,readingPanes);
-  // A Heinlein thread can fill the writing area as its own tab. The scene underneath stays loaded.
-  const chatTabPane=el('section','','chat-tab-pane');chatTabPane.id='chat-tab-pane';chatTabPane.setAttribute('role','tabpanel');chatTabPane.hidden=true;documentWorkspace.append(chatTabPane);
-  let chatTab:DocumentTab|null=null,underTab:DocumentTab|null=null,switchingThread=false,newChats=0;
-  function heinleinDetail(){return draftingQuestions?.visible()?draftingQuestions.element:reviewPanel?.visible()?reviewPanel.element:null;}
-  function enterChatTab(tab:DocumentTab,prior:DocumentTab|undefined){
-    if(prior&&prior.kind!=='thread')underTab=prior;
-    chatTab=tab;root.classList.add('chat-tab-active');documentWorkspace.classList.add('chat-tab-showing');chatTabPane.hidden=false;chatTabPane.setAttribute('aria-labelledby',tab.id);
-    if(!preview.contains(documentWorkspace))preview.replaceChildren(documentWorkspace);
-    syncHeinleinLayout();refreshNavSwitch();
-  }
-  function leaveChatTab(){
-    if(!chatTab)return;chatTab=null;root.classList.remove('chat-tab-active');documentWorkspace.classList.remove('chat-tab-showing');chatTabPane.hidden=true;chatTabPane.removeAttribute('aria-labelledby');
-    // The conversation is saved; tuck it away so the page is just the page again.
-    switchingThread=true;try{if(draftingQuestions?.visible())draftingQuestions.collapse();if(reviewPanel?.visible())reviewPanel.hide();}finally{switchingThread=false;}
-    for(const child of [...chatTabPane.children])chatRail.body.append(child);
-    syncHeinleinLayout();refreshNavSwitch();
-  }
-  async function openThreadTab(thread:WriterThread){
-    if(disposed||selecting||repositoryDetached||standalone?.active)return;
-    switchingThread=true;
-    try{
-      const live=thread.kind==='conversation'&&draftingQuestions?.currentThread()?.id===thread.id&&draftingQuestions.visible();
-      if(!live)await openThread(thread);
-      if(!heinleinDetail())return;
-      const prior=documentTabs.active();
-      const tab=documentTabs.showThread({kind:'thread',path:`thread:${thread.id}`,title:thread.title,threadId:thread.id,threadKind:thread.kind});
-      enterChatTab(tab,prior);
-    }finally{switchingThread=false;}
-    chatTabPane.querySelector<HTMLElement>('textarea,h2,h3')?.focus({preventScroll:true});
-  }
-  async function newChatTab(){
-    const scope=currentThreadScope();if(!scope||standalone?.active)return;
-    switchingThread=true;
-    try{
-      await openWriterThread(undefined,scope);if(!draftingQuestions?.visible())return;
-      const prior=documentTabs.active(),id=`new-${++newChats}`;
-      const tab=documentTabs.showThread({kind:'thread',path:`thread:${id}`,title:'New chat',threadId:id,threadKind:'conversation'});
-      enterChatTab(tab,prior);
-    }finally{switchingThread=false;}
-    chatTabPane.querySelector<HTMLElement>('textarea')?.focus({preventScroll:true});
-  }
-  /** A new chat tab takes its saved thread's id and title once its first message is kept. */
-  function syncChatTab(){
-    const thread=draftingQuestions?.currentThread();
-    if(chatTab?.threadKind==='conversation'&&thread&&(chatTab.threadId===thread.id||chatTab.threadId?.startsWith('new-')))documentTabs.updateThread(chatTab,thread.id,thread.title);
-  }
-  async function openThreadTabFromTab(tab:DocumentTab){
-    if(tab===chatTab){chatTabPane.querySelector<HTMLElement>('textarea')?.focus({preventScroll:true});return true;}
-    const project=threadsNav&&reviewRepository();let thread:WriterThread|undefined;
-    try{thread=project?readThreads(project.projectKey??project.id).find(t=>t.id===tab.threadId):undefined;}catch(error){reportError(error);return false;}
-    if(thread){await openThreadTab(thread);return chatTab===tab;}
-    documentTabs.remove(tab);refreshNavSwitch();status.textContent='That chat had no messages yet, so its tab was closed.';return false;
-  }
+  const {preview, activeDocumentPane, documentWorkspace, documentCommandBar, splitReadingOffer,
+    reference, documentTabs, typingChrome, chatTabPane} = createWorkspaceLayout(core, {
+    root, scrolled: scheduleProjectPosition,
+    reference: {
+      binding: () => !disposed && !selecting && !repositoryDetached && repository ? {session:repository.id, generation} : null,
+      edit: path => { void showDocument(path); },
+      focusWriter: () => { focusWriterView(); if (!editor && !chapterEditor) activeDocumentPane.focus(); },
+    },
+    tabs: {open: tab=>workspaceTabs.openDocumentTab(tab), close: tab=>workspaceTabs.closeDocumentTab(tab)},
+    canHide: () => !disposed && !operations.busy && !selecting && !repositoryDetached && !docSession.recoveryPending && !root.inert && !readingActive(),
+  });
+  const documentViews = createDocumentView(core, {
+    root, status, activeDocumentPane, preview, documentCommandBar, documentTabs,
+    writer: () => (chapterEditor ?? editor)?.view ?? null, document: () => opened,
+    repositoryId: () => repository?.id, standalone: () => standalone,
+    mountedTab: () => workspaceTabs.mountedTab(),
+    questionButton: () => questionButton, openSuggestion: id => { reviewPanel?.openSuggestion(id); },
+    resetChrome: () => typingChrome.reset(), schedulePosition: scheduleProjectPosition,
+    dirty: () => dirty, recovering: () => docSession.recoveryPending,
+    epoch: () => docSession.documentEpoch, disposed: () => disposed,
+  });
+  const {mountDocumentView, setDocumentView, readingActive, focusWriterView, writerScrollTop,
+    showSourceView, primaryScroller, rememberTabPosition, restorePosition, focusResumedDocument} = documentViews;
+  const documentNavigation = createDocumentNavigation(core, {
+    repository: () => repository, book: () => currentBook, drafting: () => drafting.state,
+    generation: () => generation, edits: () => edits, selecting: () => selecting, disposed: () => disposed,
+    allowLeave, rememberPosition: rememberTabPosition, editableText, mount: mountLoadedDocument, status, reportError,
+  });
+  const {showDocument} = documentNavigation;
+  const workspaceTabs:ReturnType<typeof createWorkspaceTabs> = createWorkspaceTabs({
+    root,preview,documentWorkspace,chatTabPane,layout,status,documentTabs,chatRail,documentNavigation,
+    get draftingQuestions(){return draftingQuestions;},get reviewPanel(){return reviewPanel;},get questionButton(){return questionButton;},
+    blocked:()=>Boolean(disposed||selecting||operations.busy||repositoryDetached||standalone?.active),
+    writerVersion:()=>`${generation}:${docSession.documentEpoch}:${edits}`,allowLeave,
+    currentThreadScope,reviewRepository,openThread,openWriterThread,reportError,refreshNavSwitch,focusWriterView,resetPreview,
+  });
+  const {openThreadTab,newChatTab,leaveChatTab,syncChatTab,syncHeinleinLayout}=workspaceTabs;
   function mountActive(page:HTMLElement){leaveChatTab();typingChrome.reset();if(window.matchMedia?.('(max-width:760px)').matches)navigation.close();activeDocumentPane.replaceChildren(page);if(!preview.contains(documentWorkspace))preview.replaceChildren(documentWorkspace);refreshHeaderLayout();}
   function refuseReferenceAction(){if(!reference.fromReference())return false;status.textContent=REFERENCE_ACTION_MESSAGE;status.classList.add('error');return true;}
   function writerAction(run:()=>void){if(!refuseReferenceAction())run();}
   // Reading has no editing selection: nothing may act on the hidden editor's caret or selection from there.
   function refuseReadingAction(){if(!readingActive())return false;status.textContent='Switch to Source to use this. Reading view has no editing selection.';status.classList.add('error');return true;}
   function sourceAction(run:()=>void){if(!refuseReferenceAction()&&!refuseReadingAction())run();}
-  const readingActive=()=>standalone?.active?standalone.reading:Boolean(documentReader&&!documentReader.element.hidden);
-  const readingKey=()=>repository&&opened?`${repository.id}\0${opened.path}`:null;
-  function focusWriterView(){if(standalone?.active){standalone.focusWriting();return;}if(readingActive())documentReader!.focus();else (editor??chapterEditor)?.view.focus();}
-  // Source position stays writer authority. Reader scroll is never stored as a CodeMirror position.
-  function writerScrollTop(){return readingActive()?readerSourceScroll:primaryScroller()?.scrollTop??0;}
-  function showSourceView(){if(standalone?.active){standalone.showSource();return;}if(readingActive())setDocumentView('source');}
-  function setDocumentView(mode:'source'|'reading'){
-    typingChrome.reset();
-    if(standalone?.active){if(mode==='source')standalone.showSource();return;}
-    const reader=documentReader,view=documentView;
-    if(!reader||!view)return;
-    if(mode==='reading'&&recoveryPending){status.textContent='Resolve recovery in Source before using Reading.';status.classList.add('error');return;}
-    const key=readingKey();
-    if(key){if(mode==='reading')readingDocuments.add(key);else readingDocuments.delete(key);}
-    if(mode==='reading'&&!readingActive()){
-      readerSourceScroll=primaryScroller()?.scrollTop??0;
-      view.host.hidden=true;reader.element.hidden=false;reader.update();
-      // The toggle keeps focus, so it has to stay in view with the start of the formatted text.
-      // Only the real scroller moves: scrollIntoView would also shift the overflow-hidden Studio root.
-      const scroller=primaryScroller();
-      if(scroller&&scroller.contains(view.toolbar)){const top=Math.max(scroller.getBoundingClientRect().top,documentTabs.element.getBoundingClientRect().bottom);scroller.scrollTop+=view.source.getBoundingClientRect().top-top-8;}
-    }else if(mode==='source'&&readingActive()){
-      reader.element.hidden=true;view.host.hidden=false;
-      const scroller=primaryScroller();if(scroller)scroller.scrollTop=readerSourceScroll;
-      view.editor.requestMeasure();
-    }
-    view.toolbar.classList.toggle('document-reading',mode==='reading');
-    view.modeChanged?.(mode);
-    view.source.setAttribute('aria-pressed',String(mode==='source'));view.reading.setAttribute('aria-pressed',String(mode==='reading'));
-    scheduleProjectPosition();
-  }
-  function mountDocumentView(toolbar:HTMLElement,host:HTMLElement,target:EditorView,content:()=>Omit<ReaderContent,'marks'>,modeChanged?:(mode:'source'|'reading')=>void){
-    const imageSession=repository?.id;
-    const reader=createMarkdownReader({label:'Reading view',image: core.images && imageSession && !standalone?.active ? (path,url)=>core.images!.read(imageSession,path,url) : undefined,content:()=>({...content(),marks:reviewMarksIn(target.state)}),open:id=>{reviewPanel?.openSuggestion(id);},showSource:()=>{setDocumentView('source');focusWriterView();}});
-    host.after(reader.element);
-    const group=el('div','','md-view-toggle');group.setAttribute('role','group');group.setAttribute('aria-label','Document view');
-    const source=button('Source',()=>{setDocumentView('source');focusWriterView();}),reading=button('Reading',()=>setDocumentView('reading'));
-    source.setAttribute('aria-pressed','true');reading.setAttribute('aria-pressed','false');
-    group.append(source,reading);toolbar.prepend(group);
-    const secondary=[...toolbar.children].filter(node=>node!==group && node!==questionButton && !node.classList.contains('review-chapter-action')) as HTMLElement[];const metadata=host.closest('.page')?.querySelector<HTMLElement>('.metadata');if(metadata)secondary.push(metadata);const badge=host.closest('.page')?.querySelector<HTMLElement>('.page-meta .badge');if(badge)secondary.push(badge);
-    editorCommands?.destroy();const commands=actionMenu('Editor actions',secondary,root);editorCommands=commands;const role=host.closest('.page')?.querySelector<HTMLElement>('.document-role');if(role){commands.button.replaceChildren(role,document.createTextNode(' actions'));commands.button.setAttribute('aria-description','Editor actions for this document');}if(documentTabs.items().length){commands.button.dataset.tabFocus='editor-actions';documentTabs.setEditorActions(commands.button);toolbar.append(commands.storage);}else toolbar.append(commands.button,commands.storage);documentCommandBar.replaceChildren(toolbar);
-    documentReader=reader;documentView={host,toolbar,source,reading,editor:target,modeChanged};
-    target.dispatch({effects:StateEffect.appendConfig.of(EditorView.updateListener.of(update=>{if(documentReader===reader&&readingActive()&&(update.docChanged||reviewMarksIn(update.state)!==reviewMarksIn(update.startState)))reader.update();}))});
-    const key=readingKey();if(key&&readingDocuments.has(key)&&!recoveryPending)setDocumentView('reading');
-  }
-  function primaryScroller():HTMLElement|null {
-    if(!editor)return null;
-    if(activeDocumentPane.contains(editor.view.dom)&&activeDocumentPane.clientHeight>0)return activeDocumentPane;
-    for(let node:HTMLElement|null=editor.view.scrollDOM;node&&preview.contains(node);node=node.parentElement){
-      if(node.clientHeight>0&&node.scrollHeight>node.clientHeight+1&&/(auto|scroll)/.test(getComputedStyle(node).overflowY))return node;
-    }
-    return editor.view.scrollDOM;
-  }
-  function rememberTabPosition(){
-    const tab=documentTabs.active();if(!tab||!opened||!editor||dirty||recoveryPending)return;
-    const range=editor.view.state.selection.main;tab.position={hash:opened.contentHash,anchor:range.anchor,head:range.head,scrollTop:writerScrollTop()};
-  }
-  function restorePosition(position:{anchor:number;head:number;scrollTop:number}){
-    if(!editor)return;editor.view.dispatch({selection:{anchor:position.anchor,head:position.head}});if(readingActive()){readerSourceScroll=position.scrollTop;return;}const scroller=primaryScroller();if(scroller)scroller.scrollTop=position.scrollTop;
-  }
-  function focusResumedDocument(resume:ProjectResume){
-    if(!editor)return;
-    focusWriterView();
-    // Selection focus and CodeMirror's first layout must finish before scroll
-    // restoration. The project-opening gate has released DOM inert by now.
-    restoreScrollAfterLayout(editor.view,resume.readingScrollTop??resume.scrollTop);
-  }
-  function restoreScrollAfterLayout(target:EditorView,top:number){
-    const epoch=documentEpoch,selection=target.state.selection;
-    target.requestMeasure({read:()=>primaryScroller(),write:scroller=>{if(disposed||documentEpoch!==epoch||!selection.eq(target.state.selection)||(editor?.view!==target&&chapterEditor?.view!==target))return;if(scroller)scroller.scrollTop=top;}});
-  }
-  function openDocumentTab(tab:DocumentTab){
-    if(tab.kind==='thread')return openThreadTabFromTab(tab);
-    // Back from a chat to the scene still loaded underneath it: no reload, no reflow.
-    if(chatTab&&tab===underTab&&!tab.unavailable){leaveChatTab();documentTabs.mount(tab);focusWriterView();return Promise.resolve(true);}
-    return !tab.unavailable&&!repositoryDetached&&!structuralBusy?showDocument(tab.path,false,()=>true,tab.chapter):Promise.resolve(false);
-  }
-  async function closeDocumentTab(tab:DocumentTab){
-    if(disposed||selecting||structuralBusy||repositoryDetached)return;
-    if(tab.kind==='thread'){
-      if(chatTab!==tab){documentTabs.remove(tab);documentTabs.focus();refreshNavSwitch();return;}
-      const under=underTab&&documentTabs.items().includes(underTab)?underTab:null;
-      leaveChatTab();documentTabs.remove(tab);refreshNavSwitch();
-      if(under){documentTabs.mount(under);documentTabs.focus();return;}
-      const next=documentTabs.items().find(item=>!item.unavailable);
-      if(next){await openDocumentTab(next);documentTabs.focus();}
-      else if(!opened&&!currentChapter){resetPreview();preview.focus({preventScroll:true});}
-      return;
-    }
-    if(tab===underTab)underTab=null;
-    if(chatTab&&documentTabs.active()===chatTab){documentTabs.remove(tab);documentTabs.focus();return;}
-    if(documentTabs.active()!==tab){documentTabs.remove(tab);documentTabs.focus();return;}
-    const entries=documentTabs.items();const index=entries.indexOf(tab);const next=entries.slice(index+1).find(item=>!item.unavailable)??entries.slice(0,index).reverse().find(item=>!item.unavailable);
-    if(next){await openDocumentTab(next);if(documentTabs.active()===next){documentTabs.remove(tab);documentTabs.focus();}return;}
-    const epoch=documentEpoch,revision=edits,current=generation;
-    if(!await allowLeave()||disposed||epoch!==documentEpoch||revision!==edits||current!==generation)return;
-    documentRequest++;documentTabs.remove(tab);resetPreview();const heading=preview.querySelector('h2');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}else preview.focus({preventScroll:true});
-  }
-
   standalone=createStandaloneDrafts(core,{root,parent:preview,dirty:value=>{if(value)edits++;setDirty(value);},
     stateChanged:updateSaveState,ask:()=>openHelp(),review:()=>{void openHeinlein('scene');},
     editorReady:view=>{view.view.dispatch({effects:StateEffect.appendConfig.of(reviewMarks())});},sync:()=>dirtySync,leave:allowLeave,modeChanged:active=>{sharingEvidence=null;sharingGeneration++;root.classList.toggle('standalone-writing',active);if(chromeReady){proposalsEntry.hidden=!Boolean(core.listProposals);if(active)threadSidebar.render();renderPill();renderOrigin();if(active&&navigation.visible())void openDrafting();}},beforeMount:()=>{
-    documentTabs.clear();reference.clear();threadScopeOverride=null;threadContext=null;
+    workspaceTabs.reset();reference.clear();conversations.reset();
     proposals.clear();threadSidebar.render();
     questions?.clear(); draftingQuestions?.clear(); reviewPanel?.clear(); selectionAsk?.destroy(); selectionAsk=null; noteHint?.destroy(); noteHint=null;
-    editorCommands?.destroy();editorCommands=null;documentCommandBar.replaceChildren();documentReader=null;documentView=null;chapterEditor?.destroy();chapterEditor=null;chapterWriter=null;editor?.destroy();editor=null;opened=null;currentChapter=null;
-    cancelAutosave();cancelSaveNotice();documentEpoch++;recovery=null;recoveryPending=false;writePaused=null;saveButton=null;dirtyBadge=null;writing.clearScene();
+    documentViews.clear();chapterEditor?.destroy();chapterEditor=null;chapterWriter=null;editor?.destroy();editor=null;opened=null;currentChapter=null;
+    docSession.reset();saveButton=null;dirtyBadge=null;writing.clearScene();
   },openCopy:async(session,path)=>{placedText={repositoryId:session.id,path};await selectRepository(()=>Promise.resolve(session));if(repository?.id===session.id)await showDocument(path);}});
   if(standalone.supported){
     status.textContent='Start writing. Drafts are kept on this Mac; choosing a folder is optional.';
@@ -1041,7 +687,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   }
   root.replaceChildren(glow, ...(projectLibrary.supported ? [pill, layout] : [layout, pill]), noticeSlot, goalCard, wordCounts.element, corner, firstStory.element, github.element, updates.element, updates.notice, projectLibrary.element,mcpAccess.element,chatRail.element);
 
-  writingChrome=createWritingChrome(root,{focusWriting:()=>{if(standalone?.active){(root.querySelector<HTMLElement>('.standalone-page .markdown-reader:not([hidden])')??root.querySelector<HTMLElement>('.standalone-page .cm-content'))?.focus();}else focusWriterView();},changed:hidden=>{navigation.focus(hidden);chatRail.focus(hidden);},canHide:()=>!root.inert&&!recoveryPending&&!repositoryDetached});
+  writingChrome=createWritingChrome(root,{focusWriting:()=>{if(standalone?.active){(root.querySelector<HTMLElement>('.standalone-page .markdown-reader:not([hidden])')??root.querySelector<HTMLElement>('.standalone-page .cm-content'))?.focus();}else focusWriterView();},changed:hidden=>{navigation.focus(hidden);chatRail.focus(hidden);},canHide:()=>!root.inert&&!docSession.recoveryPending&&!repositoryDetached});
   writingChrome.setGoalVisible(!!loadAppearance().focusGoal);pill.insertBefore(writingChrome.hideButton,appCommands.button);root.append(writingChrome.element);
   const drafting = createDraftingPanel(core, {
     root, repository: () => standalone?.active?null:repository, run: runStructural, runOrganization: runLibraryOrganization, verify: verifyStructuralBuffer, selectedPath:()=>opened?.path??null,currentGroup:()=>{const match=currentChapter?/^__chapter__\/(.+)\.md$/.exec(currentChapter.chapter.source):null;return match?decodeURIComponent(match[1]):null;},
@@ -1052,7 +698,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     report: (message, error = false) => { status.textContent = message; status.classList.toggle('error', error); },
   });
   function markdownExportSnapshot() {
-    if (!repository || standalone?.active || repositoryDetached || recoveryPending || selecting || structuralBusy || proposalBusy || guardPending) return null;
+    if (!repository || standalone?.active || repositoryDetached || docSession.recoveryPending || selecting || operations.busy || docSession.guardPending) return null;
     const buffers = new Map<string, Document>();
     if (opened && editor && !opened.generatedCompatibility) buffers.set(opened.path, {...opened, text: editor.text()});
     return {repositoryId: repository.id, state: drafting.state ? structuredClone(drafting.state) : null, buffers};
@@ -1079,29 +725,25 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   });
   async function proposalChanged(path:string) {
       if(standalone?.active){await standalone.refreshReview();return;}
-      // A late editor event must never be discarded by an applied proposal refresh.
-      if (dirty || edits !== proposalEditRevision || recoveryPending || recovery) {
-        writePaused = 'conflict'; updateSaveState();
-        throw new Error('The disk may have changed; newer editor text was preserved. Compare it with the source before saving');
-      }
+      operations.verifyProposalBuffer();
       reference.markChanged(path);resetPreview();
       if (!await showDocument(path, true)) throw new Error('The operation was recorded, but the scene could not be safely reopened. Reload it before editing');
       if (drafting.state) await writing.setManuscript(core, repository!, drafting.state);
   }
   function selectionQuestionState() {
     if(reference.fromReference()||readingActive())return null;
-    if(standalone?.active){const target=standalone.reviewTarget,view=standalone.editor;if(disposed||!target||!view||view.view.state.selection.ranges.length!==1)return null;const range=view.view.state.selection.main,source=standalone.text;return {repositoryId:target.repositoryId,path:target.path,sceneId:target.sceneId??null,documentEpoch,revision:standalone.revision,source,sourceHash:target.draft.textHash,from:rawOffset(source,range.from),to:rawOffset(source,range.to),readOnly:view.view.state.readOnly,recoveryPending:standalone.readOnly,detached:false,busy:selecting||structuralBusy||proposalBusy||Boolean(guardPending)};}
+    if(standalone?.active){const target=standalone.reviewTarget,view=standalone.editor;if(disposed||!target||!view||view.view.state.selection.ranges.length!==1)return null;const range=view.view.state.selection.main,source=standalone.text;return {repositoryId:target.repositoryId,path:target.path,sceneId:target.sceneId??null,documentEpoch: docSession.documentEpoch,revision:standalone.revision,source,sourceHash:target.draft.textHash,from:rawOffset(source,range.from),to:rawOffset(source,range.to),readOnly:view.view.state.readOnly,recoveryPending:standalone.readOnly,detached:false,busy:selecting||operations.busy||Boolean(docSession.guardPending)};}
     if (disposed || !editor || !opened || !repository || editor.view.state.selection.ranges.length !== 1) return null;
     const range = editor.view.state.selection.main;
     const source = editor.text();
     return {
       repositoryId: repository.id, path: opened.path,
       sceneId: drafting.state?.scenes.find(scene => scene.path === opened!.path)?.id ?? null,
-      documentEpoch, revision: edits, source, sourceHash: opened.contentHash,
+      documentEpoch: docSession.documentEpoch, revision: edits, source, sourceHash: opened.contentHash,
       from: rawOffset(source, range.from), to: rawOffset(source, range.to),
       readOnly: editor.view.state.readOnly || opened.generatedCompatibility,
-      recoveryPending, detached: repositoryDetached,
-      busy: selecting || structuralBusy || proposalBusy || saving || staging > 0 || Boolean(guardPending) || Boolean(writePaused),
+      recoveryPending: docSession.recoveryPending, detached: repositoryDetached,
+      busy: selecting || operations.busy || docSession.saving || docSession.staging > 0 || Boolean(docSession.guardPending) || Boolean(docSession.writePaused),
     };
   }
   questions = createSelectionQuestionPanel({
@@ -1133,32 +775,8 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     });
   }
   let questionMarkerSignature = '';
-  const questionBackground = new Map<HTMLElement, boolean>();
   let heinleinView: 'passage' | 'scene' = 'passage';
   const libraryReviewEntry = button('Review library scenes…', () => reviewLibrary(), 'heinlein-library');
-  /** What should Heinlein do? Ask and Revise work on highlighted words or the scene; Review runs reviewers. */
-  function heinleinTabs(active: 'ask' | 'review') {
-    const tabs=el('div','','heinlein-tabs heinlein-verbs');tabs.setAttribute('role','group');tabs.setAttribute('aria-label','What should Heinlein do?');
-    for (const [verb,label,detail] of [['ask','Ask','Advice only. Nothing changes.'],['revise','Revise','Proposes an edit. You decide.'],['review','Review','Reviewers read it and list fixes.']] as const) {
-      const tab=button('',()=>{void (verb==='review'?openHeinlein('scene'):openHeinlein('passage',verb==='revise'?'revision':'ask'));},'heinlein-verb');
-      // The visible words are the name ("Ask Advice only. Nothing changes."), so speech and sight agree.
-      tab.dataset.verb=verb;tab.append(el('span',label,'heinlein-verb-name'),' ',el('span',detail,'heinlein-verb-detail'));
-      tab.setAttribute('aria-pressed',String(verb===active));tabs.append(tab);
-    }
-    return tabs;
-  }
-  function syncHeinleinLayout() {
-    const detail=draftingQuestions?.visible()?draftingQuestions.element:reviewPanel?.visible()?reviewPanel.element:null;
-    for(const [child,inert] of questionBackground)child.inert=inert;questionBackground.clear();
-    if(chatTab||switchingThread){
-      if(detail){if(detail.parentElement!==chatTabPane)chatTabPane.replaceChildren(detail);chatRail.dismiss();}
-      // Heinlein's own Close inside a thread tab closes the tab.
-      else if(chatTab&&!switchingThread)queueMicrotask(()=>{if(chatTab&&!switchingThread&&!heinleinDetail())void closeDocumentTab(chatTab);});
-      layout.classList.remove('questions-open');questionButton?.setAttribute('aria-expanded',String(Boolean(detail)));return;
-    }
-    if(detail)chatRail.showDetail(detail);else chatRail.showList();
-    layout.classList.toggle('questions-open',Boolean(detail));questionButton?.setAttribute('aria-expanded',String(Boolean(detail)));
-  }
   async function openHeinlein(view=heinleinView, verb?: 'ask' | 'revision') {
     if (refuseReferenceAction() || (standalone?.active&&!await prepareWritingReview())) return;
     heinleinView=view;
@@ -1166,11 +784,16 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     else {reviewPanel?.hide();const selected=activeWriter()?draftingSelectionState():null;if(selected&&!selectionQuestionAvailability(selected)&&!draftingQuestions?.visible()){draftingQuestions?.open();void askDraftingSelection().then(()=>{if(verb)draftingQuestions?.setMode(verb);});}else {draftingQuestions?.open();if(verb)draftingQuestions?.setMode(verb);}}
     syncHeinleinLayout();
   }
+  const reviewSources = createReviewSources(core, sessionHost, docSession, {
+    drafting: () => drafting.state, book: () => currentBook, fromReference: reference.fromReference,
+    proposalsSupported: () => proposals.supported, chapterMounted: () => !!chapterEditor,
+  });
+  const {reviewMarkTargets, revisionUnavailable} = reviewSources;
   draftingQuestions = createQuestionPanel(core, {
     rail:true,closePane:()=>{chatRail.hide();focusWriterView();},
     threadScope:currentThreadScope,
     threadsChanged:()=>{syncChatTab();threadSidebar.render();},
-    headerTabs: heinleinTabs('ask'),
+    headerTabs: editorialTabs('ask', openHeinlein),
     copyPrompt: () => {void questions?.open();},
     addressNotes: () => {void addressNotes();},
     // Decide on the page: the newest Revise result shows in the open scene, where its words live.
@@ -1185,7 +808,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       const key = `${revision.path}\0${revision.from}\0${revision.to}\0${revision.replacement}`; const fresh = key !== inlineRevisionKey; inlineRevisionKey = key;
       if (showing && fresh && root.querySelector('.conversation-rail-dialog[open]')) queueMicrotask(() => {
         chatRail.hide(); writer.view.dispatch({selection: {anchor: writer.view.state.selection.main.head}});
-        requestAnimationFrame(() => writer.view.dom.querySelector('.cm-inline-revision-card')?.scrollIntoView({block: 'nearest'}));
+        requestAnimationFrame(() => writer.view.dom.querySelector('.cm-inline-revision-card')?.scrollIntoView?.({block: 'nearest'}));
         status.textContent = 'Heinlein’s revision is on the page. Accept it, or keep your words.'; status.classList.remove('error');
       });
       return showing;
@@ -1206,27 +829,11 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
         if (questionButton) questionButton.textContent = `Heinlein${asking ? ' · Asking…' : suggestions ? ` · ${suggestions}` : items.length ? ` · ${items.length}` : draftingQuestions.activity() ? ` · ${draftingQuestions.activity()}` : ''}`;
       },
     },
-    current: () => {
-      if(standalone?.active){const target=standalone.reviewTarget,view=standalone.editor;if(disposed||!target||!view)return null;const source=standalone.text,range=view.view.state.selection.main,single=!standalone.reading&&view.view.state.selection.ranges.length===1;return {repositoryId:target.repositoryId,projectKey:target.projectKey,path:target.path,source,contextLabel:'Standalone draft',from:single?rawOffset(source,range.from):-1,to:single?rawOffset(source,range.to):-1,canCapture:!standalone.readOnly&&!selecting&&!structuralBusy&&!proposalBusy};}
-      if (reference.fromReference() || disposed || !repository) return null;
-      const threadScope=currentThreadScope();
-      const threadPart=threadScope?.kind==='scene'?currentChapter?.parts.find(p=>p.document.path===threadScope.path):null;
-      if(threadPart)return {repositoryId:repository.id,projectKey:repository.projectKey,path:threadPart.document.path,source:threadPart.document.text,contextLabel:`${threadScope!.label} · source scene in this chapter`,from:0,to:0,canCapture:!repositoryDetached&&!recoveryPending&&!selecting&&!structuralBusy};
-      if(currentChapter&&chapterEditor)return {repositoryId:repository.id,projectKey:repository.projectKey,path:opened?.path??currentChapter.chapter.source,source:chapterEditor.text(),contextLabel:`${currentChapter.chapter.title} · whole chapter`,from:0,to:0,canCapture:!repositoryDetached&&!recoveryPending&&!selecting&&!structuralBusy};
-      if(threadContext&&threadScope?.id===threadContext.scopeId)return {repositoryId:repository.id,projectKey:repository.projectKey,path:threadScope.path??threadScope.id,source:threadContext.source,contextLabel:threadContext.label,from:0,to:0,canCapture:!repositoryDetached&&!recoveryPending&&!selecting&&!structuralBusy&&!proposalBusy};
-      if(!opened)return threadScope?{repositoryId:repository.id,projectKey:repository.projectKey,path:threadScope.id,source:'',from:0,to:0,canCapture:false}:null;
-      if (!editor) return {repositoryId: repository.id, projectKey: repository.projectKey, path: opened.path, source: '', from: 0, to: 0, canCapture: false};
-      if (readingActive()) return {repositoryId: repository.id, projectKey: repository.projectKey, path: opened.path, source: editor.text(), from: -1, to: -1, canCapture: !opened.generatedCompatibility && !recoveryPending && !repositoryDetached && !selecting && !structuralBusy && !proposalBusy};
-      const source = editor.text(); const range = editor.view.state.selection.main;
-      const single = editor.view.state.selection.ranges.length === 1;
-      return {repositoryId: repository.id, projectKey: repository.projectKey, path: opened.path, source,
-        from: single ? rawOffset(source, range.from) : -1, to: single ? rawOffset(source, range.to) : -1,
-        canCapture: !editor.view.state.readOnly && !opened.generatedCompatibility && !recoveryPending && !repositoryDetached && !selecting && !structuralBusy && !proposalBusy};
-    },
+    current: conversations.current,
     focusEditor: returnFromQuestions,
     selectionState: reviewing => {
       const current = selectionQuestionState();
-      return reviewing && current && proposalBusy ? {...current, readOnly: Boolean(opened?.generatedCompatibility), busy: false} : current;
+      return reviewing && current && operations.proposing ? {...current, readOnly: Boolean(opened?.generatedCompatibility), busy: false} : current;
     },
     revisionUnavailable: reviewing => revisionUnavailable(Boolean(reviewing)),
     prepareRevision: async snapshot => {
@@ -1242,140 +849,38 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     },
   });
   draftingQuestions.element.id = 'drafting-questions';
-  function chapterReviewSources() {
-    if (!opened) return null;
-    const chapter = currentChapter?.chapter ?? currentBook?.volumes.flatMap(volume => volume.chapters).find(chapter => chapter.scenes.some(scene => scene.path === opened!.path));
-    if (chapter) return {label: chapter.title, paths: chapter.scenes.map(scene => scene.path)};
-    const state = drafting.state;
-    const scene = state?.scenes.find(scene => scene.path === opened!.path);
-    const group = state?.groups.find(group => group.id === scene?.groupId);
-    return group ? {label: group.title, paths: state!.scenes.filter(scene => scene.groupId === group.id).map(scene => scene.path)} : null;
-  }
+  const reviewPage = createReviewPageBridge(sessionHost, docSession, {
+    writer: () => activeWriter()?.view ?? null, markedView: () => (chapterEditor ?? editor)?.view ?? null,
+    repository: reviewRepository, targets: reviewMarkTargets, showDocument: path => showDocument(path), showSource: () => setDocumentView('source'),
+  });
   reviewPanel = createReviewPanel(core, {
     rail:true,closePane:()=>{chatRail.hide();focusWriterView();},
     reviewChanged:(result,_captured)=>{
       const session=reviewRepository();if(!session)return;const project=session.projectKey??session.id;
       try{const id=`review:${result.reviewId}`;if(!readThreads(project).some(t=>t.id===id)){const scope=standalone?.active?documentThreadScope()!:scopeForReview(result,drafting.state,currentBook);putThread(project,{id,kind:'review',title:`${scope.label} · Review`,scope,status:'open',updatedAt:Date.now(),reviewId:result.reviewId,model:result.model});}threadSidebar.render();}catch(error){reportError(error);}
     },
-    headerTabs: heinleinTabs('review'),
+    headerTabs: editorialTabs('review', openHeinlein),
     visibilityChanged: visible => {if(visible){heinleinView='scene';draftingQuestions?.collapse();}syncHeinleinLayout();},
-    capture: () => {
-      const target=standalone?.reviewTarget;
-      if(standalone?.active)return target&&!disposed&&!selecting&&!structuralBusy&&!standalone.readOnly?{repositoryId:target.repositoryId,scope:'scene',label:'Standalone draft',snapshots:[{path:target.path,source:standalone.text,sourceHash:target.draft.textHash,sceneId:target.sceneId}]}:null;
-      if (reference.fromReference() || !repository || !opened || disposed || repositoryDetached || selecting || structuralBusy || recoveryPending) return null;
-      if (currentChapter) return {repositoryId: repository.id, scope: 'chapter', label: currentChapter.chapter.title,
-        snapshots: currentChapter.parts.map(({document}) => ({path: document.path, source: document.text, sourceHash: document.contentHash}))};
-      if (!editor || opened.generatedCompatibility || editor.view.state.readOnly) return null;
-      return {repositoryId: repository.id, scope: 'scene', label: opened.path,
-        snapshots: [{path: opened.path, source: editor.text(), sourceHash: opened.contentHash}]};
-    },
-    chapterLabel: () => standalone?.active?null:chapterReviewSources()?.label ?? null,
-    recapture: async previous => {
-      if(standalone?.active){const target=standalone.reviewTarget;if(!target||target.repositoryId!==previous.repositoryId||standalone.reviewProblem())throw Error('Keep this draft and finish the current local operation before capturing review again.');return {...previous,snapshots:[{path:target.path,source:standalone.text,sourceHash:target.draft.textHash,sceneId:target.sceneId}],selectedRange:undefined};}
-      const session = repository, epoch = documentEpoch;
-      const unavailable = () => disposed || !session || repository !== session || previous.repositoryId !== session.id || documentEpoch !== epoch || repositoryDetached || selecting || structuralBusy || proposalBusy || recoveryPending || recovery || dirty || saving || staging || writeInFlight || guardPending || writePaused;
-      if (unavailable()) throw new Error('Save your writing and finish the current local operation before capturing a new review. Nothing was sent.');
-      if (!previous.snapshots.length || previous.snapshots.length > 128 || new Set(previous.snapshots.map(s => s.path)).size !== previous.snapshots.length)
-        throw new Error('The saved scope has no usable source mapping. Choose the scope again.');
-      const snapshots = [];
-      let total = 0;
-      for (const snapshot of previous.snapshots) {
-        const document = await core.readDocument(session!.id, snapshot.path);
-        if (unavailable()) throw new Error('The project or writing changed during capture. Capture the review again. Nothing was sent.');
-        if (document.path !== snapshot.path || document.generatedCompatibility) throw new Error('A review source is unavailable or is generated output. Choose the scope again.');
-        total += questionBytes(document.text);
-        if (total > 1024 * 1024) throw new Error('This scope exceeds 1 MiB of source text. Nothing was truncated or sent.');
-        snapshots.push({...snapshot, source: document.text, sourceHash: document.contentHash});
-      }
-      return {...previous, snapshots, selectedRange: undefined};
-    },
-    captureChapter: async () => {
-      const session = repository, epoch = documentEpoch, active = opened, source = editor?.text();
-      const chapter = chapterReviewSources();
-      const unavailable = () => disposed || repository !== session || documentEpoch !== epoch || opened !== active || repositoryDetached || selecting || structuralBusy || proposalBusy || recoveryPending || reference.fromReference() || editor?.text() !== source || JSON.stringify(chapterReviewSources()) !== JSON.stringify(chapter);
-      if (!session || !active || !chapter || unavailable()) throw new Error('Open a chapter source scene and resolve pending local operations before capturing a chapter.');
-      if (!chapter.paths.length || chapter.paths.length > 128 || new Set(chapter.paths).size !== chapter.paths.length) throw new Error('This chapter has no usable source mapping or exceeds 128 source scenes. Nothing was sent.');
-      const snapshots = [];
-      let total = 0;
-      for (const path of chapter.paths) {
-        const document = await core.readDocument(session.id, path);
-        if (unavailable()) throw new Error('The document or chapter changed during capture. Capture the chapter again. Nothing was sent.');
-        if (document.path !== path || document.generatedCompatibility) throw new Error('A chapter source is unavailable or is an assembled output. Nothing was sent.');
-        if (path === active.path && document.contentHash !== active.contentHash) throw new Error('The open source changed on disk. Reopen it before capturing the chapter. Nothing was sent.');
-        const text = path === active.path && source !== undefined ? source : document.text;
-        total += questionBytes(text);
-        if (total > 1024 * 1024) throw new Error('This chapter exceeds 1 MiB of source text. Nothing was truncated or sent.');
-        snapshots.push({path, source: text, sourceHash: document.contentHash});
-      }
-      return {repositoryId: session.id, scope: 'chapter', label: chapter.label, snapshots};
-    },
-    recoveryUnavailable: () => {
-      if(standalone?.active)return standalone.reviewProblem()||(disposed||selecting||structuralBusy||proposalBusy?'Finish the current draft operation first.':null);
-      if (disposed || !repository || repositoryDetached || selecting || structuralBusy || proposalBusy || drafting.state?.recoveryRequired) return 'Finish the current project operation before resuming saved reviews.';
-      if (dirty || saving || staging || writeInFlight || recovery || recoveryPending || guardPending || writePaused) return 'Save your writing and resolve recovery before resuming saved reviews.';
-      return null;
-    },
-    unavailable: reviewing => {
-      if(standalone?.active)return standalone.reviewProblem()||(!standalone.reviewTarget?'Open the draft review first.':null)||(disposed||selecting||((structuralBusy||proposalBusy)&&!reviewing)?'Finish the current draft operation first.':null);
-      if (!repository || !opened || repositoryDetached || disposed) return 'Open the reviewed repository before accepting an edit.';
-      if (!proposals.supported) return 'Native revision approval is unavailable.';
-      if (dirty || saving || staging || writeInFlight || recovery || recoveryPending || guardPending || writePaused) return 'Save the matching source file and resolve recovery before accepting an edit. Your working text is preserved.';
-      if (selecting || ((structuralBusy || proposalBusy) && !reviewing)) return 'Finish the current local operation first.';
-      return null;
-    },
+    ...reviewSources.panel,
     reviewProposal: async (id, guard) => {reviewApplying = true; try {await proposals.reviewProposal(id, guard);} finally {reviewApplying = false;}},
     approveReview: async (run,guard)=>{reviewApplying=true;let outcome:import('./localCore').ProposalOutcome|null=null;try{await runProposal(async()=>{const problem=guard();if(problem)throw new Error(problem);outcome=await run();if(outcome&&outcome.receipt.status!=='failed')await proposalChanged(outcome.receipt.path);});return outcome;}finally{reviewApplying=false;}},
     openConnection: () => {if(draftingQuestions){chatRail.body.append(draftingQuestions.element);openHeinlein('passage');}},
     announce: text => {status.classList.remove('error'); status.textContent = text;},
-    jumpToEdit: async (input, edit) => {
-      const owns = () => {const session=reviewRepository();return input.repositoryId === session?.id && (!input.projectKey || !session.projectKey || input.projectKey === session.projectKey);};
-      if (!owns() || dirty || selecting || structuralBusy || recoveryPending || (!standalone?.active&&repositoryDetached)) return false;
-      if (!reviewMarkTargets()?.some(target => target.path === edit.path) && !await showDocument(edit.path)) return false;
-      const target = activeWriter()?.view;
-      const targets = reviewMarkTargets();
-      if (!target || !targets || !owns()) return false;
-      const doc = target.state.doc;
-      const mark = (await computeReviewMarks(input, targets)).find(mark => mark.id === edit.id);
-      if (!mark || target !== activeWriter()?.view || target.state.doc !== doc || !owns()) return false;
-      setDocumentView('source');
-      target.dispatch({selection: {anchor: mark.from, head: mark.to}, scrollIntoView: true});
-      return true;
-    },
+    jumpToEdit: reviewPage.jumpToEdit,
     marksChanged: (input, report) => reviewMarkPublisher.publish(input, report),
-    // Geometry only: reads where a highlight is drawn, never moves the selection or the text.
-    anchorFor: id => {
-      const view = (chapterEditor ?? editor)?.view; const mark = view && reviewMarksIn(view.state).find(mark => mark.id === id);
-      if (!view || !mark) return null;
-      const start = view.coordsAtPos(mark.from, 1), end = view.coordsAtPos(mark.to, -1) ?? start;
-      if (!start || !end) return null;
-      // A highlight wrapping lines points at its first line, where the reader's eye starts.
-      const sameLine = Math.abs(end.top - start.top) < 2;
-      return {left: start.left, right: sameLine ? Math.max(end.right, start.left + 2) : start.left + 2, top: start.top, bottom: sameLine ? end.bottom : start.bottom};
-    },
-    revealSuggestion: id => {
-      const view = (chapterEditor ?? editor)?.view; const mark = view && reviewMarksIn(view.state).find(mark => mark.id === id);
-      if (view && mark) view.dispatch({effects: EditorView.scrollIntoView(mark.from, {y: 'center'})});
-    },
-    suggestionScroller: () => (chapterEditor ?? editor)?.view.scrollDOM ?? null,
+    anchorFor: reviewPage.anchorFor,
+    revealSuggestion: reviewPage.revealSuggestion,
+    suggestionScroller: reviewPage.suggestionScroller,
     focusEditor: () => focusWriterView(),
   });
   libraryReviewEntry.hidden=!reviewPanel.librarySupported;reviewPanel.adoptLibraryEntry(libraryReviewEntry);
   chatRail.body.append(reviewPanel.element);root.append(reviewPanel.activityElement);
 
-  // Marks show only over clean text this exact view can prove it holds. Chapter parts already carry their source mapping.
-  function reviewMarkTargets(): ReviewMarkTarget[] | null {
-    if(standalone?.active){const target=standalone.reviewTarget;return target&&!standalone.reviewProblem()&&!disposed&&!selecting&&!structuralBusy?[{path:target.path,source:standalone.text,contentHash:target.draft.textHash,toView:position=>position}]:null;}
-    if (!repository || repositoryDetached || disposed || selecting || structuralBusy || dirty || saving || staging || writeInFlight || recovery || recoveryPending || guardPending || writePaused) return null;
-    if (currentChapter && chapterEditor) return currentChapter.parts.map(part => ({path: part.document.path, source: part.document.text, contentHash: part.document.contentHash,
-      toView: position => {const view = part.from + position - part.bodyFrom; return position >= part.bodyFrom && view <= part.to ? view : null;}}));
-    if (editor && opened && !opened.generatedCompatibility) return [{path: opened.path, source: editor.text(), contentHash: opened.contentHash, toView: position => position}];
-    return null;
-  }
   const reviewMarkPublisher = createReviewMarkPublisher({view: () => activeWriter()?.view ?? null, targets: reviewMarkTargets,
-    owns: input => {const session=reviewRepository();return input.repositoryId===session?.id&&(!input.projectKey||!session.projectKey||input.projectKey===session.projectKey);}});
+    owns: reviewPage.owns});
   const reviewMarks = () => reviewMarkExtension({open: id => {reviewPanel?.openSuggestion(id);}, invalidated: () => reviewPanel?.marksInvalidated(), keys: {next: formatKeys('⌘⌥]'), previous: formatKeys('⌘⌥['), open: formatKeys('⌘⌥O')}});
   function reviewLibrary() {
-    if (!repository || !opened || !editor || !drafting.state?.revision || !reviewPanel?.librarySupported || recoveryPending || repositoryDetached || structuralBusy) return;
+    if (!repository || !opened || !editor || !drafting.state?.revision || !reviewPanel?.librarySupported || docSession.recoveryPending || repositoryDetached || operations.busy) return;
     const initial = drafting.state; const session = repository.id; const path = opened.path;
     const scene = initial.scenes.find(item => item.path === path); if (!scene) return;
     const range = editor.view.state.selection.main; const source = editor.text();
@@ -1393,15 +898,6 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     });
   }
 
-  function revisionUnavailable(reviewing = false) {
-    if(reference.fromReference())return REFERENCE_ACTION_MESSAGE;
-    if(standalone?.active)return standalone.reviewProblem()||(!standalone.reviewTarget?'Open Heinlein for this draft first.':null)||(!proposals.supported?'Revision review is unavailable in this native host.':null)||(selecting||((structuralBusy||proposalBusy)&&!reviewing)?'Finish the current draft operation first.':null);
-    if (!proposals.supported) return 'Revision review is unavailable in this native host.';
-    if (!editor || !opened || !repository || repositoryDetached || opened.generatedCompatibility) return 'Open an attached, editable saved scene before requesting a revision.';
-    if (dirty || saving || staging || writeInFlight || recovery || recoveryPending || guardPending || writePaused) return 'Save your scene and resolve local recovery before requesting or reviewing a revision. Ask Heinlein never saves automatically.';
-    if (selecting || ((structuralBusy || proposalBusy) && !reviewing)) return 'Finish the current local operation before requesting a revision.';
-    return null;
-  }
   /** Insert an author note after the selection (or at the cursor) once the author writes it. */
   function addNote() {
     const writer = editor ?? chapterEditor; if (!writer || document.querySelector('dialog.note-dialog[open]')) return;
@@ -1509,7 +1005,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     actions.push({label: 'Add note', keys: formatKeys('⌘⌥M'), description: 'Leave a note for Heinlein. Never exported.', run: () => addNote()});
     if (options.canAddress) actions.push({label: 'Fix my notes', keys: formatKeys('⌘⌥⇧M'), description: 'Heinlein changes only what your notes here ask for.', run: () => { void addressNotes(); }, shows: selected => findAuthorComments(selected).length > 0});
     noteHint = createSelectionHint(view, {actions,
-      available: () => !disposed && !readingActive() && !selecting && !structuralBusy && !proposalBusy && !document.querySelector('dialog[open]')});
+      available: () => !disposed && !readingActive() && !selecting && !operations.busy && !document.querySelector('dialog[open]')});
   }
   /** Revise for the highlighted passage of the open scene (⌘⇧J). */
   function suggestRevisionForSelection() {
@@ -1548,7 +1044,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   function draftingSelectionState(): SelectionQuestionState | null {
     const current = selectionQuestionState();
     // Asking is read-only; an in-flight local save does not block capture.
-    return current ? {...current, busy: selecting || structuralBusy || proposalBusy || Boolean(guardPending)} : null;
+    return current ? {...current, busy: selecting || operations.busy || Boolean(docSession.guardPending)} : null;
   }
   async function askDraftingSelection(expected?: SelectionQuestionState) {
     if(refuseReferenceAction()||refuseReadingAction())return;
@@ -1559,7 +1055,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     if (questionBytes(initial.source.slice(initial.from, initial.to)) > QUESTION_LIMITS.context) {
       status.textContent = `This selection exceeds ${QUESTION_LIMITS.context.toLocaleString()} UTF-8 bytes. Highlight a shorter passage before asking. Nothing was sent.`; status.classList.add('error'); return;
     }
-    threadScopeOverride=standalone?.active?documentThreadScope():sceneThreadScope(initial.path,drafting.state);threadContext=null;
+    conversations.reset(standalone?.active?documentThreadScope():sceneThreadScope(initial.path,drafting.state));
     const request = ++selectionCaptureVersion; selectionCapturePending = true;
     const contextVersion = draftingQuestions?.selectionVersion();
     try {
@@ -1571,53 +1067,36 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       if (!disposed && selectionCaptureVersion === request) {status.textContent = error instanceof Error ? error.message : 'The selection could not be captured. Highlight the passage again.'; status.classList.add('error');}
     } finally {if (selectionCaptureVersion === request) selectionCapturePending = false;}
   }
-  async function runProposal(action: () => Promise<void>): Promise<string | void> {
-    if(refuseReferenceAction())return 'Open the scene itself to accept this revision.';
-    if(standalone?.active){
-      if(disposed||structuralBusy||selecting)return 'Finish the current draft operation first.';
-      const problem=standalone.reviewProblem();if(problem)return problem;
-      const target=standalone.reviewTarget;if(!target)return 'Open Heinlein for this draft first.';
-      proposalBusy=true;structuralBusy=true;proposalEditRevision=edits;standalone.setReviewBusy(true);layout.inert=true;proposalsEntry.disabled=true;
-      try{await dirtySync;if(dirty||standalone.reviewTarget?.repositoryId!==target.repositoryId)throw Error('The draft changed while preparing the revision.');await action();}
-      catch(error){reportError(error);}
-      finally{proposalBusy=false;structuralBusy=false;layout.inert=false;proposalsEntry.disabled=false;standalone.setReviewBusy(false);setDirty(dirty);}
-      return;
+  // Both operations must exclude navigation, cancel pending reads and release the same controls.
+  function lockManuscript(kind: 'proposal' | 'structure', draft: boolean) {
+    const previous = editor;
+    const readOnly = previous?.view.state.readOnly ?? false;
+    const wasInert = layout.inert;
+    const controls = draft ? [proposalsEntry] : [open, ...recent.querySelectorAll('button'), ...projectEntries.querySelectorAll('button')];
+    if (kind === 'proposal' && !draft) controls.push(proposalsEntry);
+    const disabled = controls.map(control => control.disabled);
+    if (kind === 'structure') structuralFocusPath = null;
+    if (draft) standalone?.setReviewBusy(true);
+    else {
+      documentNavigation.cancel(); manuscriptRequest++; directoryRequest++;
+      previous?.setEditable(false);
     }
-    if (disposed || !repository) return;
-    if (structuralBusy || selecting) return 'Another Studio operation is still running. Wait for it to finish, then accept again.';
-    if (repositoryDetached) { reportDetachedRepository(); return 'The project folder is not available. Reopen it, then accept again.'; }
-    if (dirty || saving || staging || writeInFlight || recovery || recoveryPending || guardPending || writePaused) {
-      const why = dirty ? 'the scene has unsaved edits' : saving || writeInFlight || staging ? 'a save is in progress' : writePaused ? `saving is paused (${writePaused})` : 'local recovery needs a decision';
-      const message = `Save your scene and resolve local recovery before reviewing a proposal: ${why}. Your current editor and recovery are preserved.`;
-      status.textContent = message; status.classList.add('error'); return message;
-    }
-    proposalBusy = true; structuralBusy = true; proposalEditRevision = edits;
-    documentRequest++; manuscriptRequest++; directoryRequest++;
-    cancelAutosave(); editor?.setEditable(false); layout.inert = true; open.disabled = true; proposalsEntry.disabled = true;
-    [...recent.querySelectorAll('button'), ...projectEntries.querySelectorAll('button')].forEach(node => { node.disabled = true; });
-    try {
-      await dirtySync; await stageQueue;
-      if (dirty || recovery || recoveryPending || saving || edits !== proposalEditRevision) throw new Error('The editor changed while preparing review; save it and review again');
-      await action();
-    } catch (error) { status.textContent = `Proposal review stopped: ${String(error)}`; status.classList.add('error'); }
-    finally {
-      proposalBusy = false; structuralBusy = false;
-      if (!disposed) {
-        layout.inert = false; open.disabled = !core.available(); proposalsEntry.disabled = false;
-        editor?.setEditable(!recoveryPending); [...recent.querySelectorAll('button'), ...projectEntries.querySelectorAll('button')].forEach(node => { node.disabled = false; });
-        setDirty(dirty); if (dirty && !writePaused) scheduleAutosave();
+    layout.inert = true;
+    controls.forEach(control => { control.disabled = true; });
+    return () => {
+      layout.inert = wasInert;
+      controls.forEach((control, index) => { control.disabled = disabled[index]; });
+      if (draft) standalone?.setReviewBusy(false);
+      else editor?.setEditable(!docSession.recoveryPending && (editor !== previous || !readOnly));
+      if (kind === 'structure') {
+        if (structuralFocusPath && opened?.path === structuralFocusPath) focusWriterView();
+        structuralFocusPath = null;
       }
-    }
-  }
-  function verifyStructuralBuffer() {
-    if (dirty || recovery || recoveryPending || edits !== structuralEditRevision) {
-      writePaused = 'conflict'; updateSaveState();
-      throw new Error('The editor changed during the manuscript change. Newer text is preserved; compare the source before saving');
-    }
+    };
   }
   function splitAtCursor() {
     if(refuseReferenceAction()||refuseReadingAction())return;
-    if (!editor || !opened || !repository || structuralBusy || selecting || repositoryDetached || recoveryPending || guardPending || editor.view.state.readOnly) return;
+    if (!editor || !opened || !repository || operations.busy || selecting || repositoryDetached || docSession.recoveryPending || docSession.guardPending || editor.view.state.readOnly) return;
     const scene = drafting.state?.scenes.find(item => item.path === opened!.path);
     if(!drafting.supported||!drafting.state||drafting.state.recoveryRequired||(scene&&!drafting.state.revision)||!(/\.(md|markdown)$/i.test(opened.path))){
       status.textContent='Open editable Markdown and resolve manuscript loading or recovery before splitting.';return;
@@ -1631,61 +1110,15 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     if (bodyStart === null || invalidUnicode || (offset>0&&source[offset-1]==='\r'&&source[offset]==='\n') || ranges.length !== 1 || !range.empty || offset <= (bodyStart ?? 0) || offset >= source.length || midpoint) {
       status.textContent = 'Place one cursor inside the scene body, with text on both sides; clear any selection first.'; status.classList.add('error'); return;
     }
-    const epoch = documentEpoch; const revision = edits; const repositoryId = repository.id; const path = opened.path;
+    const epoch = docSession.documentEpoch; const revision = edits; const repositoryId = repository.id; const path = opened.path;
     const byteOffset = new TextEncoder().encode(source.slice(0, offset)).length;
     const prepare=() => {
-      if (!editor || !opened || repository?.id !== repositoryId || documentEpoch !== epoch || edits !== revision || opened.path !== path || editor.text() !== source || (scene?drafting.state?.scenes.find(item=>item.id===scene.id)?.path!==path:drafting.state?.scenes.some(item=>item.path===path)) || editor.view.state.selection.ranges.length !== 1 || !editor.view.state.selection.main.empty || rawOffset(source, editor.view.state.selection.main.from) !== offset) {
+      if (!editor || !opened || repository?.id !== repositoryId || docSession.documentEpoch !== epoch || edits !== revision || opened.path !== path || editor.text() !== source || (scene?drafting.state?.scenes.find(item=>item.id===scene.id)?.path!==path:drafting.state?.scenes.some(item=>item.path===path)) || editor.view.state.selection.ranges.length !== 1 || !editor.view.state.selection.main.empty || rawOffset(source, editor.view.state.selection.main.from) !== offset) {
         throw new Error('The scene or cursor changed. Place the cursor again and start a new split');
       }
       return {expectedHash: opened.contentHash, byteOffset};
     };
     if(scene)drafting.splitScene(scene.id,prepare);else drafting.splitFile(path,prepare);
-  }
-  async function runStructural(action: () => Promise<void>) {
-    if (disposed || structuralBusy || selecting || !repository) return;
-    if (repositoryDetached) { reportDetachedRepository(); return; }
-    if (recoveryPending || guardPending) {
-      status.textContent = 'Resolve the open recovery draft or save dialog before changing manuscript structure. Your recovery has been kept.'; status.classList.add('error'); return;
-    }
-    structuralBusy = true; structuralFocusPath=null; structuralEditRevision = edits;
-    // Invalidate reads begun before a move so their old paths cannot become active.
-    documentRequest++; manuscriptRequest++; directoryRequest++;
-    cancelAutosave(); editor?.setEditable(false); layout.inert = true; open.disabled = true;
-    [...recent.querySelectorAll('button'), ...projectEntries.querySelectorAll('button')].forEach(node => { node.disabled = true; });
-    try {
-      await dirtySync;
-      if (writeInFlight) await writeInFlight;
-      await stageQueue;
-      if ((dirty || recovery) && !await persistCurrent(true)) return;
-      if (dirty || recovery || recoveryPending || writePaused === 'conflict') {
-        status.textContent = 'Save and resolve local recovery before changing manuscript structure. The current editor and recovery are preserved.'; status.classList.add('error'); return;
-      }
-      // Native drafting routes require the actual editor dirty flag to be clear.
-      // OS closes always pass through allowLeave, which independently checks structuralBusy.
-      await dirtySync;
-      verifyStructuralBuffer();
-      await action();
-    } catch (error) { status.textContent = `Manuscript change stopped: ${String(error)}`; status.classList.add('error'); }
-    finally {
-      structuralBusy = false;
-      if (!disposed) {
-        layout.inert = false; open.disabled = !core.available(); editor?.setEditable(!recoveryPending);
-        [...recent.querySelectorAll('button'), ...projectEntries.querySelectorAll('button')].forEach(node => { node.disabled = false; });
-        setDirty(dirty); if (dirty && !writePaused) scheduleAutosave();
-        if(structuralFocusPath&&opened?.path===structuralFocusPath)focusWriterView();
-        structuralFocusPath=null;
-      }
-    }
-  }
-  async function runLibraryOrganization(action: () => Promise<void>) {
-    if (disposed || structuralBusy || selecting || !repository || repositoryDetached || recoveryPending || guardPending || proposalBusy) {
-      if (!disposed) { status.textContent = 'Finish the current local operation or recovery choice before organizing the library.'; status.classList.add('error'); }
-      return;
-    }
-    structuralBusy = true;
-    try { await action(); }
-    catch (error) { status.textContent = `Library change stopped: ${String(error)}`; status.classList.add('error'); }
-    finally { structuralBusy = false; if (dirty && !writePaused) scheduleAutosave(); }
   }
   async function draftingChanged(state: DraftingState, previous: DraftingState | null, changes: DraftingFileChange[], focusPath?: string, organizationOnly = false) {
     if (!organizationOnly) verifyStructuralBuffer(); github.sourceChanged(); firstStory.sourceChanged();
@@ -1700,80 +1133,70 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       }
       await writing.setManuscript(core, repository!, state); return;
     }
-    const oldPath=opened?.path,oldText=opened?.text;
-    const renamingActive=changes.some(change=>(change.kind==='renameFile'||change.kind==='Undo renameFile')&&change.source===oldPath);
-    const renamePosition=renamingActive&&editor?{anchor:editor.view.state.selection.main.anchor,head:editor.view.state.selection.main.head,scrollTop:writerScrollTop()}:null;
+    const oldText = opened?.text;
+    const plan = planManuscriptRefresh(state, previous, changes, opened?.path, focusPath);
+    const {pair, nextPath} = plan;
+    const selection = plan.renamingActive && editor?.view.state.selection.main;
+    const renamePosition = selection ? {anchor:selection.anchor, head:selection.head, scrollTop:writerScrollTop()} : null;
     rememberTabPosition();
-    const oldScene=previous?.scenes.find(scene=>scene.path===oldPath);
-    const sameScene=oldScene?state.scenes.find(scene=>scene.id===oldScene.id):undefined;
-    documentTabs.reconcile(state.scenes);reference.reconcile(state.scenes);
-    for(const change of changes){
-      if(change.kind==='deleteSheet'&&change.source){documentTabs.invalidate(change.source,true);reference.markUnavailable(change.source);}
-      if((change.kind==='renameFile'||change.kind==='Undo renameFile')&&change.source&&change.destination){documentTabs.renamePath(change.source,change.destination);reference.renamePath(change.source,change.destination);}
-      if(change.source){reference.markChanged(change.source);documentTabs.invalidate(change.source);}
-      if(change.destination){reference.markChanged(change.destination);documentTabs.invalidate(change.destination);}
-      if(change.source&&(change.kind==='Undo splitFile'||(change.kind==='rollback'&&!change.destination))){documentTabs.invalidate(change.source,true);reference.markUnavailable(change.source);}
-    }
+    reconcileManuscript(state, changes, pair, documentTabs, reference);
     splitReadingOffer.replaceChildren();splitReadingOffer.hidden=true;
-    if(changes.some(change=>change.kind==='deleteSheet'||change.kind==='Undo deleteSheet')){
-      if(changes.some(change=>change.kind==='deleteSheet'&&change.source===opened?.path))resetPreview();
+    if(plan.deletion){
+      if(plan.deletedActive)resetPreview();
       await showDirectory(directoryPath.textContent==='/'?'':directoryPath.textContent||'');
       await writing.setManuscript(core,repository!,state);
-      const restored=changes.find(change=>change.kind==='Undo deleteSheet')?.destination;
+      const restored=plan.restored;
       if(!opened&&restored&&await showDocument(restored,true))structuralFocusPath=restored;
       return;
     }
-    const split=changes.find(change=>['split','splitFile'].includes(change.kind)&&change.source&&change.destination);
-    const original=split&&previous?.scenes.find(scene=>scene.path===split.source);
-    const retained=original&&state.scenes.find(scene=>scene.id===original.id&&scene.path===split?.source);
-    const suffix=split&&state.scenes.find(scene=>scene.path===split.destination&&scene.id!==original?.id&&!previous?.scenes.some(old=>old.id===scene.id));
-    let pair:{source:string;destination:string;sourceId?:string;suffixId?:string}|null=null;
-    if(split&&focusPath===split.destination){
-      if(split.kind==='split'&&retained&&suffix)pair={source:retained.path,destination:suffix.path,sourceId:retained.id,suffixId:suffix.id};
-      else if(split.kind==='splitFile'&&split.source===oldPath&&split.destination&&split.source!==split.destination&&split.source!.slice(0,split.source!.lastIndexOf('/')+1)===split.destination.slice(0,split.destination.lastIndexOf('/')+1)&&[split.source!,split.destination].every(path=>/\.(md|markdown)$/i.test(path)))pair={source:split.source!,destination:split.destination};
-    }
-    if(pair){documentTabs.register({path:pair.source,sceneId:pair.sourceId,title:state.scenes.find(scene=>scene.id===pair.sourceId)?.title,kind:'source'});documentTabs.register({path:pair.destination,sceneId:pair.suffixId,title:state.scenes.find(scene=>scene.id===pair.suffixId)?.title,kind:'source'});}
-    const moved=changes.find(change=>!['split','splitFile'].includes(change.kind)&&change.source===oldPath&&change.destination)?.destination;
-    const nextPath=focusPath??sameScene?.path??moved??(oldScene?null:oldPath);
     // The operation has already committed. Never leave its old whole-file writer
     // alive while reloading either part or reporting a failed refresh.
     if(opened)resetPreview();
-    if(split?.kind==='splitFile'&&!pair)throw Error('The split is saved, but its returned paths do not match this document. Reopen the files before editing.');
+    if(plan.fileSplit&&!pair)throw Error('The split is saved, but its returned paths do not match this document. Reopen the files before editing.');
     await showDirectory(directoryPath.textContent==='/'?'':directoryPath.textContent||'');
     await writing.setManuscript(core,repository!,state);
-    if(pair&&split?.kind==='splitFile'){
-      const session=repository!.id,current=generation;
-      const read=async(path:string)=>{try{const doc=await core.readDocument(session,path);if(disposed||generation!==current||repository?.id!==session)throw Error('The project changed while refreshing the split');if(doc.path!==path||doc.generatedCompatibility)throw Error('The split source is no longer an editable file');return doc;}catch(error){if(!disposed&&generation===current&&repository?.id===session){documentTabs.invalidate(path,true);reference.markUnavailable(path);}throw error;}};
-      // Managed-workspace reads hold an exclusive native lease. Parallel reads
-      // here compete with this app itself after the split has already committed.
-      const prefix=await read(pair.source);
-      const suffix=await read(pair.destination);
-      if(oldText!==undefined&&prefix.text+suffix.text!==oldText){documentTabs.invalidate(pair.source,true);documentTabs.invalidate(pair.destination,true);throw Error('The saved split changed before it could be refreshed. Reopen both source files to inspect them.');}
+    if (pair && plan.fileSplit) {
+      const session = repository!.id, current = generation;
+      await verifyFileSplit(core, session, pair, oldText,
+        () => !disposed && generation === current && repository?.id === session,
+        path => { documentTabs.invalidate(path, true); reference.markUnavailable(path); });
     }
     if(nextPath&&!await showDocument(nextPath,true))throw Error(`The change is saved. ${status.textContent??'The scene could not be reopened.'} Resolve recovery or use the file browser to retry.`);
-    if(renamePosition&&editor&&opened&&opened.text===oldText&&!recoveryPending){showSourceView();restorePosition(renamePosition);structuralFocusPath=opened.path;}
+    if(renamePosition&&editor&&opened&&opened.text===oldText&&!docSession.recoveryPending){showSourceView();restorePosition(renamePosition);structuralFocusPath=opened.path;}
     if(pair){
       // A split is an editing action. Reused paths may retain an old Reading
       // preference; reveal Source before returning focus to the new section.
       showSourceView();
-      const savedPair=pair,session=repository?.id,current=generation;
-      const splitActions=el('details');splitActions.open=true;const splitSummary=el('summary','Split saved · actions');splitActions.append(splitSummary);
-      const readBoth=button('Read both sections',()=>{void(async()=>{
-        if(repository?.id!==session||generation!==current||repositoryDetached)return;
-        const first=savedPair.sourceId?drafting.state?.scenes.find(scene=>scene.id===savedPair.sourceId):{path:savedPair.source};
-        const second=savedPair.suffixId?drafting.state?.scenes.find(scene=>scene.id===savedPair.suffixId):{path:savedPair.destination};
-        if(!first||!second)return;
-        if(opened?.path!==second.path)await showDocument(second.path);
-        if(opened?.path===second.path&&repository?.id===session&&generation===current&&await reference.read({path:first.path,sceneId:savedPair.sourceId})){splitActions.open=false;splitSummary.focus();}
-      })();});
-      splitActions.append(el('p','Read both sections replaces the current reference.'),readBoth);
-      if(drafting.canUndo)splitActions.append(button('Undo last split',()=>drafting.undoLastChange()));splitReadingOffer.append(splitActions);
+      const session = repository;
+      const actions = el('details');
+      actions.open = true;
+      const summary = el('summary', 'Split saved · actions');
+      const readSections = async () => {
+        // A cancelled picker invalidates pending reads, but the same project
+        // still owns this action. Capture the generation when the read starts.
+        const current = generation;
+        const available = () => !disposed && !selecting && !repositoryDetached &&
+          repository === session && current === generation && actions.isConnected;
+        if (!available()) return;
+        const sections = resolveSplitSections(pair, drafting.state);
+        if (!sections) return;
+        if (opened?.path !== sections.second && !await showDocument(sections.second)) return;
+        if (!available() || opened?.path !== sections.second) return;
+        if (await reference.read(sections.first) && available()) {
+          actions.open = false;
+          summary.focus();
+        }
+      };
+      actions.append(summary, el('p', 'Read both sections replaces the current reference.'),
+        button('Read both sections', () => { void readSections().catch(reportError); }));
+      if (drafting.canUndo) actions.append(button('Undo last split', () => drafting.undoLastChange()));
+      splitReadingOffer.append(actions);
       splitReadingOffer.hidden=false;
     }
     if(focusPath)structuralFocusPath=focusPath;
   }
   async function openDrafting() {
-    if (structuralBusy || selecting) return;
+    if (operations.busy || selecting) return;
     if(!repository||standalone?.active){drafting.clear();const message=el('p',standalone?.active?'This is a standalone draft. Choose a project manuscript, or place a copy later, to add chapters and scenes.':'Open a project and create or open its manuscript to add chapters and scenes.');message.id='manuscript-origin-reason';const actions=el('div','','drafting-actions');for(const label of ['Add scene','Add chapter']){const b=button(label,()=>{});b.disabled=true;b.setAttribute('aria-describedby',message.id);actions.append(b);}outline.replaceChildren(actions,message);return;}
     try {
       const state = await drafting.load();
@@ -1784,28 +1207,28 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
 
   let zoom = loadZoom();
   async function newStandaloneWriting() {
-    if (disposed || root.inert || selecting || structuralBusy || guardPending || dialog.open || helpLayer || palette.isOpen()) return;
+    if (disposed || root.inert || selecting || operations.busy || docSession.guardPending || dialog.open || helpLayer || palette.isOpen()) return;
     navigation.close();
     newDraftButton?.click();
   }
   async function newWriting() {
     if (root.querySelector('.navigation-modal[open]')) navigation.close();
-    if (disposed || newScenePending || root.inert || selecting || structuralBusy || guardPending ||
+    if (disposed || newScenePending || root.inert || selecting || operations.busy || docSession.guardPending ||
         dialog.open || helpLayer || palette.isOpen() || document.querySelector('dialog[open]')) return;
     if (!repository || standalone?.active) { newDraftButton?.click(); return; }
     if (repositoryDetached) { reportDetachedRepository(); return; }
-    if (recoveryPending) {
+    if (docSession.recoveryPending) {
       status.textContent = 'Resolve the open recovery draft before adding a scene. Your writing is unchanged.';
       status.classList.add('error'); return;
     }
     if (!drafting.supported) { status.textContent = 'Scene creation is unavailable in this project. Your writing is unchanged.'; return; }
-    const repositoryId = repository.id; const epoch = documentEpoch;
+    const repositoryId = repository.id; const epoch = docSession.documentEpoch;
     newScenePending = true;
     try {
       // Reload through the existing manuscript gate; never initialize or write here.
       const state = await openDrafting();
-      if (!state || disposed || repository?.id !== repositoryId || documentEpoch !== epoch || standalone?.active ||
-          selecting || structuralBusy || guardPending || recoveryPending || repositoryDetached || root.inert ||
+      if (!state || disposed || repository?.id !== repositoryId || docSession.documentEpoch !== epoch || standalone?.active ||
+          selecting || operations.busy || docSession.guardPending || docSession.recoveryPending || repositoryDetached || root.inert ||
           dialog.open || helpLayer || palette.isOpen() || document.querySelector('dialog[open]')) return;
       if (state.revision && !state.recoveryRequired) drafting.newScene();
       else showProject(); // Existing explicit setup/rollback affordance.
@@ -1880,7 +1303,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   let appearanceSession = 0;
   let appearanceClose: (() => void)|null = null;
   function ownAppearanceClose() {
-    const session = ++appearanceSession, epoch = documentEpoch;
+    const session = ++appearanceSession, epoch = docSession.documentEpoch;
     if (appearanceClose) dialog.removeEventListener('close', appearanceClose);
     appearanceClose = () => {
       // A queued close belongs to a closed session, never a reopened dialog.
@@ -1889,7 +1312,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       const focused = document.activeElement;
       // Native modal restoration may already have handed focus to the next
       // document/control. Only provide a fallback while this session owns it.
-      if (epoch === documentEpoch && (focused === document.body || focused === appearance || (focused instanceof Node && dialog.contains(focused)))) appearance.focus();
+      if (epoch === docSession.documentEpoch && (focused === document.body || focused === appearance || (focused instanceof Node && dialog.contains(focused)))) appearance.focus();
     };
     dialog.addEventListener('close', appearanceClose);
   }
@@ -2044,7 +1467,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     closed: () => focusEditor(),
   });
   function searchScope(): SearchScope | null {
-    if (!repository || disposed || selecting || repositoryDetached || structuralBusy) return null;
+    if (!repository || disposed || selecting || repositoryDetached || operations.busy) return null;
     const scenes = currentBook
       ? currentBook.volumes.flatMap(volume => volume.chapters.flatMap(chapter => chapter.scenes.map(scene => ({path: scene.path, title: `${chapter.title} · ${basename(scene.path)}`}))))
       : drafting.state?.revision ? drafting.state.scenes.map(scene => ({path: scene.path, title: scene.title || basename(scene.path)})) : null;
@@ -2071,7 +1494,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     // Other scenes pass through the same save/discard/cancel guard as ordinary navigation.
     if (opened?.path !== match.path && !await showDocument(match.path, false, navigationCurrent)) return;
     if (disposed || !navigationCurrent() || opened?.path !== match.path) return;
-    if (!editor || recoveryPending || editor.text() !== source) { stale(); return; }
+    if (!editor || docSession.recoveryPending || editor.text() !== source) { stale(); return; }
     showSourceView();
     editor.view.dispatch({selection: {anchor: editorOffset(source, match.from), head: editorOffset(source, match.to)}, scrollIntoView: true});
     editor.view.focus();
@@ -2197,13 +1620,13 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     if (draftingQuestions.visible()) draftingQuestions.collapse(); else if(reviewPanel?.visible()){reviewPanel.hide();returnFromQuestions();}else openHeinlein();
   }
   async function refreshSharing() {
-    const session=repository,revision=edits,view=documentEpoch,ticket=++sharingGeneration;
+    const session=repository,revision=edits,view=docSession.documentEpoch,ticket=++sharingGeneration;
     sharingEvidence=null;
     if(!session?.githubWorkspaceId||standalone?.active||dirty||!core.githubRequest)return;
     await dirtySync;
     try {
       const value=await requestGitHub(core,{action:'localProject',repositoryId:session.id}) as GitHubLocalEvidence;
-      if(!disposed&&ticket===sharingGeneration&&repository?.id===session.id&&edits===revision&&documentEpoch===view&&!dirty&&!standalone?.active&&value?.workspaceId===session.githubWorkspaceId){sharingEvidence=value;renderOrigin();}
+      if(!disposed&&ticket===sharingGeneration&&repository?.id===session.id&&edits===revision&&docSession.documentEpoch===view&&!dirty&&!standalone?.active&&value?.workspaceId===session.githubWorkspaceId){sharingEvidence=value;renderOrigin();}
     }catch{if(!disposed&&ticket===sharingGeneration){sharingEvidence=null;renderOrigin();}}
   }
   function renderOrigin() {
@@ -2312,20 +1735,30 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   statusQuiet.observe(status, {childList: true, characterData: true, subtree: true});
   applyZoom(false);
 
-  function resetPreview() {
+  function releaseWriter() {
     typingChrome.reset();
-    threadScopeOverride=null;threadContext=null;threadSidebar.render();
-    if(projectPositionTimer){clearTimeout(projectPositionTimer);projectPositionTimer=null;}
+    projectLifecycle.cancelPosition();
     standalone?.detach();
     questions?.clear();
-    selectionAsk?.destroy(); selectionAsk = null; noteHint?.destroy(); noteHint = null;
-    draftingQuestions?.clear(); questionButton = null;
-    if (!reviewApplying) reviewPanel?.documentChanged(); currentChapter = null;
+    selectionAsk?.destroy(); selectionAsk = null;
+    noteHint?.destroy(); noteHint = null;
+    questionButton = null;
+    currentChapter = null;
     writing.clearScene();
-    cancelAutosave(); cancelSaveNotice(); composing = false; documentEpoch++; recoveryErrorMessage = null; recovery = null; recoveryPending = false; writePaused = null;
-    editorCommands?.destroy();editorCommands=null;documentCommandBar.replaceChildren();documentReader = null; documentView = null;documentTabs.setEditorActions(null);
-    chapterEditor?.destroy(); chapterEditor = null;chapterWriter=null;
-    editor?.destroy(); editor = null; opened = null; threadSidebar.render(); saveButton = null; dirtyBadge = null; setDirty(false); documentTabs.unmount();activeDocumentPane.removeAttribute('aria-labelledby');
+    docSession.reset(); composing = false;
+    documentViews.clear(); documentTabs.setEditorActions(null);
+    chapterEditor?.destroy(); chapterEditor = null; chapterWriter = null;
+    editor?.destroy(); editor = null; opened = null;
+    activeDocumentPane.replaceChildren();
+    activeDocumentPane.removeAttribute('aria-labelledby');
+    threadSidebar.render(); saveButton = null; dirtyBadge = null; setDirty(false);
+  }
+  function resetPreview() {
+    conversations.reset();
+    draftingQuestions?.clear();
+    if (!reviewApplying) reviewPanel?.documentChanged();
+    releaseWriter();
+    documentTabs.unmount();
     if(!repository&&standalone?.supported){queueMicrotask(()=>{if(!repository&&!disposed)void startInitialSession();});return;}
     const welcome = el('div', '', 'welcome');
     welcome.append(el('p', repository ? repository.name : 'Heinlein Studio', 'eyebrow'), el('h2', repository ? 'A quiet place to write' : 'A quiet place to write'),
@@ -2366,161 +1799,81 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       }
     } catch (error) { reportError(error); }
   }
-  async function rememberProjectPosition():Promise<void> {
-    if(!core.projectRequest||standalone?.active||!repository?.projectId||!opened||!editor||opened.generatedCompatibility)return;
-    if(dirty||saving||recoveryPending||recoveryErrorMessage||repositoryDetached)throw Error('Keep the current writing locally and resolve recovery before switching projects.');
-    const session=repository,epoch=documentEpoch,revision=edits,doc=opened,range=editor.view.state.selection.main;
-    const hint:ProjectResume={path:doc.path,sourceHash:doc.contentHash,sceneId:drafting.state?.scenes.find(s=>s.path===doc.path)?.id??null,anchor:range.anchor,head:range.head,scrollTop:Math.max(0,Math.round(writerScrollTop())),...(readingActive()?{readingScrollTop:Math.max(0,Math.round(primaryScroller()?.scrollTop??0))}:{})};
-    const task=projectResumeQueue.then(async()=>{
-      if(disposed||repository?.id!==session.id||documentEpoch!==epoch||edits!==revision||dirty)throw Error('Writing changed while remembering its position. Keep it locally and try again.');
-      const p=await core.projectRequest!({action:'saveResume',repositoryId:session.id,projectId:session.projectId!,revision:session.projectRevision!,resume:hint}) as Project;
-      if(repository?.id===session.id){repository.projectRevision=p.revision;repository.name=p.name;}
-    });projectResumeQueue=task.catch(()=>{});await task;
-  }
-  // A detached buffer blocks quitting and project switches, but not reselecting a repository: that is how it is reattached.
-  function projectWritingBlocksLeave(detachedBlocks=true):boolean {
-    return !!editor&&!standalone?.active&&!opened?.generatedCompatibility&&!!(saving||staging||recoveryPending||recoveryErrorMessage||(detachedBlocks&&repositoryDetached));
-  }
-  async function rememberProjectPositionAfterLeave(detachedBlocks=true):Promise<boolean> {
-    const revision=edits,wasDirty=dirty,session=repository?.id,epoch=documentEpoch,draftText=standalone?.active?standalone.text:null;
-    try{if(!(dirty&&writePaused==='discard'))await rememberProjectPosition();}catch(error){
-      // A position hint is not a writing save. Clean external changes may make
-      // it unavailable; native activation validates any retained hint afresh.
-      if(dirty||projectWritingBlocksLeave(detachedBlocks)){reportError(error);return false;}
-    }
-    return !disposed&&!projectWritingBlocksLeave(detachedBlocks)&&documentEpoch===epoch&&edits===revision&&repository?.id===session&&dirty===wasDirty&&(draftText===null||standalone?.text===draftText);
-  }
-  function scheduleProjectPosition(){if(projectPositionTimer)clearTimeout(projectPositionTimer);projectPositionTimer=setTimeout(()=>{projectPositionTimer=null;if(!dirty&&!saving&&!selecting&&!standalone?.active)void rememberProjectPosition().catch(()=>{});},600);}
-  async function startInitialSession(){
-    if(initialSessionStarted)return;
-    initialSessionStarted=true;
-    if(projectSelectionIntent)return;
-    const epoch=documentEpoch,current=generation,revision=edits,intent=projectSelectionIntent;
-    const unchanged=()=>!disposed&&!repository&&!selecting&&!standalone?.active&&epoch===documentEpoch&&current===generation&&revision===edits&&intent===projectSelectionIntent;
-    let failure:unknown=null;
-    // Both requests use the native project inventory lock; serialize startup
-    // discovery so a history refresh cannot make restoration report "busy".
-    await initialHistory;
-    if(!unchanged())return;
-    if(core.available()&&core.projectRequest){
-      try{
-        const last=await core.projectRequest({action:'lastOpened'}) as {id:string}|null;
-        if(!unchanged())return;
-        if(last){
-          if(!await switchProject(last.id)&&!disposed&&!repository&&!standalone?.active){
-            const message=status.textContent;
-            if(standalone?.supported)await standalone.start();
-            if(!disposed){status.textContent=`Could not reopen the last project. ${message??''} Choose Projects to open another.`;status.classList.add('error');}
-          }
-          return;
-        }
-      }catch(error){failure=error;}
-    }
-    if(!unchanged())return;
-    if(standalone?.supported)await standalone.start();
-    if(failure&&!disposed)reportError(failure);
-  }
-  async function switchProject(id:string):Promise<boolean>{
-    if(!core.projectRequest||selecting||structuralBusy||proposalBusy)return false;
-    await dirtySync;if(writeInFlight)await writeInFlight;await stageQueue;
-    if(dirty&&!await saveCurrent())return false;
-    let activated:RepositorySession|null=null;
-    await selectRepository(async()=>{
-      const source=repository?.id,revision=edits,epoch=documentEpoch,draftText=standalone?.active?standalone.text:null;
-      const plan=await core.projectRequest!({action:'previewOpen',id}) as {id:string};
-      await dirtySync;
-      if(disposed||source!==repository?.id||revision!==edits||epoch!==documentEpoch||dirty||(draftText!==null&&standalone?.text!==draftText)){
-        await core.projectRequest!({action:'cancel',previewId:plan.id});return null;
-      }
-      activated=await core.projectRequest!({action:'activate',previewId:plan.id}) as RepositorySession;
-      return activated;
-    });return !!activated&&repository?.id===(activated as RepositorySession).id&&!repositoryDetached;
-  }
-
-  async function selectRepository(select: () => Promise<RepositorySession | null>) {
-    projectSelectionIntent++;
-    if (selecting || !await allowLeave() || selecting) return;
-    if(!await rememberProjectPositionAfterLeave(false))return;
+  function beginProjectSelection() {
     selecting = true;
-    reviewPanel?.clear();
-    manuscriptSearch.close();
-    questions?.clear();
-    draftingQuestions?.clear();
-    const editRevision = edits;
+    generation++;
+    documentNavigation.cancel();
     const previousEditor = editor;
     const wasReadOnly = editor?.view.state.readOnly ?? false;
-    const current = ++generation;
+    const controls = () => [...recent.querySelectorAll('button'), ...projectEntries.querySelectorAll('button')];
     open.disabled = true;
-    [...recent.querySelectorAll('button'), ...projectEntries.querySelectorAll('button')].forEach(node => { node.disabled = true; });
-    // Block navigation while the host may be switching its selected root.
-    layout.inert = true; cancelAutosave(); cancelSaveNotice(); editor?.setEditable(false);
+    controls().forEach(node => { node.disabled = true; });
+    layout.inert = true;
+    cancelAutosave(); cancelSaveNotice(); editor?.setEditable(false);
     status.classList.remove('error');
     status.textContent = 'Opening your writing…';
-    let resumed:ProjectResume|null=null;
-    let reviewRecoveryRepository: RepositorySession | null = null;
-    try {
-      const selected = await select();
-      if (disposed || current !== generation) return;
-      if (!selected) { if (repositoryDetached) reportDetachedRepository(); else status.textContent = repository ? `${repository.name} · Local drafting` : 'Opening canceled.'; return; }
-      if (editRevision !== edits) {
-        // A programmatic/late editor event can bypass DOM inert/readOnly. The
-        // native host may already have selected a different repository, so do
-        // not replace this buffer or try saving it into the new session.
-        repositoryDetached = true; writePaused = 'error'; updateSaveState();
-        reportDetachedRepository();
-        return;
-      }
-      firstStory.clear(); github.clear();
-      documentTabs.clear();reference.clear();splitReadingOffer.replaceChildren();splitReadingOffer.hidden=true;
-      repository = selected;threadScopeOverride=null;threadContext=null;void threadSidebar.refresh();
-      fileFirstRepository = false;
-      showAllFiles.checked = false;
-      showAllLabel.hidden = true;
-      repositoryDetached = false;
-      writing.clearManuscript();
-      drafting.clear(); proposals.clear();
-      proposalsEntry.hidden = !proposals.supported;
-      draftingEntry.hidden = !drafting.supported;
-      resetPreview();
-      listing.replaceChildren();undoFileRename.hidden=true;
-      outline.replaceChildren();
-      manifests.replaceChildren();
-      renderOrigin(); currentBook = null; directoryEntries = []; renderPill();
-      directoryPath.textContent = '/';
-      for (const path of selected.manifests) {
-        manifests.append(button(path, () => { void showManuscript(path); }, 'manifest-button'));
-      }
-      if (!selected.manifests.length) outline.append(el('p', selected.warning ? 'Manuscript discovery incomplete. You can still browse and read repository files.' : 'No scene manifest found. You can still browse and read repository files.', 'empty'));
-      let draftState: DraftingState | null = null;
-      let draftingLoadFailed = false;
-      if (drafting.supported) {
-        try { draftState = await drafting.load(); } catch (error) { draftingLoadFailed = true; reportError(error); }
-      }
-      if (disposed || current !== generation) return;
-      renderPill();
-      fileFirstRepository = !selected.manifests.length && !selected.warning && !draftingLoadFailed && !draftState?.revision && !draftState?.recoveryRequired;
-      renderOrigin();
-      if (fileFirstRepository) {
-        outline.replaceChildren(el('p', sourceFileGuide.textContent!, 'empty'));
-        await showDirectory('');
-        // Open the existing file browser before resuming a document, so saved
-        // Binder/closed preferences cannot hide it or steal resumed focus.
-        showNavView('files'); navigation.select(false);
-      } else if (draftState?.revision || draftState?.recoveryRequired || (draftState && !selected.manifests.length)) {
-        showAllLabel.hidden = !draftState.revision;
-        draftingEntry.hidden = Boolean(draftState.revision);
-        outline.replaceChildren(drafting.element); void writing.setManuscript(core, selected, draftState);
-        await showDirectory('');
-        if (draftState.revision && !disposed && current === generation) showNavView('project');
-      } else await Promise.all([showDirectory(''), selected.manifests[0] ? showManuscript(selected.manifests[0]) : Promise.resolve()]);
-      if (!disposed && current === generation && !status.classList.contains('error')) status.textContent = `${selected.name} · Local drafting${selected.warning ? ` · ${selected.warning}` : ''}`;
-      await refreshRecent();
-      void refreshSharing();
-      if(selected.resume&&await showDocument(selected.resume.path,true,()=>!disposed&&generation===current,undefined,selected.resume))resumed=selected.resume;
-      if (!draftingLoadFailed) reviewRecoveryRepository = selected;
-    } catch (error) { if (!disposed && current === generation) { if (repositoryDetached) reportDetachedRepository(); else reportError(error); } }
-    finally { if (!disposed && current === generation) { selecting = false; open.disabled = false; layout.inert = false; editor?.setEditable(!recoveryPending && (editor !== previousEditor || !wasReadOnly)); [...recent.querySelectorAll('button'), ...projectEntries.querySelectorAll('button')].forEach(node => { node.disabled = false; }); if (dirty && !writePaused) scheduleAutosave(); if(resumed)focusResumedDocument(resumed); if (reviewRecoveryRepository && repository === reviewRecoveryRepository && !repositoryDetached) void reviewPanel?.recoverOutstanding(repository.id, repository.projectKey ?? repository.id); } }
+    return () => {
+      selecting = false; open.disabled = !core.available(); layout.inert = false;
+      editor?.setEditable(!docSession.recoveryPending && (editor !== previousEditor || !wasReadOnly));
+      controls().forEach(node => { node.disabled = false; });
+      if (dirty && !docSession.writePaused) scheduleAutosave();
+    };
   }
+
+  async function loadSelectedProject(selected: RepositorySession, current: number) {
+    reviewPanel?.clear(); manuscriptSearch.close(); questions?.clear(); draftingQuestions?.clear();
+    firstStory.clear(); github.clear();
+    workspaceTabs.reset();reference.clear();splitReadingOffer.replaceChildren();splitReadingOffer.hidden=true;
+    repository = selected;conversations.reset();void threadSidebar.refresh();
+    fileFirstRepository = false;
+    showAllFiles.checked = false;
+    showAllLabel.hidden = true;
+    repositoryDetached = false;
+    writing.clearManuscript();
+    drafting.clear(); proposals.clear();
+    proposalsEntry.hidden = !proposals.supported;
+    draftingEntry.hidden = !drafting.supported;
+    resetPreview();
+    listing.replaceChildren();undoFileRename.hidden=true;
+    outline.replaceChildren();
+    manifests.replaceChildren();
+    renderOrigin(); currentBook = null; directoryEntries = []; renderPill();
+    directoryPath.textContent = '/';
+    for (const path of selected.manifests) {
+      manifests.append(button(path, () => { void showManuscript(path); }, 'manifest-button'));
+    }
+    if (!selected.manifests.length) outline.append(el('p', selected.warning ? 'Manuscript discovery incomplete. You can still browse and read repository files.' : 'No scene manifest found. You can still browse and read repository files.', 'empty'));
+    let draftState: DraftingState | null = null;
+    let draftingLoadFailed = false;
+    if (drafting.supported) {
+      try { draftState = await drafting.load(); } catch (error) { draftingLoadFailed = true; reportError(error); }
+    }
+    if (disposed || current !== generation) return false;
+    renderPill();
+    fileFirstRepository = !selected.manifests.length && !selected.warning && !draftingLoadFailed && !draftState?.revision && !draftState?.recoveryRequired;
+    renderOrigin();
+    if (fileFirstRepository) {
+      outline.replaceChildren(el('p', sourceFileGuide.textContent!, 'empty'));
+      await showDirectory('');
+      // Open the existing file browser before resuming a document, so saved
+      // Binder/closed preferences cannot hide it or steal resumed focus.
+      if (disposed || current !== generation) return false;
+      showNavView('files'); navigation.select(false);
+    } else if (draftState?.revision || draftState?.recoveryRequired || (draftState && !selected.manifests.length)) {
+      showAllLabel.hidden = !draftState.revision;
+      draftingEntry.hidden = Boolean(draftState.revision);
+      outline.replaceChildren(drafting.element); void writing.setManuscript(core, selected, draftState);
+      await showDirectory('');
+      if (draftState.revision && !disposed && current === generation) showNavView('project');
+    } else await Promise.all([showDirectory(''), selected.manifests[0] ? showManuscript(selected.manifests[0]) : Promise.resolve()]);
+    if (!disposed && current === generation && !status.classList.contains('error')) status.textContent = `${selected.name} · Local drafting${selected.warning ? ` · ${selected.warning}` : ''}`;
+    if (disposed || current !== generation) return false;
+    await refreshRecent();
+    if (disposed || current !== generation) return false;
+    void refreshSharing();
+    return !draftingLoadFailed;
+  }
+
   async function showDirectory(path: string) {
     const current = generation;
     const request = ++directoryRequest;
@@ -2567,83 +1920,25 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       if (!entries.length) listing.append(el('p', 'This folder is empty.', 'empty'));
     } catch (error) { if (!disposed && current === generation && request === directoryRequest) reportError(error); }
   }
-  async function showDocument(path: string, structuralRefresh = false, navigationCurrent: () => boolean = () => true, requestedChapter?: Chapter, resume?:ProjectResume) {
-    if (selecting && !structuralRefresh) return false;
-    if (!structuralRefresh && !await allowLeave()) return false;
-    if (!navigationCurrent()) return false;
-    rememberTabPosition();
-    const editRevision = edits;
-    const current = generation;
-    const request = ++documentRequest;
-    status.classList.remove('error');
-    status.textContent = `Reading ${path}…`;
-    // Keep the current buffer visible until a successful replacement read.
-    try {
-      const repositoryId = repository!.id;
-      let chapter = requestedChapter ?? currentBook?.volumes.flatMap(volume => volume.chapters).find(chapter => chapter.source === path && !chapter.scenes.some(scene => scene.path === path));
-      let doc: Document | undefined;
-      let assembled: AssembledChapter | null = null;
-      if (!chapter) {
-        doc = await core.readDocument(repositoryId, path);
-        if (doc.generatedCompatibility) {
-          // File-browser navigation may precede opening the outline.
-          for (const manifest of repository!.manifests) {
-            const book = await core.loadManuscript(repositoryId, manifest);
-            chapter = book.volumes.flatMap(volume => volume.chapters).find(chapter => chapter.source === path);
-            if (chapter) break;
-          }
-        }
-      }
-      if (chapter) {
-        const references = new Set(drafting.state?.scenes.filter(scene => scene.reference).map(scene => scene.path));
-        chapter = {...chapter, scenes: chapter.scenes.filter(scene => !references.has(scene.path))};
-        if (!chapter.scenes.length || chapter.scenes.length > 500) throw new Error('Open source scenes individually; this chapter has no bounded source mapping.');
-        const sources: Document[] = [];
-        let totalChars = 0;
-        for (const scene of chapter.scenes) {
-          const source = await core.readDocument(repositoryId, scene.path);
-          totalChars += source.text.length;
-          if (totalChars > 8_000_000) throw new Error('This chapter is too large for an assembled view. Open a source scene instead.');
-          sources.push(source);
-        }
-        const recoveryNotices:{path:string;message:string}[]=[];
-        for(const source of sources){try{if(await core.readRecovery(repositoryId,source.path))recoveryNotices.push({path:source.path,message:'A saved recovery draft needs your decision.'});}catch{recoveryNotices.push({path:source.path,message:'Recovery could not be checked.'});}}
-        assembled = assembleChapter(chapter, sources);assembled.recoveryNotices=recoveryNotices;
-        doc = {path, text: assembled.text, generatedCompatibility: true, contentHash: '', sizeBytes: new TextEncoder().encode(assembled.text).length, frontmatter: null};
-      }
-      if (!doc) throw new Error('The document could not be read.');
-      if (disposed || current !== generation || request !== documentRequest || editRevision !== edits || !navigationCurrent()) return;
-      let draft: RecoveryDraft | null = null;
-      let recoveryError: {error: unknown} | null = null;
-      if (!doc.generatedCompatibility && (/\.(md|markdown)$/i.test(doc.path)||(/\.txt$/i.test(doc.path)&&placedText?.repositoryId===repository?.id&&placedText?.path===doc.path))) {
-        try { draft = await core.readRecovery(repositoryId, path); }
-        catch (error) { recoveryError = {error}; }
-      }
-      if (disposed || current !== generation || request !== documentRequest || editRevision !== edits || !navigationCurrent()) return;
-      if(resume&&(doc.contentHash!==resume.sourceHash||doc.path!==resume.path||doc.generatedCompatibility||(resume.sceneId&&!drafting.state?.scenes.some(s=>s.id===resume.sceneId&&s.path===doc!.path))))throw Error('The last document changed. Open it from Writing; no saved position was guessed.');
-      renderDocument(doc, draft, assembled);
-      const position=documentTabs.active()?.position;
-      if(!resume&&position&&editor&&!recoveryPending&&!recoveryError&&position.hash===doc.contentHash&&position.anchor>=0&&position.head>=0&&position.anchor<=editor.view.state.doc.length&&position.head<=editor.view.state.doc.length)restorePosition(position);
-      if(resume&&editor&&!recoveryPending&&!recoveryError){
-        const len=editor.view.state.doc.length;
-        if(!Number.isInteger(resume.anchor)||!Number.isInteger(resume.head)||resume.anchor<0||resume.head<0||resume.anchor>len||resume.head>len){resetPreview();throw Error('The last position is invalid. Open a document from Writing.');}
-        setDocumentView(resume.readingScrollTop!=null?'reading':'source');
-        restorePosition(resume);
-      }
-      if(!recoveryError&&!recoveryPending)scheduleProjectPosition();
-      if (recoveryError) showRecoveryReadFailure(doc, recoveryError.error);
-      else if (!recoveryPending) {
-        // The path and size are in Document details; a writer does not need them announced on every open.
-        status.textContent = assembled?`${assembled.chapter.title} · ${assembled.parts.length} source scenes`:'';
-        if (draft) await clearRecovery(draft, repositoryId, documentEpoch);
-      }
-      if(!recoveryError&&!recoveryPending)void refreshSharing();
-      return !recoveryError && !recoveryPending;
-    } catch (error) { if (!disposed && current === generation && request === documentRequest && navigationCurrent()) reportError(error); return false; }
+  function editableText(path: string) {
+    return /\.(md|markdown)$/i.test(path) || (/\.txt$/i.test(path) && placedText?.repositoryId === repository?.id && placedText?.path === path);
+  }
+  async function mountLoadedDocument({doc, draft, assembled, recoveryError}: LoadedDocument, resume?: ProjectResume) {
+    const repositoryId = repository!.id;
+    renderDocument(doc, draft, assembled);
+    if (!recoveryError && !docSession.recoveryPending) {
+      try { documentViews.restoreMountedPosition(doc.contentHash, resume); }
+      catch (error) { resetPreview(); throw error; }
+      scheduleProjectPosition();
+      status.textContent = assembled ? `${assembled.chapter.title} · ${assembled.parts.length} source scenes` : '';
+      if (draft) await clearRecovery(draft, repositoryId, docSession.documentEpoch);
+      void refreshSharing();
+    } else if (recoveryError) showRecoveryReadFailure(doc, recoveryError.error);
+    return !recoveryError && !docSession.recoveryPending;
   }
   function renderDocument(doc: Document, draft: RecoveryDraft | null = null, assembled: AssembledChapter | null = null) {
     standalone?.detach();
-    editorCommands?.destroy();editorCommands=null;documentCommandBar.replaceChildren();documentReader = null; documentView = null;
+    documentViews.clear();
     chapterEditor?.destroy(); chapterEditor = null;chapterWriter=null;
     questions?.clear();
     selectionAsk?.destroy(); selectionAsk = null; noteHint?.destroy(); noteHint = null;
@@ -2651,87 +1946,53 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     if (!reviewApplying) reviewPanel?.documentChanged(); currentChapter = null;
     if (doc.generatedCompatibility || assembled) writing.clearScene();
     else writing.openScene(repository?.projectKey ?? '', doc.path, doc.text, drafting.state?.scenes.find(scene => scene.path === doc.path)?.id);
-    cancelAutosave(); cancelSaveNotice(); composing = false; documentEpoch++; recoveryErrorMessage = null; recovery = draft; recoveryPending = Boolean(draft && draft.text !== doc.text); writePaused = null; writeBaseHash = doc.contentHash;
+    docSession.reset(doc, draft); composing = false;
     editor?.destroy(); editor = null; opened = doc; saveButton = null; dirtyBadge = null; setDirty(false);
     if (!assembled) drafting.updateBuffer(doc.path, doc.text);
     const sceneInfo = drafting.state?.scenes.find(scene => scene.path === doc.path);
-    const regularScenes = drafting.state?.scenes.filter(scene => !scene.reference) ?? [];
-    const sceneIndex = sceneInfo ? regularScenes.indexOf(sceneInfo) : -1;
-    const sourceKind = sceneInfo || currentBook?.volumes.some(volume => volume.chapters.some(chapter => chapter.scenes.some(scene => scene.path === doc.path))) ? 'Source scene' : 'Source file';
-    const title = el('h2', assembled?.chapter.title || sceneInfo?.title || basename(doc.path).replace(/\.(?:md|markdown)$/i, ''), 'page-title');
-    title.tabIndex = -1;
-    const source = el('p', assembled?`${assembled.chapter.title} · ${assembled.parts.length} scenes`:doc.path, 'path');
-    const documentRole=el('span',assembled?'Editing chapter':doc.generatedCompatibility?'Reading assembled source':/\.(md|markdown)$/i.test(doc.path)||(/\.txt$/i.test(doc.path)&&placedText?.repositoryId===repository?.id&&placedText?.path===doc.path)?'Editing':'Reading source','document-role');
-    const badge = el('p', assembled?'Chapter manuscript · Editable source scenes':doc.generatedCompatibility ? 'Assembled chapter · Revise its source scenes' : 'Source file · Read-only', 'badge');
-    const metadata = el('details', '', 'metadata');
-    metadata.append(el('summary', 'Document details'), source, el('p', `${doc.sizeBytes.toLocaleString()} bytes · Raw UTF-8 source`), el('pre', doc.frontmatter ?? 'No frontmatter', 'frontmatter'));
-    const text = el('pre', doc.text, 'source-text');
-    text.tabIndex = 0;
-    text.setAttribute('aria-label', 'Read-only raw source');
-    // Never interpret manuscript HTML, scripts, links, or embedded instructions.
-    const meta = el('div', '', 'page-meta'); meta.append(documentRole, source, badge);
-    const page = el('div', '', 'page');
-    page.append(el('p', assembled ? 'Assembled chapter' : sceneInfo?.reference ? 'Reference sheet' : sceneIndex >= 0 ? `Scene ${sceneIndex + 1} of ${regularScenes.length}` : sourceKind, 'eyebrow'), title, meta, metadata, text);
+    const {page, title, text, metadata, documentRole} = createWriterPage(doc, assembled, drafting.state, currentBook, editableText(doc.path));
     const mountedTab=documentTabs.mount({path:doc.path,title:assembled?.chapter.title || sceneInfo?.title,kind:doc.generatedCompatibility?'assembled':'source',sceneId:sceneInfo?.id,chapter:assembled?structuredClone(assembled.chapter):undefined});
     if(mountedTab)activeDocumentPane.setAttribute('aria-labelledby',mountedTab.id);
     reference.activateWriter();mountActive(page);
-    currentChapter = assembled;drafting.refreshSelection();threadScopeOverride=null;threadContext=null;void threadSidebar.refresh();
+    currentChapter = assembled;drafting.refreshSelection();conversations.reset();void threadSidebar.refresh();
     if (assembled) renderAssembledChapter(assembled, text);
     else if (doc.generatedCompatibility) text.before(el('p', 'This assembled file has no chapter mapping in the available manifests. Open its source scenes from the file browser to edit.', 'muted'));
-    if (!doc.generatedCompatibility && (/\.(md|markdown)$/i.test(doc.path)||(/\.txt$/i.test(doc.path)&&placedText?.repositoryId===repository?.id&&placedText?.path===doc.path))) {
-      badge.textContent = /\.txt$/i.test(doc.path)?'Source file · Editable text':`${sourceKind} · Editable Markdown`;
-      const toolbar = el('div', '', 'editor-toolbar');
-      saveButton = button('Save', () => { void saveCurrent(); }, 'primary'); saveButton.disabled = true;
-      dirtyBadge = el('span', 'Saved locally', 'badge'); dirtyBadge.setAttribute('role', 'status');
-      const askSelection = button('Ask about selection', () => sourceAction(()=>{ void questions?.open(); }), 'source-only');
-      askSelection.setAttribute('aria-haspopup', 'dialog');
-      askSelection.title = 'Prepare a question for manual copy/paste into Claude, ChatGPT or another assistant';
-      questionButton = button('Heinlein', () => writerAction(()=>openHelp()), 'heinlein-launch');
-      questionButton.setAttribute('aria-live', 'polite'); questionButton.setAttribute('aria-controls', 'drafting-questions'); questionButton.setAttribute('aria-expanded', 'false');
-      questionButton.title = 'Ask Heinlein (Claude or ChatGPT) while drafting, with only the context you choose';
-      const askDrafting = button('Ask Heinlein about selection', () => {void askDraftingSelection();}, 'source-only'); askDrafting.disabled = true;
-      askDrafting.setAttribute('aria-keyshortcuts', 'Control+Alt+Enter Meta+Alt+Enter');
-      askDrafting.title = 'Capture the selected passage into Ask Heinlein (Cmd/Ctrl+Alt+Enter). Nothing is sent automatically.';
-      const split = button('Split scene at cursor', splitAtCursor, 'source-only');
-      split.setAttribute('aria-haspopup', 'dialog'); split.setAttribute('aria-keyshortcuts', 'Control+Shift+B Meta+Shift+B Control+Shift+Enter Meta+Shift+Enter');
-      split.title = 'Split scene at cursor (Cmd/Ctrl+Shift+B)';
-      split.disabled = !drafting.supported||!drafting.state||!!drafting.state.recoveryRequired||!(/\.(md|markdown)$/i.test(doc.path));
-      const backToSheets = button('Back to scenes', () => showProject(), 'back-to-sheets');
-      const libraryReview = button('Review library scenes…', () => writerAction(reviewLibrary)); libraryReview.disabled = !reviewPanel?.librarySupported || !sceneInfo;
-      if (sceneInfo) toolbar.append(backToSheets);
-      libraryReviewEntry.disabled=libraryReview.disabled;
-      toolbar.append(questionButton, split, saveButton, button('Undo', () => sourceAction(()=>editor?.undo()), 'source-only'), button('Redo', () => sourceAction(()=>editor?.redo()), 'source-only'), button('Find', () => sourceAction(()=>editor?.find()), 'source-only'), dirtyBadge);
-      const host = el('div', '', 'markdown-editor');
-      host.addEventListener('compositionstart', () => { composing = true; noteEditing(); });
-      host.addEventListener('compositionend', () => { composing = false; lastEditAt = Date.now(); scheduleSaveNotice(); });
-      host.addEventListener('keydown', event => {
-        if ((event.ctrlKey || event.metaKey) && event.altKey && !event.shiftKey && event.key === 'Enter') {event.preventDefault(); event.stopPropagation(); void askDraftingSelection(); return;}
-        if ((event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && (event.key === 'Enter' || event.key.toLowerCase() === 'b')) { event.preventDefault(); event.stopPropagation(); if (!event.repeat) splitAtCursor(); }
-      }, true);
-      const draftingArea = el('div', '', 'drafting-editor-area');
-      const editorColumn = el('div', '', 'drafting-editor-column'); editorColumn.append(toolbar, host);
-      draftingArea.append(editorColumn); if (draftingQuestions) chatRail.body.append(draftingQuestions.element);
-      text.replaceWith(draftingArea);
-      let previousText = doc.text;
+    if (!doc.generatedCompatibility && editableText(doc.path)) {
+      libraryReviewEntry.disabled = !reviewPanel?.librarySupported || !sceneInfo;
       questionMarkerSignature = '';
-      editor = createEditor(host, doc.text, (raw, origin) => {
-        drafting.updateBuffer(doc.path, raw);
-        noteEditing();
-        writing.changed(previousText, raw, origin); previousText = raw;
-        if (origin === 'user' && !root.classList.contains('typing')) root.classList.add('typing');
-        edits++;
-        if (writePaused === 'discard' && !repositoryDetached) writePaused = null;
-        setDirty(raw !== opened?.text);
-        scheduleAutosave();
-      }, () => { void saveCurrent(); }, kind => writing.typed(kind), message => { status.textContent=message; });
-      editor.view.dispatch({effects: StateEffect.appendConfig.of([reviewMarks(),typingChrome.extension])});
-      if(core.projectRequest){editor.view.dispatch({effects:StateEffect.appendConfig.of(EditorView.updateListener.of(update=>{if(update.selectionSet)scheduleProjectPosition();}))});editor.view.scrollDOM.addEventListener('scroll',scheduleProjectPosition);}
-      createDocumentDetails(metadata, editor);
-      editor.view.dispatch({effects: StateEffect.appendConfig.of(EditorView.updateListener.of(update => {if (update.docChanged) questionMarkerSignature = ''; if (update.docChanged || update.selectionSet) draftingQuestions?.stateChanged();}))});
+      const {writer, host, toolbar, askDrafting, save, badge, ask} = createSourceEditor(text, metadata, doc, {
+        scene: !!sceneInfo, canSplit: !!drafting.supported && !!drafting.state && !drafting.state.recoveryRequired,
+        extensions: [reviewMarks(), typingChrome.extension],
+        save: saveCurrent, showProject, sourceAction, help: () => writerAction(openHelp),
+        split: splitAtCursor, askSelection: () => { void askDraftingSelection(); },
+        composition(active) {
+          composing = active;
+          if (active) noteEditing();
+          else { lastEditAt = Date.now(); scheduleSaveNotice(); }
+        },
+        changed(previous, raw, origin) {
+          drafting.updateBuffer(doc.path, raw);
+          noteEditing();
+          writing.changed(previous, raw, origin);
+          if (origin === 'user') root.classList.add('typing');
+          edits++;
+          docSession.resumeAfterEdit();
+          setDirty(raw !== opened?.text);
+          scheduleAutosave();
+        },
+        typed: kind => writing.typed(kind), notice: message => { status.textContent = message; },
+        position: core.projectRequest ? scheduleProjectPosition : undefined,
+        selectionChanged(changed) {
+          if (changed) questionMarkerSignature = '';
+          draftingQuestions?.stateChanged();
+        },
+      });
+      editor = writer; saveButton = save; dirtyBadge = badge; questionButton = ask;
+      if (draftingQuestions) chatRail.body.append(draftingQuestions.element);
       selectionAsk = createSelectionAskAction(editor.view, {current: draftingSelectionState, fallback: askDrafting, keys: formatKeys('⌘J'), aiReady: aiConnected,
         revise: snapshot => { void askDraftingSelection(snapshot).then(() => draftingQuestions?.setMode('revision')); },
         ask: snapshot => {void askDraftingSelection(snapshot);}, stale: () => {status.textContent = 'The selection changed. Highlight the passage again before asking.';}});
-      if (recoveryPending && draft) showRecoveryChoice(doc, draft, host);
+      if (docSession.recoveryPending && draft) showRecoveryChoice(doc, draft, host);
       if (/\.(md|markdown)$/i.test(doc.path)) {
         const target = editor.view;
         toolbar.append(button('Add note…', () => addNote(), 'source-only'), ...markStepButtons());
@@ -2739,34 +2000,15 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
         const addressable = Boolean(repository && !standalone?.active && !doc.generatedCompatibility);
         if (addressable) toolbar.append(addressNotesButton(target));
         mountNoteHint(target, {canAddress: addressable, ask: () => askShortcut(), revise: suggestRevisionForSelection});
-        target.dispatch({effects: StateEffect.appendConfig.of(keymap.of([{key: 'Mod-Alt-m', run: () => { addNote(); return true; }}, {key: 'Mod-Alt-Shift-m', run: () => { void addressNotes(); return true; }}, {key: 'Mod-Shift-j', run: () => { suggestRevisionForSelection(); return true; }}]))});
-        if (core.images && repository && !standalone?.active && !doc.generatedCompatibility) {
-          const session=repository.id, writer=editor;
-          toolbar.append(button('Insert image…', () => {
-            showSourceView();
-            const editable=()=>!disposed && editor===writer && repository?.id===session && !repositoryDetached &&
-              !recoveryPending && !selecting && !guardPending && !structuralBusy && !proposalBusy && !writePaused && !writer.view.state.readOnly;
-            void insertIllustration(root,core,session,doc.path,writer.view,editable,message=>{status.textContent=message;});
-          },'source-only'));
-        }
-        if (core.sceneVersions && core.readSceneVersion && repository && !standalone?.active && !doc.generatedCompatibility) {
-          const session = repository.id, writer = editor;
-          toolbar.append(button('Scene history…', () => {
-            const current = writer.text();
-            openSceneHistory({
-              root, title: doc.path, current,
-              list: () => core.sceneVersions!(session, doc.path),
-              read: version => core.readSceneVersion!(session, doc.path, version),
-              restore: (from, to, passage) => {
-                if (disposed || editor !== writer || repository?.id !== session || repositoryDetached || recoveryPending ||
-                    selecting || guardPending || structuralBusy || proposalBusy || writePaused || writer.view.state.readOnly || writer.text() !== current) return false;
-                showSourceView();
-                writer.restorePassage(from, to, passage);
-                return true;
-              },
-              focus: focusWriterView,
-            });
-          }));
+        installNoteKeys(target, addNote, addressNotes, suggestRevisionForSelection);
+        if (addressable && repository) {
+          const session = repository.id;
+          addSourceFileActions(toolbar, core, root, session, doc.path, writer, {
+            editable: () => !disposed && editor === writer && repository?.id === session && !repositoryDetached &&
+              !docSession.recoveryPending && !selecting && !docSession.guardPending && !operations.busy &&
+              !docSession.writePaused && !writer.view.state.readOnly,
+            showSourceView, focusWriterView, notice: message => { status.textContent = message; },
+          });
         }
         const roleInSource = documentRole.textContent;
         mountDocumentView(toolbar, host, target, () => {
@@ -2775,40 +2017,36 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
           return {text: value, ranges: [{from: body, to: value.length, path:doc.path}], note: body ? 'Frontmatter is not shown in Reading. See Document details or Source.' : undefined};
         }, mode => { documentRole.textContent = mode === 'reading' ? 'Reading' : roleInSource; });
       }
-      updateSaveState();
     }
     renderPill(); updateSaveState();
     title.focus({ preventScroll: true });chatRail.refresh();
   }
   function renderAssembledChapter(assembled: AssembledChapter, text: HTMLElement) {
-    const sourceHint = 'Edit this chapter as one manuscript. Changes save to the original scenes; --- breaks retain their scene boundaries.';
-    const explanation = el('p', sourceHint, 'muted');
-    const toolbar = el('div', '', 'editor-toolbar assembled-toolbar');
-    const revise = button('Revise', () => { void reviseSelection(); }, 'primary source-only');
-    revise.disabled = true;
-    const host = el('div', '', 'markdown-editor assembled-editor');
-    const sources = el('details', '', 'chapter-sources'); sources.open = true;
-    sources.append(el('summary', 'Source scenes'));
-    for (const [index, part] of assembled.parts.entries()) sources.append(button(`Open source scene ${index + 1} · ${basename(part.document.path)}`, () => { void showDocument(part.document.path); }));
-    const reviewChapter = button('Review chapter', () => writerAction(() => { void reviewPanel?.reviewChapter(); }), 'primary review-chapter-action');
-    reviewChapter.title = 'Runs mechanical, story/clarity, and all saved custom agents, then consolidation. Sends this chapter to your selected AI connection (Claude or ChatGPT) and model.';
-    toolbar.append(reviewChapter, button('Heinlein', () => writerAction(()=>openHelp()), 'heinlein-launch'), revise);
-    const chapterNote = button('Add note…', () => addNote(), 'source-only');
-    text.replaceWith(explanation, toolbar, host, sources);
-    writing.openChapter(repository?.projectKey ?? '', assembled.chapter.source, assembled.parts.map(part => part.document));
-    const countProjectKey = repository?.projectKey ?? '';
-    const writer=assembled.recoveryNotices?.length?null:createChapterWriter(core,repository!.id,assembled, doc => writing.saved(countProjectKey, doc.path, doc.text));
-    chapterWriter=writer;
-    const reader = createEditor(host, assembled.text, () => {}, () => {void saveCurrent();});
-    chapterEditor = reader; reader.setEditable(Boolean(writer));
+    const key = repository?.projectKey ?? '';
+    writing.openChapter(key, assembled.chapter.source, assembled.parts.map(part => part.document));
+    const {reader, writer, toolbar, host, explanation, revise, save, badge} = createChapterEditor(
+      text, core, repository!.id, assembled, {
+        save: saveCurrent, saved: doc => writing.saved(key, doc.path, doc.text),
+        open: path => { void showDocument(path); }, help: () => writerAction(openHelp),
+        review: () => writerAction(() => { void reviewPanel?.reviewChapter(); }), revise: reviseSelection,
+        extensions: [reviewMarks(), typingChrome.extension], notice: message => { status.textContent = message; },
+        changed(next) {
+          currentChapter = next;
+          writing.changedChapter(next.parts.map(part => part.document));
+          edits++; noteEditing();
+          docSession.stageChapterEdit();
+          draftingQuestions?.stateChanged();
+        },
+      });
+    chapterEditor = reader; chapterWriter = writer; saveButton = save; dirtyBadge = badge;
     if (writer) {
-      revise.after(chapterNote, ...markStepButtons(), addressNotesButton(reader.view));
+      revise.after(button('Add note…', addNote, 'source-only'), ...markStepButtons(), addressNotesButton(reader.view));
       redPenKeys(reader.view);
       mountNoteHint(reader.view, {canAddress: true, ask: () => askShortcut(), revise: () => { void reviseSelection(); }});
-      reader.view.dispatch({effects: StateEffect.appendConfig.of(keymap.of([{key: 'Mod-Alt-m', run: () => { addNote(); return true; }}, {key: 'Mod-Alt-Shift-m', run: () => { void addressNotes(); return true; }}, {key: 'Mod-Shift-j', run: () => { void reviseSelection(); return true; }}]))});
+      installNoteKeys(reader.view, addNote, addressNotes, reviseSelection);
     }
     chapterAddressNotes = async () => {
-      if (chapterEditor !== reader || disposed || selecting || repositoryDetached || structuralBusy || proposalBusy) return;
+      if (chapterEditor !== reader || disposed || selecting || repositoryDetached || operations.busy) return;
       if (dirty) { status.textContent = 'Save the chapter before asking Heinlein to address its notes.'; return; }
       const chapter = currentChapter ?? assembled; const head = reader.view.state.selection.main.head;
       const noted = chapter.parts.filter(part => findAuthorComments(chapter.text.slice(part.from, part.to)).length);
@@ -2820,26 +2058,10 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       await addressNotes();
       if (later && editor && opened?.path === part.document.path) status.textContent += ` ${later} more scene${later === 1 ? '' : 's'} in this chapter ${later === 1 ? 'has' : 'have'} notes. Return to the chapter and choose Address notes again for ${later === 1 ? 'it' : 'them'}.`;
     };
-    saveButton=button('Save chapter',()=>{void saveCurrent();},'primary');dirtyBadge=el('span','Saved on this Mac','badge');dirtyBadge.setAttribute('role','status');toolbar.append(saveButton,dirtyBadge);
-    if(writer)reader.view.dispatch({effects:StateEffect.appendConfig.of(chapterEditExtension(assembled,next=>{
-      writer.changed(next);currentChapter=writer.view();writing.changedChapter(currentChapter.parts.map(part => part.document));edits++;noteEditing();setDirty(true);
-      const epoch=documentEpoch;void writer.stage().then(()=>{if(active(epoch)&&chapterWriter===writer)setDirty(writer.dirty()||saving);}).catch(error=>{if(active(epoch)){writePaused='error';status.textContent=`Chapter recovery could not be kept: ${String(error)}. Keep this window open and retry Save.`;}});
-      draftingQuestions?.stateChanged();scheduleAutosave();
-    },message=>{status.textContent=message;}))});
-    else for(const issue of assembled.recoveryNotices??[])explanation.after(button(`${issue.message} Open ${issue.path}`,()=>{void showDocument(issue.path);}));
-    reader.view.dispatch({effects: StateEffect.appendConfig.of([reviewMarks(),typingChrome.extension])});
+    const sourceHint = explanation.textContent;
     mountDocumentView(toolbar, host, reader.view, () => ({text: reader.text(), ranges: (currentChapter??assembled).parts.map((part,index,parts) => ({from:index?parts[index-1].to:part.from,to:part.to,path:part.document.path}))}), mode => { explanation.textContent = mode === 'reading' ? 'Reading the current chapter. Switch to Source to edit its scenes together.' : sourceHint; });
-    reader.view.contentDOM.setAttribute('aria-label', 'Chapter manuscript');
-    reader.view.contentDOM.setAttribute('aria-readonly', String(!writer));
-    reader.view.contentDOM.tabIndex = 0;
-    reader.view.dispatch({effects: StateEffect.appendConfig.of(EditorView.updateListener.of(update => {
-      if (update.selectionSet) revise.disabled = update.state.selection.ranges.length !== 1 || update.state.selection.main.empty;
-    }))});
-    host.addEventListener('keydown', event => {
-      if ((event.ctrlKey || event.metaKey) && event.altKey && event.key === 'Enter') {event.preventDefault(); void reviseSelection();}
-    });
     async function reviseSelection() {
-      if (refuseReferenceAction() || refuseReadingAction() || chapterEditor !== reader || disposed || selecting || repositoryDetached || structuralBusy || proposalBusy) return;
+      if (refuseReferenceAction() || refuseReadingAction() || chapterEditor !== reader || disposed || selecting || repositoryDetached || operations.busy) return;
       if(dirty){status.textContent='Save the chapter before requesting a source-passage revision.';return;}
       const range = reader.view.state.selection.main;
       const current = () => !disposed && chapterEditor === reader && reader.view.state.selection.ranges.length === 1 && reader.view.state.selection.main.from === range.from && reader.view.state.selection.main.to === range.to;
@@ -2848,7 +2070,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
         const target = chapterSelection(currentChapter??assembled, range.from, range.to);
         if (!await showDocument(target.document.path, false, current)) return;
         // Never replace intervening edits, or guess at repeated passages.
-        if (!editor || opened?.path !== target.document.path || opened.contentHash !== target.document.contentHash || editor.text() !== target.document.text || recoveryPending) {
+        if (!editor || opened?.path !== target.document.path || opened.contentHash !== target.document.contentHash || editor.text() !== target.document.text || docSession.recoveryPending) {
           status.textContent = 'The source scene changed or needs recovery. It is open for inspection; select the passage again before proposing a revision.';
           return;
         }
@@ -2861,7 +2083,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     }
   }
   function showRecoveryReadFailure(doc: Document, error: unknown) {
-    recoveryPending = true;
+    docSession.requireRecovery();
     editor!.setEditable(false); updateSaveState();
     const notice = el('section', '', 'recovery-notice');
     notice.setAttribute('aria-label', 'Recovery unavailable');
@@ -2871,7 +2093,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     status.classList.add('error');
   }
   function showRecoveryChoice(doc: Document, draft: RecoveryDraft, host: HTMLElement) {
-    const epoch = documentEpoch;
+    const epoch = docSession.documentEpoch;
     const differs = draft.baseHash !== doc.contentHash;
     editor!.setEditable(false);
     const notice = el('section', '', 'recovery-notice');
@@ -2884,8 +2106,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     }
     notice.append(button('Restore draft', () => {
       if (!active(epoch)) return;
-      recoveryPending = false; writeBaseHash = draft.baseHash;
-      writePaused = differs ? 'conflict' : null;
+      docSession.restore(draft, differs);
       editor!.setEditable(true); notice.remove();
       editor!.replaceText(draft.text, 'recovery');
       status.textContent = differs ? 'Recovered text restored. The disk version changed; manuscript autosave is paused. Both versions remain available until you resolve the conflict.' : 'Recovered text restored to the editor.';
@@ -2895,7 +2116,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       notice.querySelectorAll('button').forEach(control => { control.disabled = true; });
       void core.discardRecovery(repository!.id, doc.path, draft.id).then(() => {
         if (!active(epoch)) return;
-        recovery = null; recoveryPending = false; editor!.setEditable(true); notice.remove(); updateSaveState();
+        docSession.dismissRecovery(); editor!.setEditable(true); notice.remove(); updateSaveState();
         status.classList.remove('error'); status.textContent = 'Recovery discarded. The file on disk is unchanged.';
       }).catch(error => {
         if (!active(epoch)) return;
@@ -2907,7 +2128,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     status.textContent = 'Choose whether to restore or discard the local recovery draft before editing.';
   }
   async function showManuscript(path: string) {
-    if (structuralBusy) return;
+    if (operations.busy) return;
     const current = generation;
     const request = ++manuscriptRequest;
     try {
@@ -2919,7 +2140,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   }
   function renderManuscript(book: Manuscript) {
     searchScopeRevision++; manuscriptSearch.invalidate();
-    currentBook = book;threadScopeOverride=null;void threadSidebar.refresh();
+    currentBook = book;conversations.reset();void threadSidebar.refresh();
     outline.replaceChildren(el('h3', book.project), el('p', `Manifest order · Schema ${book.schemaVersion}`, 'muted'));
     for (const volume of book.volumes) {
       const group = el('details', '', 'volume');
@@ -2948,7 +2169,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     // Hosts without standalone drafts still restore project sessions.
     queueMicrotask(()=>{if(!repository&&!disposed)void startInitialSession();});
     if (core.onDraftingFilesDropped) void core.onDraftingFilesDropped(selection => {
-      if (disposed || structuralBusy || selecting || !repository) return;
+      if (disposed || operations.busy || selecting || !repository) return;
       void drafting.importExternal(selection);
     }).then(unlisten => { if (disposed) unlisten(); else dropUnlisten = unlisten; }).catch(reportError);
     if (core.onDraftingImportError) void core.onDraftingImportError(message => { if (!disposed) { status.textContent = `Native import failed: ${message}`; status.classList.add('error'); } }).then(unlisten => { if (disposed) unlisten(); else dropErrorUnlisten = unlisten; }).catch(reportError);
@@ -2964,6 +2185,6 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   }
   const unbindPreferences=bindPreferenceStatus(root,settingsNote);
   return { showDirectory, showDocument, showManuscript, selectRepository, saveCurrent,
-    destroy: () => { wordCounts?.destroy();typingChrome.destroy();unbindPreferences();headerMedia?.removeEventListener?.('change',refreshHeaderLayout);appCommands?.destroy();fullScreenControl?.destroy();writingChrome?.destroy();editorCommands?.destroy();navigation.destroy();markdownExport.destroy();bookPublish.destroy();reference.clear();documentTabs.destroy();if(projectPositionTimer)clearTimeout(projectPositionTimer);projectLibrary.destroy();chatRail.destroy();threadSidebar.destroy();mcpAccess.destroy();pillMenus.forEach(menu => menu.destroy());busyObserver.disconnect();repositoryHome.destroy(); standalone?.destroy(); updates.destroy(); github.destroy(); firstStory.destroy(); themeBuilder.destroy(); reviewPanel?.destroy(); chapterEditor?.destroy(); manuscriptSearch.close(); questions?.destroy(); selectionAsk?.destroy(); noteHint?.destroy(); draftingQuestions?.destroy(); proposals.destroy(); drafting.destroy(); dropUnlisten?.(); dropErrorUnlisten?.(); writing.destroy(); disposed = true; cancelAutosave(); cancelSaveNotice(); composing = false; documentEpoch++; editor?.destroy(); closeUnlisten?.(); quitRefusedUnlisten?.(); checkUpdatesUnlisten?.(); root.inert=false; window.removeEventListener('beforeunload', unload); if (zoomKeyHandler) document.removeEventListener('keydown', zoomKeyHandler, true); document.removeEventListener('mousemove', wake); document.removeEventListener('keydown', wakeFromKeys, true); statusQuiet.disconnect(); noticeResize?.disconnect(); if (statusTimer) clearTimeout(statusTimer); palette.close(); helpLayer?.remove(); root.classList.remove('studio', 'typing'); }
+    destroy: () => { wordCounts?.destroy();typingChrome.destroy();unbindPreferences();headerMedia?.removeEventListener?.('change',refreshHeaderLayout);appCommands?.destroy();fullScreenControl?.destroy();writingChrome?.destroy();documentViews.clear();navigation.destroy();markdownExport.destroy();bookPublish.destroy();reference.clear();documentTabs.destroy();projectLifecycle.cancelPosition();projectLibrary.destroy();chatRail.destroy();threadSidebar.destroy();mcpAccess.destroy();pillMenus.forEach(menu => menu.destroy());busyObserver.disconnect();repositoryHome.destroy(); standalone?.destroy(); updates.destroy(); github.destroy(); firstStory.destroy(); themeBuilder.destroy(); reviewPanel?.destroy(); chapterEditor?.destroy(); manuscriptSearch.close(); questions?.destroy(); selectionAsk?.destroy(); noteHint?.destroy(); draftingQuestions?.destroy(); proposals.destroy(); drafting.destroy(); dropUnlisten?.(); dropErrorUnlisten?.(); writing.destroy(); disposed = true; docSession.reset(); composing = false; editor?.destroy(); closeUnlisten?.(); quitRefusedUnlisten?.(); checkUpdatesUnlisten?.(); root.inert=false; window.removeEventListener('beforeunload', unload); if (zoomKeyHandler) document.removeEventListener('keydown', zoomKeyHandler, true); document.removeEventListener('mousemove', wake); document.removeEventListener('keydown', wakeFromKeys, true); statusQuiet.disconnect(); noticeResize?.disconnect(); if (statusTimer) clearTimeout(statusTimer); palette.close(); helpLayer?.remove(); root.classList.remove('studio', 'typing'); }
   };
 }

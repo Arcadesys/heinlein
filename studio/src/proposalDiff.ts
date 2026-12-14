@@ -28,7 +28,7 @@ export function linesDiff(before: string, after: string): Line[] {
   return result;
 }
 
-export function createProposalDiff(before: string, after: string, compact = false): HTMLElement {
+export function createProposalDiff(before: string, after: string, compact = false, focused = false): HTMLElement {
   // A group, not a landmark: one list can show many diffs and landmark names must stay unique.
   const node = document.createElement('div'); node.className = 'proposal-diff'; node.setAttribute('role', 'group'); node.setAttribute('aria-label', 'Specific proposed changes');
   const lines = linesDiff(before, after), ranges: {start: number; end: number}[] = [];
@@ -38,8 +38,8 @@ export function createProposalDiff(before: string, after: string, compact = fals
     if (previous && start <= previous.end) previous.end = Math.max(previous.end, end);
     else ranges.push({start, end});
   }
-  const heading = document.createElement('h3'); heading.textContent = ranges.length ? `${ranges.length} changed ${ranges.length === 1 ? 'passage' : 'passages'}` : 'No text changes'; node.append(heading);
-  if (ranges.length) {
+  const heading = document.createElement('h3'); heading.textContent = ranges.length ? `${ranges.length} changed ${ranges.length === 1 ? 'passage' : 'passages'}` : 'No text changes'; if (!focused || !ranges.length) node.append(heading);
+  if (ranges.length && !focused) {
     const help = document.createElement('p'); help.textContent = 'Red strikethrough: removed text. Green underline: added text. Unchanged passages are omitted; whitespace changes are marked too.'; node.append(help);
   }
   ranges.forEach((range, index) => {
@@ -68,7 +68,11 @@ export function createProposalDiff(before: string, after: string, compact = fals
       }
       const hint = document.createElement('span'); hint.className = 'muted'; hint.textContent = 'Show scene context'; summary.append(hint);
       group.append(summary, comparison);
-    } else group.append(label, comparison);
+    } else {
+      if (focused) comparison.querySelector('.question-diff-legend')?.remove();
+      if (!focused || ranges.length > 1) group.append(label);
+      group.append(comparison);
+    }
     node.append(group);
   });
   return node;

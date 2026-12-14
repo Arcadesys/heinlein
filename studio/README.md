@@ -118,7 +118,7 @@ Native builds require Rust 1.89 or newer for OS-backed file locking.
 
 ## 1.10 release packaging
 
-Heinlein Studio is version **1.14.6**. The independent Python
+Heinlein Studio is version **1.15.0**. The independent Python
 publisher remains at **0.1.0**.
 
 On an Apple Silicon Mac, build the version-pinned app with:
@@ -696,6 +696,18 @@ diff in the usual proposal flow and choose **Accept** or **Reject**. The status
 line says how many notes were addressed. In an assembled chapter, **Address
 notes** opens the source scene under the cursor (or the first scene with notes)
 and tells you how many other scenes still have notes.
+
+## Changes to decide
+
+Use **Changes to decide** to review one passage at a time. **Previous**, **Next**
+and the numbered options let you compare suggestions without selecting or applying
+them. Competing alternatives for the same passage count as one decision. **Accept**
+requests the displayed change. **Decline option** dismisses just that alternative.
+**Keep mine** dismisses the remaining suggestion and leaves your text intact.
+
+**History** includes individual receipts, declined options and outdated changes.
+Check any failed or uncertain result against the saved scene before retrying.
+If a source fails to load, use **Try again** to refresh the incomplete list.
 
 ## Heinlein Review
 

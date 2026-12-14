@@ -1027,16 +1027,38 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     question.focus({preventScroll: true}); void checkStatus();
   }
   return {element,
-    openConversation(thread?:WriterThread) {
-      if(pending||preparing||authBusy||turns.some(t=>t.revision?.busy)){open();status.textContent='Wait for the current request or cancel it before switching threads.';return false;}
-      persist();resetContents();storedKey=null;storageFailed=false;
-      if(thread){
-        const current=hooks.current();if(!current||!thread.storageKey)return false;
-        const saved=loadConversation(thread.storageKey);selectedThread=thread;threadProject=current.projectKey??current.repositoryId;storedKey=thread.storageKey;
-        turns=saved.turns;projectTurns=turns;forgotten=saved.forgotten;question.value=saved.draft;renderTranscript();
-      }else forceNewThread=true;
-      if(!hooks.current()?.canCapture)contextMode='none';
-      open();if(configuration)restoreConversation(configuration);update();return true;
+    openConversation(thread?: WriterThread) {
+      if (disposed) return false;
+      if (pending || preparing || authBusy || turns.some(turn => turn.revision?.busy)) {
+        status.textContent = 'Wait for the current request or cancel it before switching threads.';
+        return false;
+      }
+      const current = hooks.current();
+      if (!current || (thread && !thread.storageKey)) return false;
+      // Read the destination before clearing the previous transcript or unsent draft.
+      persist();
+      if (storageFailed) return false;
+      const saved = thread?.storageKey ? loadConversation(thread.storageKey) : null;
+      if (integrated && session && session !== current.repositoryId) close();
+      resetContents();
+      storedKey = null;
+      storageFailed = false;
+      if (integrated && session === current.repositoryId) sessionPath = current.path;
+      if (thread && saved) {
+        selectedThread = thread;
+        threadProject = current.projectKey ?? current.repositoryId;
+        storedKey = thread.storageKey!;
+        turns = saved.turns;
+        projectTurns = turns;
+        forgotten = saved.forgotten;
+        question.value = saved.draft;
+        renderTranscript();
+      } else forceNewThread = true;
+      if (!current.canCapture) contextMode = 'none';
+      open();
+      if (configuration) restoreConversation(configuration);
+      update();
+      return true;
     },
     open,
     selectionVersion: () => contextVersion,

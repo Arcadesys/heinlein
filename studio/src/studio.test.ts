@@ -123,7 +123,8 @@ describe('read-only Studio', () => {
     const core = bridge(); const pending: Record<string, (value: Awaited<ReturnType<LocalCore['readDocument']>>) => void> = {};
     core.readDocument = vi.fn((_id, path) => new Promise<Awaited<ReturnType<LocalCore['readDocument']>>>(done => { pending[path] = done; }));
     const app = mountStudio(document.body.firstElementChild as HTMLElement, core); await app.selectRepository(async () => session);
-    const old = app.showDocument('old.md'); const newer = app.showDocument('new.md'); await settle();
+    const old = app.showDocument('old.md'); await vi.waitFor(() => expect(pending['old.md']).toBeDefined());
+    const newer = app.showDocument('new.md'); await settle();
     pending['new.md']({path: 'new.md', text: 'NEW', sizeBytes: 3, frontmatter: null, contentHash: 'hash-1', generatedCompatibility: false}); await newer;
     pending['old.md']({path: 'old.md', text: 'OLD', sizeBytes: 3, frontmatter: null, contentHash: 'hash-1', generatedCompatibility: false}); await old;
     expect(document.querySelector('.cm-content')?.textContent).toBe('NEW');
@@ -993,7 +994,7 @@ describe('trusted local proposal review', () => {
     const edit = (text: string) => editor.dispatch({changes: {from: 0, to: editor.state.doc.length, insert: text}, annotations: Transaction.userEvent.of('input.type')});
     return {core, app, editor, edit};
   }
-  async function openReview() { findButton('Changes to decide').click(); await settle(); [...document.querySelectorAll<HTMLButtonElement>('.revisions-dialog .revision-actions button')].find(b=>b.textContent==='Full comparison')!.click(); await settle(); }
+  async function openReview() { findButton('Changes to decide').click(); await settle(); [...document.querySelectorAll<HTMLButtonElement>('.revisions-dialog .revision-entry button')].find(b=>b.textContent==='Full comparison')!.click(); await settle(); }
   it('labels refreshed comparisons and blocks only proposals that need reconciliation', async () => {
     const core = proposalBridge();
     core.listProposals = vi.fn(async () => ({pending: [
@@ -1005,8 +1006,8 @@ describe('trusted local proposal review', () => {
     const entries = [...document.querySelectorAll('.proposal-entry')];
     expect(entries[0].textContent).toContain('your saved edits elsewhere in the scene are preserved');
     expect([...entries[0].querySelectorAll('button')].find(b => b.textContent === 'Full comparison')?.disabled).toBe(false);
-    // Out-of-date proposals move to Done, where they stay readable but cannot be accepted.
-    [...document.querySelectorAll('button')].find(b => b.textContent === 'Done 1')!.click();
+    // Out-of-date proposals move to History, where they stay readable but cannot be accepted.
+    [...document.querySelectorAll('button')].find(b => b.textContent === 'History 1')!.click();
     const stale = document.querySelector('.proposal-entry')!;
     const blocked = [...stale.querySelectorAll('button')].find(b => b.textContent === 'Full comparison');
     expect(stale.textContent).toContain('overlapping edits');
@@ -1065,6 +1066,22 @@ describe('trusted local proposal review', () => {
     const current = EditorView.findFromDOM(document.querySelector('.cm-editor') as HTMLElement)!;
     expect(current.state.doc.toString()).toBe(view.replacementText); expect(document.querySelector('.editor-toolbar .badge')?.textContent).toBe('Saved on this Mac');
     expect(current.contentDOM.getAttribute('contenteditable')).toBe('true'); expect(core.saveDocument).not.toHaveBeenCalled();
+  });
+  it('keeps a replacement writer read-only when recovery appears during proposal refresh', async () => {
+    const {core, editor} = await setup();
+    await openReview();
+    core.readRecovery = vi.fn(async () => ({
+      id: 'pending', path: 'scene.md', baseHash: 'hash-1', text: 'Author recovery', updatedAt: 0,
+    }));
+    findButton('Accept revision').click();
+    await vi.waitFor(() => expect(document.querySelector('.recovery-notice')).not.toBeNull());
+    await settle();
+    const next = EditorView.findFromDOM(document.querySelector('.cm-editor') as HTMLElement)!;
+    expect(next).not.toBe(editor);
+    expect(next.state.readOnly).toBe(true);
+    expect(next.contentDOM.getAttribute('contenteditable')).toBe('false');
+    expect(core.saveDocument).not.toHaveBeenCalled();
+    expect(core.discardRecovery).not.toHaveBeenCalled();
   });
   it('preserves unexpected late editor text instead of replacing it after an apply', async () => {
     const {core, edit, editor} = await setup(); let finish!: (value: {receipt: typeof receipt; warning: null}) => void;

@@ -1,3 +1,5 @@
+import {waiting} from './reviewComparison';
+import {decisionKey, groupDecisions} from './consensus';
 import type {ProposalListing, ProposalReceipt, ProposalSummary, ReviewEdit, ReviewResult} from './localCore';
 import {isNativeOrigin} from './localCore';
 
@@ -14,7 +16,7 @@ export interface Revision {
   refreshed?: boolean;
   proposal?: ProposalSummary;
   receipt?: ProposalReceipt;
-  review?: {reviewId: string; schemaVersion: 1 | 2; edit: ReviewEdit};
+  review?: {reviewId: string; revision?: number; schemaVersion: 1 | 2; edit: ReviewEdit};
 }
 
 export function collectRevisions(listing: ProposalListing, reviews: ReviewResult[]): Revision[] {
@@ -29,8 +31,8 @@ export function collectRevisions(listing: ProposalListing, reviews: ReviewResult
     if ((edit.proposalId && decided.has(edit.proposalId)) || attributed.has(key(review.reviewId, edit.id))) continue;
     rows.push({id: key(review.reviewId, edit.id), path: edit.path, before: edit.original, after: edit.replacement,
       status: edit.status === 'accepted' ? 'applied' : edit.status === 'rejected' ? 'kept'
-        : ['supersededByAuthorChoice', 'blockedByAppliedDecision'].includes(edit.status) ? 'superseded' : edit.sourceStale ? 'outdated' : 'pending',
-      source: 'In-app review', reason: edit.reason, review: {reviewId: review.reviewId, schemaVersion: review.schemaVersion, edit},
+        : !waiting(edit) ? 'superseded' : edit.sourceStale ? 'outdated' : 'pending',
+      source: 'In-app review', reason: edit.reason, review: {reviewId: review.reviewId, revision: review.revision, schemaVersion: review.schemaVersion, edit},
       unavailable: edit.sourceStale ? 'This passage changed outside this review. Request a fresh review for this source.' : null});
   }
   const latest = new Map<string, ProposalSummary>();
@@ -61,3 +63,16 @@ export function collectRevisions(listing: ProposalListing, reviews: ReviewResult
 export const revisionStatus: Record<Revision['status'], string> = {
   pending: 'Pending', applied: 'Applied', kept: 'Kept mine', superseded: 'Superseded', outdated: 'Out of date', satisfied: 'Already in your text', failed: 'Failed', uncertain: 'Needs inspection', reverted: 'Reverted',
 };
+
+/** Only choices are counted. History is a list of records, including failed attempts. */
+export function revisionQueue(rows: Revision[], incomplete: boolean) {
+  const pending = rows.filter(row => row.status === 'pending').sort((a,b) => a.path.localeCompare(b.path));
+  const decisions = groupDecisions(pending, row => row.review
+    ? JSON.stringify([row.review.reviewId, decisionKey(row.review.edit)])
+    : JSON.stringify([row.id]));
+  const history = rows.filter(row => row.status !== 'pending');
+  const attention = history.filter(row => ['failed','uncertain','outdated'].includes(row.status));
+  const status = incomplete ? 'Incomplete results' : attention.length ? `${attention.length} ${attention.length === 1 ? 'record needs' : 'records need'} inspection in History`
+    : decisions.size ? '' : rows.length ? 'All decided' : 'No saved revisions';
+  return {decisions: [...decisions.values()], history, status};
+}
