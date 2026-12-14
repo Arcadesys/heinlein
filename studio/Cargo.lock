@@ -1891,6 +1891,7 @@ dependencies = [
 name = "heinlein-local-mcp"
 version = "1.5.0"
 dependencies = [
+ "drafting-questions",
  "futures",
  "proposal-store",
  "repository-core",

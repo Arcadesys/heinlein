@@ -1,6 +1,7 @@
 # Heinlein local drafting MCP
 
-Local saved manuscript access for an external Codex/Claude MCP client. Fixed CLI
+Local saved manuscript access, and Heinlein's editor swarms, for an external
+Codex/Claude MCP client. Fixed CLI
 selections are read-only by default; Studio's explicit project grant permits
 reads and pending revision proposals. Only the native author review/apply flow
 can change writing. The server has no network listener, model calls, credential
@@ -161,6 +162,8 @@ sandbox the client's other filesystem/shell tools.
 
 ## Workflow
 
+Use **Editor swarms** below to run Studio's reviewers from the client.
+
 1. `list_projects {}` returns one selected project, its opaque `projectId`, and
    `accessMode` (`readOnly` or `readAndPropose`)
 2. `list_scenes {projectId}` returns only selected relative paths/IDs, in launch
@@ -191,6 +194,38 @@ No MCP call reads an unsaved Studio buffer. An external change since the read
 rejects proposal submission; an unobserved edit-and-revert (ABA) is not detectable
 with hashes. Submission cannot freeze future edits. Studio must always revalidate
 at apply time, without silently replacing dirty or intervening work.
+
+## Editor swarms
+
+The same reviewers Studio runs in **Review** (the built-in Mechanical and Story
+and clarity reviewers, plus every custom reviewer the author made in Studio) can
+run as an editor swarm from any connected client. The server still makes no model
+calls: the client runs each editor with its own model and account.
+
+1. `list_editors {}` lists editors with id, name, description, `output`
+   (`notes` or `notes_and_edits`) and `source` (`built-in` or `custom`).
+2. `start_editor_swarm {projectId, sceneId, editorIds?}` reads the scene exactly
+   like `read_scene` (pinning a new snapshot) and returns the text, one `brief`
+   per editor and fixed `orchestration` steps. Leave out `editorIds` for every
+   editor.
+3. The client runs one independent pass per editor (parallel subagents in Claude
+   Code or Codex when available), merges the JSON findings into agreed,
+   alternatives, single and notes, and shows them to the author.
+4. Nothing is applied. With proposal access, the author's picks can go back as
+   one `propose_scene` using the swarm's `snapshotId` and `baseHash`, for review
+   in Studio.
+
+Each brief carries the editor's focus in Studio's exact wording, followed by the
+same protected-style rules (em dashes, deliberate fragments, queer/trans/kink/furry
+content, author comments) and a fixed JSON finding format. A test keeps the
+built-in wording in sync with `drafting-questions`. Both swarm tools are available
+in read-only mode, because they only read.
+
+Studio mode reads custom reviewers from `custom-reviewers` beside the
+`mcp-selection-v1` directory in Studio's app data, on each call, so a reviewer
+made in Studio appears without reconnecting. Invalid, oversized (over 16 KiB),
+symlinked and unknown-field files are skipped. Fixed CLI selections offer the
+built-in editors only.
 
 ## Data and privacy
 
