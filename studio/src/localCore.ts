@@ -192,6 +192,8 @@ export interface LocalCore {
   onQuitRefused?(callback:(message:string)=>void):Promise<()=>void>;
   onCloseRequested(callback: () => void): Promise<() => void>;
   onCheckForUpdates?(callback:()=>void):Promise<()=>void>;
+  /** Clicks in the native menu bar, by command id (see menuCommands.ts). */
+  onMenuCommand?(callback:(id:string)=>void):Promise<()=>void>;
 }
 // Root selection and guarded file writes belong to the native host;
 // no credentials, filesystem handles, or absolute root paths enter the renderer.
@@ -288,6 +290,7 @@ export const localCore: LocalCore = {
   onQuitRefused:callback=>listen<string>('quit-refused',event=>callback(event.payload)),
   onCloseRequested: callback => listen('close-requested', callback),
   onCheckForUpdates:callback=>listen('check-for-updates',callback),
+  onMenuCommand:callback=>listen<string>('menu-command',event=>callback(event.payload)),
   projectRequest:request=>invoke('project_request',{request}),
   mcpRequest:request=>invoke('mcp_access_request',{request}),
   createLocalProject: name => invoke('project_request', {request:{action:'create',name}}),

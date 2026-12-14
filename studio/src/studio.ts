@@ -17,6 +17,7 @@ import {createProjectNavigator, createWorkspaceLayout} from './workspaceLayout';
 import {editorialTabs} from './editorialControls';
 import {readThreads,putThread,sceneThreadScope,groupThreadScope,scopeForReview} from './threadStore';
 import {actionMenu} from './actionMenu';
+import {isMenuCommand,MENU_COMMANDS_OVER_DIALOGS,type MenuCommand} from './menuCommands';
 import {createMarkdownExport} from './markdownExport';
 import {createBookPublish} from './bookPublish';
 import {createWorkspaceTabs} from './workspaceTabs';
@@ -139,6 +140,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   let dirtyBadge: HTMLElement | null = null;
   let quitRefusedUnlisten:(()=>void)|null=null;
   let checkUpdatesUnlisten:(()=>void)|null=null;
+  let menuCommandUnlisten:(()=>void)|null=null;
   let quitInProgress=false;
   let closeUnlisten: (() => void) | null = null;
   let dirtySync = Promise.resolve();
@@ -1424,6 +1426,41 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     } catch { /* typing a family name still works without the list */ }
   }
 
+  // The macOS menu bar runs the same actions as the in-window buttons and shortcuts.
+  function menuNotice(message:string){status.textContent=message;status.classList.remove('error');}
+  function runMenuCommand(id:MenuCommand){
+    if(root.inert)return;
+    const otherDialog=[...document.querySelectorAll('dialog[open]')].some(node=>!node.classList.contains('conversation-rail-dialog')&&!node.classList.contains('navigation-modal'));
+    if((otherDialog||helpLayer)&&!MENU_COMMANDS_OVER_DIALOGS.has(id)){menuNotice('Close the open window first, then choose the menu item again.');return;}
+    writingChrome?.show();
+    const needsProject=(action:()=>void,message='Open a project first.')=>{if(repository&&!standalone?.active)action();else menuNotice(message);};
+    const actions:Record<MenuCommand,()=>void>={
+      'appearance':()=>{if(dialog.open)dialog.close();else void openAppearance();},
+      'new-draft':()=>{if(newDraftButton&&!newDraftButton.disabled)newDraftButton.click();else if(core.createLocalProject)void projectLibrary.create();else menuNotice('New drafts are not available here.');},
+      'projects':()=>{if(projectLibrary.supported)void projectLibrary.open();else void selectRepository(()=>core.pickRepository());},
+      'open-project':()=>{if(!open.disabled)open.click();},
+      'new-project':()=>{if(core.createLocalProject)void projectLibrary.create();else menuNotice('New projects are not available here.');},
+      'project-settings':()=>{if(repository?.projectId&&!standalone?.active)void projectLibrary.settings(repository.projectId);else menuNotice('Open a project first to change its settings.');},
+      'open-github':()=>{void github.open(true);},
+      'github-actions':()=>needsProject(()=>{void github.open();},'Open a project first to use GitHub actions.'),
+      'export-manuscript':()=>{if(repository&&!standalone?.active&&(core.exportManuscript||core.saveMarkdownExport)&&drafting.state?.revision)void markdownExport.open(drafting.state.project,{kind:'project'});else menuNotice('Open a manuscript first to export it.');},
+      'publish-book':()=>{if(canPublish())bookPublish.open(drafting.state!.project);else menuNotice('Open a manuscript first to publish it.');},
+      'reveal-source':()=>{if(repository&&!standalone?.active&&core.revealRepository)void revealSourceFolder();else menuNotice('Open a project first to show its folder.');},
+      'find-in-manuscript':openManuscriptSearch,
+      'toggle-sidebar':()=>{if(palette.isOpen())palette.close();navigation.toggle();},
+      'go-to-scene':()=>openPalette('scenes'),
+      'go-to-file':()=>openPalette('files'),
+      'all-commands':()=>openPalette('commands'),
+      'source-files':()=>needsProject(()=>showNavView('files',true),'Open a project first to see its source files.'),
+      'ask-heinlein':askShortcut,
+      'ai-connections':()=>{if(mcpAccess.supported)void mcpAccess.open();else menuNotice('AI connections are not available here.');},
+      'reviewers':()=>{if(core.listCustomReviewers&&core.saveCustomReviewer)void reviewerManager.open();else menuNotice('Reviewers are not available here.');},
+      'keyboard-shortcuts':()=>toggleHelp(),
+      'first-story':()=>{void firstStory.open();},
+    };
+    actions[id]();
+  }
+
   // Keyboard cheat sheet (Cmd/Ctrl+/ or ?).
   let helpLayer: HTMLElement | null = null; let helpReturn: HTMLElement | null = null;
   function toggleHelp(show = !helpLayer) {
@@ -2175,6 +2212,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     if (core.onDraftingImportError) void core.onDraftingImportError(message => { if (!disposed) { status.textContent = `Native import failed: ${message}`; status.classList.add('error'); } }).then(unlisten => { if (disposed) unlisten(); else dropErrorUnlisten = unlisten; }).catch(reportError);
     if(core.onQuitRefused)void core.onQuitRefused(message=>{root.inert=false;quitInProgress=false;status.textContent=message;}).then(unlisten=>{if(disposed)unlisten();else quitRefusedUnlisten=unlisten;}).catch(reportError);
     if(core.onCheckForUpdates)void core.onCheckForUpdates(()=>{if(!disposed)void updates.checkNow().catch(reportError);}).then(unlisten=>{if(disposed)unlisten();else checkUpdatesUnlisten=unlisten;}).catch(reportError);
+    if(core.onMenuCommand)void core.onMenuCommand(id=>{if(!disposed&&isMenuCommand(id))runMenuCommand(id);}).then(unlisten=>{if(disposed)unlisten();else menuCommandUnlisten=unlisten;}).catch(reportError);
     void core.onCloseRequested(() => {
       void quitSafely().catch(reportError);
     }).then(unlisten => { if (disposed) unlisten(); else closeUnlisten = unlisten; }).catch(reportError);
@@ -2185,6 +2223,6 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   }
   const unbindPreferences=bindPreferenceStatus(root,settingsNote);
   return { showDirectory, showDocument, showManuscript, selectRepository, saveCurrent,
-    destroy: () => { wordCounts?.destroy();typingChrome.destroy();unbindPreferences();headerMedia?.removeEventListener?.('change',refreshHeaderLayout);appCommands?.destroy();fullScreenControl?.destroy();writingChrome?.destroy();documentViews.clear();navigation.destroy();markdownExport.destroy();bookPublish.destroy();reference.clear();documentTabs.destroy();projectLifecycle.cancelPosition();projectLibrary.destroy();chatRail.destroy();threadSidebar.destroy();mcpAccess.destroy();pillMenus.forEach(menu => menu.destroy());busyObserver.disconnect();repositoryHome.destroy(); standalone?.destroy(); updates.destroy(); github.destroy(); firstStory.destroy(); themeBuilder.destroy(); reviewPanel?.destroy(); chapterEditor?.destroy(); manuscriptSearch.close(); questions?.destroy(); selectionAsk?.destroy(); noteHint?.destroy(); draftingQuestions?.destroy(); proposals.destroy(); drafting.destroy(); dropUnlisten?.(); dropErrorUnlisten?.(); writing.destroy(); disposed = true; docSession.reset(); composing = false; editor?.destroy(); closeUnlisten?.(); quitRefusedUnlisten?.(); checkUpdatesUnlisten?.(); root.inert=false; window.removeEventListener('beforeunload', unload); if (zoomKeyHandler) document.removeEventListener('keydown', zoomKeyHandler, true); document.removeEventListener('mousemove', wake); document.removeEventListener('keydown', wakeFromKeys, true); statusQuiet.disconnect(); noticeResize?.disconnect(); if (statusTimer) clearTimeout(statusTimer); palette.close(); helpLayer?.remove(); root.classList.remove('studio', 'typing'); }
+    destroy: () => { wordCounts?.destroy();typingChrome.destroy();unbindPreferences();headerMedia?.removeEventListener?.('change',refreshHeaderLayout);appCommands?.destroy();fullScreenControl?.destroy();writingChrome?.destroy();documentViews.clear();navigation.destroy();markdownExport.destroy();bookPublish.destroy();reference.clear();documentTabs.destroy();projectLifecycle.cancelPosition();projectLibrary.destroy();chatRail.destroy();threadSidebar.destroy();mcpAccess.destroy();pillMenus.forEach(menu => menu.destroy());busyObserver.disconnect();repositoryHome.destroy(); standalone?.destroy(); updates.destroy(); github.destroy(); firstStory.destroy(); themeBuilder.destroy(); reviewPanel?.destroy(); chapterEditor?.destroy(); manuscriptSearch.close(); questions?.destroy(); selectionAsk?.destroy(); noteHint?.destroy(); draftingQuestions?.destroy(); proposals.destroy(); drafting.destroy(); dropUnlisten?.(); dropErrorUnlisten?.(); writing.destroy(); disposed = true; docSession.reset(); composing = false; editor?.destroy(); closeUnlisten?.(); quitRefusedUnlisten?.(); checkUpdatesUnlisten?.();menuCommandUnlisten?.(); root.inert=false; window.removeEventListener('beforeunload', unload); if (zoomKeyHandler) document.removeEventListener('keydown', zoomKeyHandler, true); document.removeEventListener('mousemove', wake); document.removeEventListener('keydown', wakeFromKeys, true); statusQuiet.disconnect(); noticeResize?.disconnect(); if (statusTimer) clearTimeout(statusTimer); palette.close(); helpLayer?.remove(); root.classList.remove('studio', 'typing'); }
   };
 }
