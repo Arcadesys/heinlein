@@ -33,3 +33,13 @@ it('keeps newly written chat discoverable after clearing its previous thread',as
 it('reopens a resolved discussion when the writer sends a new question',async()=>{
  await mount();await ask('First question');const first=readThreads('book')[0];setThreadStatus('book',first.id,'resolved');panel.openConversation({...first,status:'resolved'});await ask('A new question');expect(readThreads('book')[0].status).toBe('open');
 });
+
+it('keeps the unsent question and current transcript when the switch cannot save them first',async()=>{
+ await mount();await ask('First discussion');const first=readThreads('book')[0];panel.openConversation();await ask('Second discussion');
+ const input=panel.element.querySelector<HTMLTextAreaElement>('[aria-label="Your drafting question"]')!;input.value='An unsent follow-up';input.dispatchEvent(new Event('input'));
+ const setItem=vi.spyOn(Storage.prototype,'setItem').mockImplementation(()=>{throw new Error('quota');});
+ try{expect(panel.openConversation(first)).toBe(false);}finally{setItem.mockRestore();}
+ expect(input.value).toBe('An unsent follow-up');
+ const transcript=panel.element.querySelector('.question-transcript')!.textContent;expect(transcript).toContain('Second discussion');expect(transcript).not.toContain('First discussion');
+ expect(panel.element.textContent).toContain('Chat could not be saved on this Mac.');
+});

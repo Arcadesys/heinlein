@@ -1,5 +1,6 @@
 import {createConversationContext} from './conversationContext';
 import {createReviewSources} from './reviewSources';
+import {createReviewPageBridge} from './reviewPageBridge';
 import {planManuscriptRefresh, reconcileManuscript, resolveSplitSections, verifyFileSplit} from './manuscriptRefresh';
 import {button, el} from './studioControls';
 import {createManuscriptOperations} from './manuscriptOperations';
@@ -36,7 +37,7 @@ import { createReviewPanel } from './reviewPanel';
 import { createReviewerManager } from './reviewerEditor';
 import {createDocumentView} from './documentView';
 import {createDocumentNavigation, type LoadedDocument} from './documentNavigation';
-import { computeReviewMarks, createReviewMarkPublisher, reviewMarkExtension, reviewMarksIn, setReviewMarks } from './reviewMarks';
+import { createReviewMarkPublisher, reviewMarkExtension, reviewMarksIn, setReviewMarks } from './reviewMarks';
 import { sceneBreaks } from './sceneNavigator';
 import { rowMenu } from './rowMenu';
 import { createNavigationDrawer } from './navigationDrawer';
@@ -55,7 +56,7 @@ import { aiConnectionReady } from './aiConnection';
 import { openNoteDialog } from './noteDialog';
 import { clearMark, editNote, findAuthorComments, findMarks, gotoMark, insertNote, noteScope, noteTarget, type RedPenMark } from './authorComments';
 import { notesExpanded, redPenOpen, setShowMarkup, showingMarkup, toggleMarginNotes } from './redPen';
-import { createSelectionHint, reviewJump, type SelectionHintAction } from './selectionHint';
+import { createSelectionHint, type SelectionHintAction } from './selectionHint';
 import { createDraftingPanel, REPOSITORY_DRAG_TYPE } from './draftingPanel';
 import { openLibraryReviewPicker } from './libraryReviewPicker';
 import { writingEntries } from './writingEntries';
@@ -848,6 +849,10 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     },
   });
   draftingQuestions.element.id = 'drafting-questions';
+  const reviewPage = createReviewPageBridge(sessionHost, docSession, {
+    writer: () => activeWriter()?.view ?? null, markedView: () => (chapterEditor ?? editor)?.view ?? null,
+    repository: reviewRepository, targets: reviewMarkTargets, showDocument: path => showDocument(path), showSource: () => setDocumentView('source'),
+  });
   reviewPanel = createReviewPanel(core, {
     rail:true,closePane:()=>{chatRail.hide();focusWriterView();},
     reviewChanged:(result,_captured)=>{
@@ -861,43 +866,18 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     approveReview: async (run,guard)=>{reviewApplying=true;let outcome:import('./localCore').ProposalOutcome|null=null;try{await runProposal(async()=>{const problem=guard();if(problem)throw new Error(problem);outcome=await run();if(outcome&&outcome.receipt.status!=='failed')await proposalChanged(outcome.receipt.path);});return outcome;}finally{reviewApplying=false;}},
     openConnection: () => {if(draftingQuestions){chatRail.body.append(draftingQuestions.element);openHeinlein('passage');}},
     announce: text => {status.classList.remove('error'); status.textContent = text;},
-    jumpToEdit: async (input, edit) => {
-      const owns = () => {const session=reviewRepository();return input.repositoryId === session?.id && (!input.projectKey || !session.projectKey || input.projectKey === session.projectKey);};
-      if (!owns() || dirty || selecting || operations.busy || docSession.recoveryPending || (!standalone?.active&&repositoryDetached)) return false;
-      if (!reviewMarkTargets()?.some(target => target.path === edit.path) && !await showDocument(edit.path)) return false;
-      const target = activeWriter()?.view;
-      const targets = reviewMarkTargets();
-      if (!target || !targets || !owns()) return false;
-      const doc = target.state.doc;
-      const mark = (await computeReviewMarks(input, targets)).find(mark => mark.id === edit.id);
-      if (!mark || target !== activeWriter()?.view || target.state.doc !== doc || !owns()) return false;
-      setDocumentView('source');
-      target.dispatch({selection: {anchor: mark.from, head: mark.to}, effects: reviewJump.of(null), scrollIntoView: true});
-      return true;
-    },
+    jumpToEdit: reviewPage.jumpToEdit,
     marksChanged: (input, report) => reviewMarkPublisher.publish(input, report),
-    // Geometry only: reads where a highlight is drawn, never moves the selection or the text.
-    anchorFor: id => {
-      const view = (chapterEditor ?? editor)?.view; const mark = view && reviewMarksIn(view.state).find(mark => mark.id === id);
-      if (!view || !mark) return null;
-      const start = view.coordsAtPos(mark.from, 1), end = view.coordsAtPos(mark.to, -1) ?? start;
-      if (!start || !end) return null;
-      // A highlight wrapping lines points at its first line, where the reader's eye starts.
-      const sameLine = Math.abs(end.top - start.top) < 2;
-      return {left: start.left, right: sameLine ? Math.max(end.right, start.left + 2) : start.left + 2, top: start.top, bottom: sameLine ? end.bottom : start.bottom};
-    },
-    revealSuggestion: id => {
-      const view = (chapterEditor ?? editor)?.view; const mark = view && reviewMarksIn(view.state).find(mark => mark.id === id);
-      if (view && mark) view.dispatch({effects: EditorView.scrollIntoView(mark.from, {y: 'center'})});
-    },
-    suggestionScroller: () => (chapterEditor ?? editor)?.view.scrollDOM ?? null,
+    anchorFor: reviewPage.anchorFor,
+    revealSuggestion: reviewPage.revealSuggestion,
+    suggestionScroller: reviewPage.suggestionScroller,
     focusEditor: () => focusWriterView(),
   });
   libraryReviewEntry.hidden=!reviewPanel.librarySupported;reviewPanel.adoptLibraryEntry(libraryReviewEntry);
   chatRail.body.append(reviewPanel.element);root.append(reviewPanel.activityElement);
 
   const reviewMarkPublisher = createReviewMarkPublisher({view: () => activeWriter()?.view ?? null, targets: reviewMarkTargets,
-    owns: input => {const session=reviewRepository();return input.repositoryId===session?.id&&(!input.projectKey||!session.projectKey||input.projectKey===session.projectKey);}});
+    owns: reviewPage.owns});
   const reviewMarks = () => reviewMarkExtension({open: id => {reviewPanel?.openSuggestion(id);}, invalidated: () => reviewPanel?.marksInvalidated(), keys: {next: formatKeys('⌘⌥]'), previous: formatKeys('⌘⌥['), open: formatKeys('⌘⌥O')}});
   function reviewLibrary() {
     if (!repository || !opened || !editor || !drafting.state?.revision || !reviewPanel?.librarySupported || docSession.recoveryPending || repositoryDetached || operations.busy) return;
