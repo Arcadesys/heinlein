@@ -283,7 +283,7 @@ fn actual_stdio_initialize_list_read_propose_get_and_forbidden_routes() {
         .iter()
         .map(|v| v["name"].as_str().unwrap())
         .collect::<Vec<_>>();
-    assert_eq!(names.len(), 6);
+    assert_eq!(names.len(), 8);
     assert!(!names.contains(&"save_scene"));
     let project = c.tool(3, "list_projects", json!({}))["result"]["structuredContent"]["projects"]
         [0]["projectId"]
@@ -398,7 +398,16 @@ fn readonly_manuscript_over_stdio_has_no_proposal_routes_or_storage() {
         .iter()
         .map(|t| t["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names, ["list_projects", "list_scenes", "read_scene"]);
+    assert_eq!(
+        names,
+        [
+            "list_projects",
+            "list_scenes",
+            "read_scene",
+            "list_editors",
+            "start_editor_swarm"
+        ]
+    );
     let projects = c.tool(3, "list_projects", json!({}))["result"]["structuredContent"].clone();
     assert_eq!(projects["accessMode"], "readOnly");
     let project = projects["projects"][0]["projectId"].clone();
@@ -454,7 +463,7 @@ fn scene_readonly_and_ambiguous_cli_selections() {
             .as_array()
             .unwrap()
             .len(),
-        3
+        5
     );
     c.exited();
     for args in [
@@ -486,7 +495,7 @@ fn manuscript_proposals_require_explicit_storage_and_leave_source_untouched() {
             .as_array()
             .unwrap()
             .len(),
-        6
+        8
     );
     let projects = c.tool(3, "list_projects", json!({}))["result"]["structuredContent"].clone();
     assert_eq!(projects["accessMode"], "readAndPropose");
