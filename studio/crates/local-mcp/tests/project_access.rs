@@ -106,3 +106,48 @@ fn project_access_supports_large_catalogs_and_recovers_after_an_empty_project_ga
     assert_eq!(scenes["scenes"].as_array().unwrap().len(), 129);
     assert!(!scenes.to_string().contains("scene-001.md"));
 }
+
+#[test]
+fn parallel_calls_on_one_studio_connection_queue_instead_of_failing_busy() {
+    let t = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+    let root = t.path().join("project");
+    fs::create_dir(&root).unwrap();
+    for i in 0..6 {
+        fs::write(
+            root.join(format!("scene{i}.md")),
+            format!("Scene {i}—text\n"),
+        )
+        .unwrap();
+    }
+    let repo = Repository::open(&root).unwrap();
+    let selection = t.path().join("selection");
+    SelectionStore::open(&selection)
+        .unwrap()
+        .select_project_checked(&repo, &t.path().join("proposals"), None)
+        .unwrap();
+    let server = LocalMcp::follow_studio(&selection, "Synthetic client".into()).unwrap();
+    let project = repo.project_key();
+    let scenes = server
+        .execute("list_scenes", json!({"projectId":project}))
+        .unwrap()["scenes"]
+        .as_array()
+        .unwrap()
+        .clone();
+    std::thread::scope(|s| {
+        let handles: Vec<_> = scenes
+            .iter()
+            .map(|scene| {
+                let server = server.clone();
+                let args = json!({"projectId":project,"sceneId":scene["sceneId"]});
+                s.spawn(move || server.execute("start_editor_swarm", args))
+            })
+            .collect();
+        for handle in handles {
+            let result = handle.join().unwrap().unwrap();
+            assert!(result["scene"]["text"]
+                .as_str()
+                .unwrap()
+                .starts_with("Scene"));
+        }
+    });
+}
