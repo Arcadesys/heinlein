@@ -1,6 +1,9 @@
 import {StateEffect} from '@codemirror/state';
 import {EditorView} from '@codemirror/view';
 
+/** Selecting a jump target is navigation, not a request for the editing toolbar. */
+export const reviewJump = StateEffect.define<null>();
+
 export interface SelectionHintAction {
   label: string;
   /** Display shortcut, already formatted for this platform, e.g. "⌘J" or "Ctrl+J". */
@@ -45,11 +48,12 @@ export function createSelectionHint(view: EditorView, hooks: SelectionHintHooks)
   document.body.append(element);
 
   let disposed = false; let frame: number | null = null;
+  let navigating = false;
   function hide() { element.hidden = true; }
   function refresh() {
     frame = null; if (disposed) return;
     const range = view.state.selection.main;
-    if (range.empty || view.state.selection.ranges.length !== 1 || view.state.readOnly || !hooks.available() ||
+    if (navigating || range.empty || view.state.selection.ranges.length !== 1 || view.state.readOnly || !hooks.available() ||
       (!view.hasFocus && !element.contains(document.activeElement))) { hide(); return; }
     const anchor = view.coordsAtPos(range.head) ?? view.coordsAtPos(range.anchor);
     const bounds = view.dom.getBoundingClientRect();
@@ -64,16 +68,37 @@ export function createSelectionHint(view: EditorView, hooks: SelectionHintHooks)
     }
     if (rows.every(({node}) => node.hidden)) { hide(); return; }
     element.hidden = false;
-    const box = element.getBoundingClientRect(); const margin = 8;
-    const width = Math.max(box.width, 200), height = Math.max(box.height, 64);
-    const x = Math.max(margin, Math.min(anchor.left, window.innerWidth - width - margin));
-    const above = anchor.top - height - margin;
-    const y = Math.max(margin, Math.min(above >= margin ? above : anchor.bottom + margin, window.innerHeight - height - margin));
-    element.style.left = `${x}px`; element.style.top = `${y}px`;
+    // Leave the document controls and the highlighted lines available at high zoom.
+    // Scroll the menu itself when neither side fits all actions.
+    const margin = 8;
+    const pane = view.dom.closest('.active-document-pane')?.getBoundingClientRect();
+    const top = Math.max(0, pane?.top ?? 0) + margin;
+    const bottom = Math.min(window.innerHeight, pane?.bottom ?? window.innerHeight) - margin;
+    if (anchor.bottom < top - margin || anchor.top > bottom + margin) { hide(); return; }
+    const other = view.coordsAtPos(range.anchor) ?? anchor;
+    let start = Math.min(anchor.top, other.top);
+    let end = Math.max(anchor.bottom, other.bottom);
+    if (Math.max(start - top, bottom - end) < 64 + margin) {
+      // A multi-page selection can occupy the entire viewport. Protect its active end.
+      start = anchor.top;
+      end = anchor.bottom;
+    }
+    const above = start - top - margin;
+    const below = bottom - end - margin;
+    if (Math.max(above, below) < 64) { hide(); return; }
+    element.style.maxHeight = `${Math.max(above, below)}px`;
+    const box = element.getBoundingClientRect();
+    const x = Math.max(margin, Math.min(anchor.left, window.innerWidth - box.width - margin));
+    const y = box.height <= above ? start - box.height - margin : end + margin;
+    element.style.left = `${x}px`;
+    element.style.top = `${y}px`;
   }
   function schedule() { if (!disposed && frame === null) frame = requestAnimationFrame(refresh); }
   view.dispatch({effects: StateEffect.appendConfig.of(EditorView.updateListener.of(update => {
     if (disposed) return;
+    if (update.selectionSet || update.docChanged) {
+      navigating = update.transactions.some(transaction => transaction.effects.some(effect => effect.is(reviewJump)));
+    }
     if (update.selectionSet || update.docChanged || update.focusChanged) { hide(); schedule(); }
   }))});
   const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && !element.hidden) hide(); };

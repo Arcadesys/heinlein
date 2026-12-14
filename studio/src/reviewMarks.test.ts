@@ -227,3 +227,13 @@ describe('review mark lineage proof', () => {
     });
   });
 });
+
+it('preserves both alternative marks but reports one decision for the shared passage', () => {
+  const {view} = open();
+  const publisher = createReviewMarkPublisher({view:()=>view, targets:()=>[target()], owns:()=>true});
+  const report = vi.fn();
+  publisher.publish(input([edit('a','first','left',{conflictGroup:'shared'}),
+    edit('b','first','right',{conflictGroup:'shared'}), edit('c','three','third')]),report);
+  expect(reviewMarksIn(view.state)).toHaveLength(3);
+  expect(report).toHaveBeenCalledWith(2);
+});

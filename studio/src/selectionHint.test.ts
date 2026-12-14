@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createEditor} from './editor';
-import {createSelectionHint} from './selectionHint';
+import {createSelectionHint, reviewJump} from './selectionHint';
 import {findAuthorComments} from './authorComments';
 let editor: ReturnType<typeof createEditor> | undefined;
 let hint: ReturnType<typeof createSelectionHint> | undefined;
@@ -59,4 +59,18 @@ describe('action box on highlighted text', () => {
     editor!.view.dispatch({selection: {anchor: 3}});
     await new Promise(resolve => requestAnimationFrame(() => resolve(null))); expect(hint!.element.hidden).toBe(true);
   });
+});
+
+it('keeps a review jump clear on scroll and offers actions on the next manual selection', async () => {
+  start();
+  const view = editor!.view;
+  view.dispatch({selection:{anchor:0,head:4}, effects:reviewJump.of(null)});
+  window.dispatchEvent(new Event('resize'));
+  hint!.refresh();
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  expect(hint!.element.hidden).toBe(true);
+  expect(view.state.sliceDoc(0,view.state.selection.main.head)).toBe('Rain');
+  view.dispatch({selection:{anchor:0,head:9}});
+  await vi.waitFor(() => expect(hint!.element.hidden).toBe(false));
+  expect(editor!.text()).toBe(source);
 });

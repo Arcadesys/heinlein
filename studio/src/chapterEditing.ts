@@ -30,27 +30,71 @@ export function chapterEditExtension(initial:AssembledChapter,changed:(chapter:A
     catch(error){queueMicrotask(()=>notice(error instanceof Error?error.message:String(error)));return [];}
   }),invertedEffects.of(tr=>tr.docChanged?[restore.of(tr.startState.field(field))]:[]),EditorView.updateListener.of(update=>{if(update.docChanged)changed(update.state.field(field));})];
 }
-/** Per-sheet optimistic writes, with every changed sheet staged before any manuscript write. */
-export function createChapterWriter(core:LocalCore,repositoryId:string,initial:AssembledChapter,onSaved?:(document:Document)=>void) {
-  const baseline=new Map(initial.parts.map(p=>[p.document.path,p.document]));
-  const drafts=new Map<string,RecoveryDraft>();let current=initial;let queue=Promise.resolve();
-  const pending=()=>current.parts.filter(p=>p.document.text!==baseline.get(p.document.path)?.text);
-  const run=<T>(work:()=>Promise<T>)=>{const result=queue.then(work);queue=result.then(()=>{},()=>{});return result;};
-  async function stage(){for(const part of pending()){const base=baseline.get(part.document.path)!;drafts.set(base.path,await core.stageRecovery(repositoryId,base.path,base.contentHash,part.document.text));}
-    for(const [path,draft] of drafts)if(!pending().some(p=>p.document.path===path)){await core.discardRecovery(repositoryId,path,draft.id);drafts.delete(path);}
+/** Stage every changed scene before writing any of the chapter's source files. */
+export function createChapterWriter(core: LocalCore, repositoryId: string, initial: AssembledChapter, onSaved?: (document: Document) => void) {
+  const baseline = new Map(initial.parts.map(part => [part.document.path, part.document]));
+  const drafts = new Map<string, RecoveryDraft>();
+  let current = initial;
+  let queue = Promise.resolve();
+
+  function run<T>(work: () => Promise<T>) {
+    const result = queue.then(work);
+    queue = result.then(() => {}, () => {});
+    return result;
   }
+
+  function pending() {
+    return current.parts.filter(({document}) => document.text !== baseline.get(document.path)?.text);
+  }
+
+  async function discard(path: string) {
+    const draft = drafts.get(path);
+    if (!draft) return;
+    await core.discardRecovery(repositoryId, path, draft.id);
+    drafts.delete(path);
+  }
+
+  async function stage() {
+    // Typing may change any scene during the first await. Keep one snapshot
+    // for recovery, disk checks and writes, including the set of changed paths.
+    const snapshots = pending().map(part => ({...part.document}));
+    const paths = new Set(snapshots.map(doc => doc.path));
+    for (const doc of snapshots) {
+      const base = baseline.get(doc.path)!;
+      drafts.set(doc.path, await core.stageRecovery(repositoryId, doc.path, base.contentHash, doc.text));
+    }
+    for (const path of drafts.keys()) if (!paths.has(path)) await discard(path);
+    return snapshots;
+  }
+
+  async function save() {
+    const snapshots = await stage();
+    for (const doc of snapshots) {
+      const disk = await core.readDocument(repositoryId, doc.path);
+      if (disk.contentHash !== baseline.get(doc.path)!.contentHash)
+        throw Error(`The source scene changed on disk: ${doc.path}. The chapter buffer and recovery drafts are retained.`);
+    }
+    for (const doc of snapshots) {
+      const saved = await core.saveDocument(repositoryId, doc.path, baseline.get(doc.path)!.contentHash, doc.text);
+      baseline.set(doc.path, saved);
+      onSaved?.(saved);
+      await discard(doc.path);
+    }
+    // Edits made during this save need recovery against the new disk hashes.
+    await stage();
+    return pending().length === 0;
+  }
+
   return {
-    changed(value:AssembledChapter){current=value;},
-    view(){return assembleChapter(current.chapter,current.parts.map(p=>({...p.document,contentHash:baseline.get(p.document.path)!.contentHash})));},
-    dirty:()=>pending().length>0,
-    stage:()=>run(stage),
-    save:()=>run(async()=>{
-      await stage();const snapshots=pending().map(p=>({...p.document}));
-      for(const doc of snapshots){const disk=await core.readDocument(repositoryId,doc.path);if(disk.contentHash!==baseline.get(doc.path)!.contentHash)throw Error(`The source scene changed on disk: ${doc.path}. The chapter buffer and recovery drafts are retained.`);}
-      for(const doc of snapshots){const saved=await core.saveDocument(repositoryId,doc.path,baseline.get(doc.path)!.contentHash,doc.text);baseline.set(doc.path,saved);onSaved?.(saved);const draft=drafts.get(doc.path);if(draft){await core.discardRecovery(repositoryId,doc.path,draft.id);drafts.delete(doc.path);}}
-      // Edits made during a save get a recovery draft against the new disk hashes.
-      await stage();return pending().length===0;
-    }),
-    discard:()=>run(async()=>{for(const [path,draft] of drafts){await core.discardRecovery(repositoryId,path,draft.id);drafts.delete(path);}}),
+    changed(value: AssembledChapter) { current = value; },
+    view() {
+      return assembleChapter(current.chapter, current.parts.map(({document}) => ({
+        ...document, contentHash: baseline.get(document.path)!.contentHash,
+      })));
+    },
+    dirty: () => pending().length > 0,
+    stage: () => run(async () => { await stage(); }),
+    save: () => run(save),
+    discard: () => run(async () => { for (const path of drafts.keys()) await discard(path); }),
   };
 }

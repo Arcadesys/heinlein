@@ -1,8 +1,9 @@
+import {checkReviewVersion, confirmReviewChange, decideReview} from './reviewDecisions';
 import {createReviewActivity} from './reviewActivity';
 import {renderMarkdown} from './markdown';
 import type { LocalCore, QuestionStatus, ReviewEdit, ReviewResult, ReviewRequest, ReviewerDefinition, CustomReviewer, ReviewCoverage, ReviewProgress, ProposalOutcome } from './localCore';
 import { createStageStrip } from './stageStrip';
-import { agreementLabel, reviewersOf, consensusSentence, countDecisions, stageOf, summarizeConsensus } from './consensus';
+import { agreementLabel, reviewersOf, consensusSentence, countDecisions, decisionKey, groupDecisions, stageOf, summarizeConsensus } from './consensus';
 import { changedSpan, decisionLabel, invisibleChangeNote, lineageDelta, patchContext, waiting, type PatchContext } from './reviewComparison';
 import type { ReviewMarkInput } from './reviewMarks';
 import { formatKeys } from './shortcuts';
@@ -240,13 +241,17 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
     }
     const suggestionIds = (card: HTMLElement) => card.dataset.findingId ? [card.dataset.findingId] : [...card.querySelectorAll<HTMLElement>('[data-finding-id]')].map(node => node.dataset.findingId!);
     function pendingSuggestionCards() {
-        const pendingEdits = result?.edits.filter(waiting) ?? [];
-        const cardEdit = (card: HTMLElement) => pendingEdits.find(edit => suggestionIds(card).includes(edit.id));
-        const sourceOrder = (path: string) => { const index = scope?.snapshots.findIndex(source => source.path === path) ?? -1; return index < 0 ? Number.MAX_SAFE_INTEGER : index; };
-        return [...edits.querySelectorAll<HTMLElement>('.review-card')].filter(card => cardEdit(card)).sort((a, b) => {
-            const left = cardEdit(a)!, right = cardEdit(b)!;
-            return sourceOrder(left.path) - sourceOrder(right.path) || left.path.localeCompare(right.path) || left.fromUtf8 - right.fromUtf8;
-        });
+        // Resolve each card once. Sorting must not repeatedly scan the review or its DOM.
+        const pendingById = new Map(result?.edits.filter(waiting).map(edit => [edit.id, edit]));
+        const order = new Map(scope?.snapshots.map((source, index) => [source.path, index]));
+        const rank = (edit: ReviewEdit) => order.get(edit.path) ?? Number.MAX_SAFE_INTEGER;
+        const cards: {card: HTMLElement; edit: ReviewEdit}[] = [];
+        for (const card of edits.querySelectorAll<HTMLElement>('.review-card')) {
+            const edit = suggestionIds(card).map(id => pendingById.get(id)).find(value => value !== undefined);
+            if (edit) cards.push({card, edit});
+        }
+        cards.sort(({edit: a}, {edit: b}) => rank(a) - rank(b) || a.path.localeCompare(b.path) || a.fromUtf8 - b.fromUtf8);
+        return cards.map(entry => entry.card);
     }
     function resumeSuggestion(preferredIds: string[], note?: string, warning = false, focusAccept = false) {
         if (!suggestionDialog.open) return false;
@@ -462,7 +467,7 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
     const stages = createStageStrip();
     function updateStages() {
         // Competing alternatives are one decision, so count cards rather than raw edits.
-        const open = summarizeConsensus(result?.edits.filter(waiting) ?? []).total;
+        const open = countDecisions(result?.edits ?? [], waiting).open;
         const now = stageOf({running: Boolean(pending || busy || automaticRunning), hasResult: Boolean(result) && view === 'results', waiting: open});
         stages.set(now, now === 'decide' ? `${open} waiting` : '');
     }
@@ -667,7 +672,7 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
         if (hooks.headerTabs) {hide(); hooks.focusEditor(); return;}
         element.classList.add('review-tucked');
         background.setVisible(false);
-        const count = result?.edits.filter(waiting).length ?? 0;
+        const count = countDecisions(result?.edits ?? [], waiting).open;
         hooks.announce?.(`Heinlein Review stays open${count ? ` with ${count} ${count === 1 ? 'suggestion' : 'suggestions'} waiting` : ''}. Choose Heinlein Review to come back.`);
         hooks.focusEditor();
     }
@@ -832,7 +837,8 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
             const reopen = button('', () => { void reopenSaved(record.reviewId); }, 'review-saved-item');
             reopen.disabled = Boolean(automaticRunning || pending || busy);
             reopen.setAttribute('aria-label', `Reopen saved review ${record.reviewId}`);
-            reopen.append(el('span', [paths, names].filter(Boolean).join(' · ') || 'Saved review', 'review-saved-what'), el('span', `${list.filter(e => !waiting(e)).length} of ${list.length} decided`, 'review-saved-count'));
+            const {decided, total} = countDecisions(list, waiting);
+            reopen.append(el('span', [paths, names].filter(Boolean).join(' · ') || 'Saved review', 'review-saved-what'), el('span', `${decided} of ${total} decided`, 'review-saved-count'));
             if (record.reviewId === result?.reviewId) {
                 reopen.setAttribute('aria-current', 'true');
                 reopen.append(el('span', 'Open', 'review-chip'));
@@ -999,7 +1005,7 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
             showInvalidatedMarks();
             return;
         }
-        const open = shown.edits.filter(waiting).length;
+        const open = countDecisions(shown.edits, waiting).open;
         hooks.marksChanged?.({ repositoryId: within.repositoryId, projectKey: shown.projectKey ?? null, edits: shown.edits, baselineHash: path => shown.workflow?.sources.find(s => s.path === path)?.sourceHash ?? within.snapshots.find(s => s.path === path)?.sourceHash }, marked => {
             if (result !== shown)
                 return;
@@ -1078,21 +1084,14 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
         if (result.edits.length && !listed.length)
             edits.append(el('p', 'Every suggestion is decided. Your choices are recorded under More review actions.', 'review-guidance'));
         const current = hooks.capture();
-        const groups = new Set<string>();
         if (result.schemaVersion === 2 && listed.length) {
             const rank = (edit: ReviewEdit) => edit.conflictGroup ? 1 : reviewersOf(edit).length > 1 ? 0 : 2;
             listed.sort((a, b) => rank(a) - rank(b));
         }
-        for (const edit of listed) {
-            const group = edit.conflictGroup;
-            if (!group) {
-                edits.append(edit.status === 'accepted' ? decidedCard(edit) : card(edit, current));
-                continue;
-            }
-            if (groups.has(group))
-                continue;
-            groups.add(group);
-            edits.append(groupCard(listed.filter(e => e.conflictGroup === group), current));
+        for (const members of groupDecisions(listed, decisionKey).values()) {
+            const edit = members[0];
+            if (edit.conflictGroup) edits.append(groupCard(members, current));
+            else edits.append(edit.status === 'accepted' ? decidedCard(edit) : card(edit, current));
         }
         if (w) {
             const decided = result.edits.filter(e => !waiting(e));
@@ -1197,7 +1196,7 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
         if (!hooks.rail || !hooks.closePane || element.hidden) return;
         hide();
         hooks.closePane();
-        hooks.announce?.(`Review complete. Editors closed. ${plural(result?.edits.filter(waiting).length ?? 0, 'suggestion')} ready in the manuscript. Reopen Editors for the review assessment.`);
+        hooks.announce?.(`Review complete. Editors closed. ${plural(countDecisions(result?.edits ?? [], waiting).open, 'suggestion')} ready in the manuscript. Reopen Editors for the review assessment.`);
     }
     async function submit(continuing = false) {
         if (pending || busy || (!continuing && scopeProblem()) || !ready() || !scope || !core.requestReview)
@@ -1291,9 +1290,9 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
             }
             else if (completed !== undefined && completed !== total)
                 say(`Review incomplete. ${completed} of ${total} calls completed. ${plural(countDecisions(result.edits, waiting).open, 'suggestion')} retained. Check the call details below.`, 'warning');
-            else say(`Review ready. ${plural(result.edits.filter(waiting).length, 'suggestion')} to decide, one at a time.`);
+            else say(`Review ready. ${plural(countDecisions(result.edits, waiting).open, 'suggestion')} to decide, one at a time.`);
             background.finish(requestId, completed !== undefined && completed !== total ? 'attention' : 'complete',
-                completed !== undefined && completed !== total ? `Review incomplete. ${completed} of ${total} calls completed.` : `Review complete. ${plural(result.edits.filter(waiting).length, 'suggestion')} ready.`);
+                completed !== undefined && completed !== total ? `Review incomplete. ${completed} of ${total} calls completed.` : `Review complete. ${plural(countDecisions(result.edits, waiting).open, 'suggestion')} ready.`);
             render();
             // Earlier reviews comes from the host's saved records, so the new one appears there too.
             if (workflowMode)
@@ -1329,8 +1328,7 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
         try {
             const next = await core.getReview(repositoryId, reviewId);
             if (live(token) && result?.reviewId === reviewId && scope?.repositoryId === repositoryId) {
-                if (next.reviewId !== reviewId || (next.revision ?? 0) < (result.revision ?? 0))
-                    throw new Error('The saved review changed identity or moved backwards. Its displayed decisions were preserved.');
+                checkReviewVersion(next, reviewId, result.revision);
                 result = validate(next);
                 if (!quiet) marksInvalidatedByTyping = false;
                 render();
@@ -1431,7 +1429,6 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
         const preferredIds = modalDecision ? [...dialogCards.slice(dialogIndex), ...dialogCards.slice(0, dialogIndex)].flatMap(suggestionIds) : [];
         const token = generation;
         const repositoryId = scope.repositoryId;
-        const reviewId = result.reviewId;
         const editId = editIds[0];
         const guard = () => !live(token) ? 'Review scope changed. Start a new review.' : hooks.unavailable(true);
         const position = Math.max(0, [...edits.querySelectorAll<HTMLElement>('.review-edit')].findIndex(n => n.dataset.findingId === editId));
@@ -1442,62 +1439,25 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
         busy = true;
         update();
         try {
-            if (accept) {
-                const problem = hooks.unavailable(false);
-                if (problem)
-                    throw new Error(problem);
-                if (result.schemaVersion === 2) {
-                    if (!core.approveReviewEdit || !core.getReview)
-                        throw new Error('Native review approval is unavailable.');
-                    const run = () => core.approveReviewEdit!(repositoryId, reviewId, editId);
-                    outcome = hooks.approveReview ? await hooks.approveReview(run, guard) : await run();
-                    if (outcome?.receipt)
-                        receipts.set(editId, outcome.receipt.id);
-                    if (!live(token))
-                        return;
-                    result = validate(await core.getReview(repositoryId, reviewId));
-                }
-                else {
-                    if (!core.prepareReviewEdit || !core.getReview)
-                        throw new Error('Review acceptance is unavailable in this native host.');
-                    const proposal = await core.prepareReviewEdit(repositoryId, reviewId, editId);
-                    if (!live(token))
-                        return;
-                    const stale = guard();
-                    if (stale)
-                        throw new Error(stale);
-                    await hooks.reviewProposal(proposal.proposalId, guard);
-                    if (!live(token))
-                        return;
-                    const next = await core.getReview(repositoryId, reviewId);
-                    if (!live(token))
-                        return;
-                    result = validate(next);
-                }
-            }
-            else {
-                if (!core.rejectReviewEdit)
-                    throw new Error('Review rejection is unavailable in this native host.');
-                // Keep mine on competing alternatives records each one as rejected, one durable call at a time.
-                for (const id of editIds) {
-                    if (result.edits.find(e => e.id === id && !waiting(e)))
-                        continue;
-                    const next = await core.rejectReviewEdit(repositoryId, reviewId, id);
-                    if (!live(token))
-                        return;
-                    result = validate(next);
-                }
-            }
+            const problem = accept && hooks.unavailable(false);
+            if (problem) throw new Error(problem);
+            outcome = await decideReview(core, {
+                repositoryId, review: result, live: () => live(token), guard, validate,
+                updated: record => { result = record; },
+                approveReview: hooks.approveReview, reviewProposal: hooks.reviewProposal,
+            }, editIds, accept);
             if (live(token)) {
+                if (outcome?.receipt.status === 'completed') receipts.set(editId, outcome.receipt.id);
                 render(modalDecision && suggestionDialog.open);
                 const after = result.edits.find(e => e.id === editId);
                 const replaced = result.edits.filter(e => e.status === 'supersededByAuthorChoice' && after?.conflictGroup && e.conflictGroup === after.conflictGroup).length;
                 note = !accept ? `Kept your text. Your manuscript was not changed.${editIds.length > 1 ? ` ${editIds.length} alternatives were dismissed.` : ''} Other suggestions are unchanged.`
                     : after?.status === 'accepted' ? `Applied to ${after.path} after your confirmation.${receipts.has(editId) ? ` Local receipt ${receipts.get(editId)}.` : ''}${replaced ? ` ${replaced} competing ${replaced === 1 ? 'alternative was' : 'alternatives were'} dismissed.` : ''} Other suggestions are unchanged.`
                     : 'Not applied. This suggestion is still waiting for your decision, and your manuscript was not changed by it.';
-                if (outcome?.warning)
-                    note += ` ${outcome.warning}`;
-                failed = Boolean(outcome?.warning);
+                const unconfirmed = outcome && (outcome.receipt.status !== 'completed' || after?.status !== 'accepted');
+                if (unconfirmed) note = 'The change could not be confirmed. Check the scene and History before trying again.';
+                if (outcome?.warning) note += ` ${outcome.warning}`;
+                failed = Boolean(unconfirmed || outcome?.warning);
                 advance = accept && after?.status === 'accepted' && !failed;
             }
         }
@@ -1753,9 +1713,10 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
             say(message(error), 'warning');
     } }
     async function reopenSaved(id: string) { if (busy || pending || automaticRunning || !scope || !core.getReview)
-        return; const token = generation; busy = true; update(); try {
+        return false; const token = generation; busy = true; update(); try {
         const next = await core.getReview(scope.repositoryId, id);
         if (live(token)) {
+            checkReviewVersion(next, id, result?.reviewId === id ? result.revision : undefined);
             result = validate(next);
             recoveryNeeded = false; discardConfirmation.hidden = true;
             recaptureLibrary = null;
@@ -1763,6 +1724,7 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
             render();
             say('Saved review reopened without running reviewers.');
             title.focus();
+            return true;
         }
     }
     catch (error) {
@@ -1774,26 +1736,37 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
             busy = false;
             update();
         }
-    } }
-    async function chooseAlternative(id: string) { if (busy || pending || automaticRunning || !scope || !result || !core.chooseReviewEdit)
-        return; const modalChoice = suggestionDialog.open; const token = generation; const position = Math.max(0, [...edits.querySelectorAll<HTMLElement>('.review-edit')].findIndex(n => n.dataset.findingId === id)); let chosen: string | undefined; let failed = false; busy = true; update(); try {
-        const next = await core.chooseReviewEdit(scope.repositoryId, result.reviewId, id);
-        if (live(token)) {
-            result = validate(next);
-            render(modalChoice && suggestionDialog.open);
+    }
+    return false;
+    }
+    async function chooseAlternative(id: string) {
+        if (busy || pending || automaticRunning || !scope || !result || !core.chooseReviewEdit) return;
+        const modalChoice = suggestionDialog.open;
+        const token = generation;
+        const reviewId = result.reviewId;
+        const position = Math.max(0, [...edits.querySelectorAll<HTMLElement>('.review-edit')].findIndex(n => n.dataset.findingId === id));
+        let chosen: string | undefined;
+        let failed = false;
+        busy = true;
+        update();
+        try {
+            const next = await core.chooseReviewEdit(scope.repositoryId, reviewId, id);
+            if (!live(token)) return;
+            const record = validate(next);
+            confirmReviewChange(record, reviewId, id, 'choose', result.revision);
+            result = record;
             chosen = 'Alternative selected, not applied. Accept it to apply it and dismiss the competing alternatives.';
+        } catch (error) {
+            if (live(token)) { chosen = message(error); failed = true; }
+        } finally {
+            if (live(token)) {
+                render(modalChoice && suggestionDialog.open);
+                busy = false;
+                update();
+                if (!modalChoice || !resumeSuggestion([id], chosen, failed, !failed)) focusCard(position, chosen, failed);
+            }
         }
     }
-    catch (error) {
-        if (live(token)) { chosen = message(error); failed = true; }
-    }
-    finally {
-        if (live(token)) {
-            busy = false;
-            update();
-            if (!modalChoice || !resumeSuggestion([id], chosen, failed, !failed)) focusCard(position, chosen, failed);
-        }
-    } }
     function openScope(override?: ReviewScope, recapture?: () => Promise<CapturedLibraryScope>, automatic = false) {
             if (disposed)
                 return;
@@ -2067,7 +2040,7 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
         update();
     }
     document.addEventListener('pointerdown', outside, true);
-    return { element, async openSaved(id:string) { if(pending||busy||automaticRunning){show();return;} if(!scope)openScope();if(!scope)return;show(false);await reopenSaved(id); }, activityElement: background.element, reviewChapter, recoverOutstanding, show, hide,
+    return { element, async openSaved(id:string) { if(pending||busy||automaticRunning){show();return false;} if(!scope)openScope();if(!scope)return false;show(false);return reopenSaved(id); }, activityElement: background.element, reviewChapter, recoverOutstanding, show, hide,
         documentChanged() { if (pending || result || recoveringStartup) hide(); else clear(); }, visible:()=>!element.hidden&&!element.classList.contains('review-tucked'), open: () => openScope(), librarySupported: workflowMode, openLibrary: (captured: ReviewScope, recapture: () => Promise<CapturedLibraryScope>) => { if (pending) { show(); say('A review is already running. Wait for it or cancel it before starting another.'); return; } if (workflowMode) { clear(); openScope(captured, recapture); } }, clear, stateChanged: update,
         /** Places the host's library picker entry among the scope choices. Its own handler and guards stay with the host. */
         adoptLibraryEntry(node: HTMLElement) {

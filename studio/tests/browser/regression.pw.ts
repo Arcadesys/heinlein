@@ -253,6 +253,69 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await expect(saveState(page)).toHaveAttribute('aria-label','Saved on this Mac');
  });
 
+ test('threads: cancelling a project picker preserves the unsent question and its scene',async({page})=>{
+  await openProject(page);
+  await openScene(page,'Arrival');
+  await page.getByRole('tab',{name:'Threads',exact:true}).click();
+  await drawer(page).getByRole('button',{name:'New chat',exact:true}).click();
+  const question=page.locator('.chat-tab-pane').getByLabel('Your drafting question');
+  const chat=page.getByRole('tab',{name:/^Chat:/});
+  const tabId=await chat.getAttribute('id');
+  await question.fill('What changes at the dock?');
+  await page.evaluate(()=>(window as any).regression.app.selectRepository(async()=>null));
+  await expect(chat).toHaveAttribute('aria-selected','true');
+  expect(await chat.getAttribute('id')).toBe(tabId);
+  await expect(question).toHaveValue('What changes at the dock?');
+  await page.getByRole('tab',{name:'Arrival',exact:true}).click();
+  await expect(editor(page)).toContainText('The ferry');
+  expect(await stored(page)).toBe(opening);
+  expect(await providerCalls(page)).toEqual([]);
+ });
+
+ test('threads: the covered scene keeps its cursor when another scene opens from chat',async({page})=>{
+  await openProject(page);await openScene(page,'Arrival');
+  await editor(page).evaluate(async node=>{
+   const {EditorView}=await import('/node_modules/@codemirror/view/dist/index.js');
+   EditorView.findFromDOM(node)!.dispatch({selection:{anchor:11}});
+  });
+  const switcher=page.getByRole('tablist',{name:'Sidebar shows'});
+  await switcher.getByRole('tab',{name:'Threads'}).click();
+  await drawer(page).getByRole('button',{name:'New chat',exact:true}).click();
+  await expect(page.getByRole('tab',{name:'Chat: New chat'})).toHaveAttribute('aria-selected','true');
+  await switcher.getByRole('tab',{name:'Manuscript'}).click();
+  await openScene(page,'Bridge');
+  await page.getByRole('tab',{name:'Arrival',exact:true}).click();
+  await expect(editor(page)).toContainText('The ferry');
+  expect(await editor(page).evaluate(async node=>{
+   const {EditorView}=await import('/node_modules/@codemirror/view/dist/index.js');
+   return EditorView.findFromDOM(node)!.state.selection.main.head;
+  })).toBe(11);
+  expect(await stored(page)).toBe(opening);
+  expect(await providerCalls(page)).toEqual([]);
+ });
+
+ test('threads: closing a covered scene honours Keep editing',async({page})=>{
+  await openProject(page);await openScene(page,'Arrival');
+  // Keep the autosave deadline from racing the keyboard and pointer actions.
+  await page.clock.install({time:new Date('2026-01-01T12:00:00Z')});
+  await page.clock.pauseAt(new Date('2026-01-01T12:00:01Z'));
+  await typeAtEnd(page,'Unsaved words');
+  await page.getByRole('tab',{name:'Threads',exact:true}).click();
+  await drawer(page).getByRole('button',{name:'New chat',exact:true}).click();
+  await expect(editor(page)).toBeHidden();
+  await page.getByRole('button',{name:'Close scene Arrival',exact:true}).click();
+  await page.getByRole('button',{name:'Keep editing',exact:true}).click();
+  await page.getByRole('tab',{name:'Arrival',exact:true}).click();
+  await expect(editor(page)).toContainText('Unsaved words');
+  await drawer(page).getByRole('button',{name:'New chat',exact:true}).click();
+  await expect(editor(page)).toBeHidden();
+  await page.getByRole('button',{name:'Close scene Arrival',exact:true}).click();
+  await page.getByRole('button',{name:'Discard changes',exact:true}).click();
+  await expect(editor(page)).toHaveCount(0);
+  await expect(page.getByRole('heading',{name:'A quiet place to write'})).toBeFocused();
+  expect(await stored(page)).toBe(opening);
+ });
+
  test('threads: the sidebar switches to Threads, a new chat opens as a full-screen CHAT tab, and the scene tab comes back unchanged',async({page})=>{
   await openProject(page);await openScene(page,'Arrival');
   const switcher=page.getByRole('tablist',{name:'Sidebar shows'});

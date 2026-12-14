@@ -82,6 +82,19 @@ describe('Studio split scene at cursor', () => {
     await vi.waitFor(()=>expect(view().state.doc.toString()).toBe(source.replace(/\r\n/g,'\n')));
     expect(core.undoDraftingChange).toHaveBeenCalledWith('session','undo');expect(document.querySelector('[role=tab][aria-label="notes/second.Markdown · Unavailable"]')).not.toBeNull();
   });
+  it('keeps Read both sections usable after cancelling a folder picker', async () => {
+    const core = await startGeneric();
+    await preview();
+    button('Apply change').click();
+    await vi.waitFor(() => expect(view().state.doc.toString()).toBe('Last line'));
+    const suffix = view();
+    await app!.selectRepository(async () => null);
+    button('Read both sections').click();
+    await vi.waitFor(() => expect(document.querySelector('.reference-source')?.textContent)
+      .toBe(source.slice(0, source.indexOf('Last'))));
+    expect(view()).toBe(suffix);
+    expect(core.saveDocument).not.toHaveBeenCalled();
+  });
   it('generic cancel, invalid sibling name and save failure never prepare a split',async()=>{
     const core=await startGeneric();button('Split scene at cursor').click();button('Cancel').click();expect(core.previewDraftingChange).not.toHaveBeenCalled();
     button('Split scene at cursor').click();const name=document.querySelector<HTMLInputElement>('[aria-label="Split Markdown file at cursor"] input')!;name.value='../outside.md';button('Preview split').click();expect(name.validationMessage).toContain('sibling filename');expect(core.previewDraftingChange).not.toHaveBeenCalled();button('Cancel').click();
@@ -103,6 +116,22 @@ describe('Studio split scene at cursor', () => {
     else if(kind==='recovery'){core.readRecovery.mockResolvedValueOnce({id:'new-recovery',path:'notes/story.Markdown',baseHash:`hash:${source}`,text:'Pending synthetic recovery',updatedAt:0});await app!.showDocument('notes/story.Markdown',true);}
     else{app!.destroy();app=undefined;}
     apply.click();await new Promise(resolve=>setTimeout(resolve,0));expect(core.applyDraftingChange).not.toHaveBeenCalled();expect(core.saveDocument).not.toHaveBeenCalled();
+  });
+  it('retires both tabs when the saved parts no longer match the original file', async () => {
+    const core = await startGeneric();
+    const read = core.readDocument.getMockImplementation()!;
+    core.readDocument.mockImplementation(async (id, path) => {
+      const doc = await read(id, path);
+      return path.endsWith('-continued.Markdown') ? {...doc, text: 'Changed on disk'} : doc;
+    });
+    await preview();
+    button('Apply change').click();
+    await vi.waitFor(() => expect(document.body.textContent).toContain('The saved split changed'));
+    const tabs = [...document.querySelectorAll<HTMLButtonElement>('.document-tabs [role=tab]')];
+    expect(tabs).toHaveLength(2);
+    expect(tabs.every(tab => tab.disabled)).toBe(true);
+    expect(document.querySelector('.markdown-editor')).toBeNull();
+    expect(core.saveDocument).not.toHaveBeenCalled();
   });
   it('generic committed split with unreadable suffix keeps both path tabs unavailable and no old writer',async()=>{
     const core=await startGeneric();const read=core.readDocument.getMockImplementation()!;core.readDocument.mockImplementation(async(id,path)=>{if(path.endsWith('-continued.Markdown'))throw Error('Synthetic suffix unavailable');return read(id,path);});

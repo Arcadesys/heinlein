@@ -2,9 +2,10 @@ import {test,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
 test('unified revisions show exact diffs without reflow and keep both origins in one history', async({page},testInfo)=>{
-  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
+  const errors:string[]=[];page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});page.on('pageerror',error=>errors.push(error.message));
   await page.goto('/tests/browser/revisions.html');
   await expect(page).toHaveTitle('Synthetic unified revisions');
+  await expect(page.locator('vite-error-overlay')).toHaveCount(0);
   const editor=page.locator('.cm-editor');await expect(editor).toBeVisible();
   const before=await editor.boundingBox();
   const sourceBefore=await page.evaluate(()=>(window as any).revisionsFixture.text);
@@ -12,7 +13,7 @@ test('unified revisions show exact diffs without reflow and keep both origins in
   await expect(entry).toBeVisible();await expect(entry.locator('..')).toHaveClass(/status-pill/);
   await entry.click();
   const dialog=page.getByRole('dialog',{name:'Changes to decide',exact:true});await expect(dialog).toBeVisible();
-  await expect(dialog.locator('.revision-entry')).toHaveCount(2);
+  await expect(dialog.getByRole('button',{name:'To decide 2'})).toBeVisible();
   await expect(dialog.getByRole('heading',{name:'Before',exact:true})).toHaveCount(1);
   await expect(dialog.getByRole('heading',{name:'After',exact:true})).toHaveCount(1);
   const removed=dialog.locator('del.question-diff-remove').first(),added=dialog.locator('ins.question-diff-add').first();
@@ -26,17 +27,52 @@ test('unified revisions show exact diffs without reflow and keep both origins in
   expect((await new AxeBuilder({page}).include('.revisions-dialog').analyze()).violations).toEqual([]);
   await page.screenshot({path:`/tmp/heinlein-revisions-${testInfo.project.name}.png`});
   const inApp=dialog.locator('.revision-entry[data-source="review"]');
-  await inApp.locator('.revision-toggle').click();
+  await expect(inApp.getByRole('button',{name:'Accept',exact:true})).toBeInViewport({ratio:1});
+  await expect(inApp.getByRole('button',{name:'Keep mine'})).toBeInViewport({ratio:1});
+  await dialog.getByRole('button',{name:'Next',exact:true}).press('Enter');
+  await expect(dialog.locator('.revision-location')).toBeFocused();
+  await expect(dialog.locator('[data-source="external"]')).toBeVisible();
+  await dialog.getByRole('button',{name:'Previous'}).press('Enter');
+  await expect(dialog.locator('.revision-location')).toBeFocused();
   await inApp.getByRole('button',{name:'Keep mine',exact:true}).click();await expect(dialog.locator('.revision-entry')).toHaveCount(1);
-  await dialog.getByRole('button',{name:/^Done/}).click();await expect(dialog.locator('.revision-entry')).toHaveCount(2);
+  await expect(dialog.locator('.revision-location')).toBeFocused();
+  await dialog.getByRole('button',{name:/^History/}).click();await expect(dialog.locator('.revision-entry')).toHaveCount(2);
   await expect(dialog.locator('del.question-diff-remove').filter({hasText:'waited'})).toBeVisible();
   await dialog.getByRole('button',{name:/^To decide/}).click();await dialog.getByRole('button',{name:'Accept',exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>(window as any).revisionsFixture.text)).toBe(sourceBefore.replace('tapped','drummed'));
   await expect(page.getByRole('dialog',{name:'Review whole-scene proposal',exact:true})).not.toBeVisible();
   await expect(dialog).toBeVisible();
 await expect(dialog.locator('.revision-next')).toContainText('Your text is updated');
-  await dialog.getByRole('button',{name:/^Done/}).click();
+  await dialog.getByRole('button',{name:/^History/}).click();
   await expect(dialog.locator('.revision-entry')).toHaveCount(3);await expect(dialog.locator('[data-status="applied"]')).toHaveCount(2);
   await expect(dialog.locator('[data-status="kept"]')).toHaveCount(1);
   expect(errors).toEqual([]);
+});
+
+for (const zoom of [200,300]) test(`revision comparison remains readable at ${zoom}%`, async ({page}, testInfo) => {
+  await page.goto('/tests/browser/revisions.html');
+  await page.locator('.revisions-entry').waitFor();
+  await page.evaluate(value => { document.documentElement.dataset.zoom = String(value); }, zoom);
+  const editor = page.locator('.cm-editor');
+  const before = await editor.boundingBox();
+  await page.locator('.revisions-entry').click();
+  const dialog = page.locator('.revisions-dialog');
+  await expect(dialog).toBeVisible();
+  expect(await dialog.evaluate(e => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+  for (const selector of ['del', 'ins', '.revision-actions .primary', '.revision-nav button:last-child']) {
+    const target = dialog.locator(selector).first();
+    await target.scrollIntoViewIfNeeded();
+    await expect(target).toBeInViewport();
+    expect(await target.evaluate(e => e.closest('.revision-passage')?.clientHeight !== 0)).toBe(true);
+  }
+  await dialog.getByRole('button',{name:'Next',exact:true}).press('Enter');
+  const focus = dialog.locator('.revision-location:focus, .revision-current del:focus');
+  await expect(focus).toHaveCount(1);
+  await expect(focus).toBeInViewport();
+  await expect(dialog.locator('del').first()).toBeInViewport();
+  await page.screenshot({path:`/tmp/heinlein-revisions-${testInfo.project.name}-${zoom}.png`});
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  expect(await editor.boundingBox()).toEqual(before);
+  expect(await page.evaluate(() => (window as any).revisionsFixture.calls)).toEqual([]);
 });

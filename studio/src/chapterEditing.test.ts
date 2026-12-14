@@ -55,3 +55,29 @@ it('reports exact successful saves before cleanup errors, never newer typing or 
  f.mock.discardRecovery.mockRejectedValueOnce(Error('Cleanup failed'));await expect(writer.save()).rejects.toThrow('Cleanup failed');expect(saved).toHaveBeenCalledOnce();expect(saved.mock.calls[0][0]).toEqual(f.disk.get('one.md'));
  const before=writer.view(),next=editChapter(before,[{from:0,to:5,insert:'Newer unsaved'}]);writer.changed(next);expect(saved.mock.calls[0][0].text).not.toContain('Newer unsaved');
 });
+
+it('writes only the staged snapshot when another scene changes during recovery staging', async () => {
+  const f = bridge();
+  const writer = createChapterWriter(f.core, 'repo', initial());
+  const before = editChapter(initial(), [{from: 0, to: 4, insert: 'Early'}]);
+  writer.changed(before);
+  const stage = f.mock.stageRecovery.getMockImplementation()!;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  f.mock.stageRecovery.mockImplementationOnce(async (...args) => {
+    await gate;
+    return stage(...args);
+  });
+  const saving = writer.save();
+  await vi.waitFor(() => expect(f.mock.stageRecovery).toHaveBeenCalledOnce());
+  const at = before.parts[1].from;
+  writer.changed(editChapter(before, [{from: at, to: at + 4, insert: 'Later'}]));
+  release();
+  expect(await saving).toBe(false);
+  expect(f.disk.get('one.md')?.text).toBe(first.replace('Same', 'Early'));
+  expect(f.disk.get('two.md')?.text).toBe(second);
+  expect(f.drafts.get('two.md')).toMatchObject({text: second.replace('Same', 'Later'), baseHash: 'hash:' + second});
+  expect(await writer.save()).toBe(true);
+  expect(f.disk.get('two.md')?.text).toBe(second.replace('Same', 'Later'));
+  expect(f.drafts.size).toBe(0);
+});

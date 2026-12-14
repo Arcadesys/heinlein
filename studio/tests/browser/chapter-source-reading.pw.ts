@@ -25,6 +25,35 @@ test('chapter revision reveals a scene left in Reading and keeps its exact selec
     if (from < 0) throw Error('Synthetic chapter target missing');
     view.dispatch({selection: {anchor: from, head: from + 5}, scrollIntoView: true});view.focus();
   });
+  const hint = page.getByRole('toolbar', {name: 'Actions for the highlighted text'});
+  if (high) {
+    // The zoomed pane can have less than one button's height beside the selection.
+    // The toolbar must never block access to the document menu or the selected words.
+    const actions = page.getByRole('button', {name:'Document actions', exact:true});
+    await expect(actions).toBeVisible();
+    await expect.poll(() => actions.evaluate(button => {
+      const rect = button.getBoundingClientRect();
+      const view = (window as any).readingFixture.view();
+      const selection = view.state.selection.main;
+      const start = view.coordsAtPos(selection.from), end = view.coordsAtPos(selection.to);
+      return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)) &&
+        view.contentDOM.contains(document.elementFromPoint((start.left + end.right) / 2, (start.top + end.bottom) / 2));
+    })).toBe(true);
+  } else {
+    await expect(hint).toBeVisible();
+    await expect.poll(() => hint.evaluate(element => {
+      const menu = element.getBoundingClientRect();
+      const pane = document.querySelector('.active-document-pane')!.getBoundingClientRect();
+      const view = (window as any).readingFixture.view();
+      const range = view.state.selection.main;
+      const start = view.coordsAtPos(range.from), end = view.coordsAtPos(range.to);
+      return {
+        inside: menu.top >= pane.top && menu.bottom <= pane.bottom + 1 && menu.left >= 0 && menu.right <= innerWidth,
+        clear: menu.bottom <= start.top || menu.top >= end.bottom,
+        fits: element.scrollWidth <= element.clientWidth + 1,
+      };
+    })).toEqual({inside: true, clear: true, fits: true});
+  }
   if(!await page.getByRole('button',{name: 'Editing chapter actions', exact: true}).isVisible())await page.getByRole('button',{name:'Document actions',exact:true}).click();await page.getByRole('button',{name: 'Editing chapter actions', exact: true}).click();
   const revise = page.getByRole('button', {name: 'Revise', exact: true});
   await revise.focus();await revise.scrollIntoViewIfNeeded();

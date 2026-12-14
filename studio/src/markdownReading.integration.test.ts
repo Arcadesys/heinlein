@@ -61,14 +61,16 @@ describe('Source and Reading in one writer', () => {
     expect(view().state.selection.main.anchor).toBe(9);
     expect(view().state.selection.main.head).toBe(12);
   });
-  it('remembers the Source position, not the reader, when leaving and returning to a tab in Reading', async () => {
+  it('remembers independent Source and Reading positions when leaving and returning to a tab in Reading', async () => {
     await start(bridge());
     view().dispatch({selection: {anchor: 9}});
     view().scrollDOM.scrollTop = 120;
     toggle('Reading').click();
+    view().scrollDOM.scrollTop = 999;
     await app.showDocument('b.md');
     tab('a.md').click();
     await vi.waitFor(() => expect(toggle('Reading').getAttribute('aria-pressed')).toBe('true'));
+    expect(view().scrollDOM.scrollTop).toBe(999);
     toggle('Source').click();
     expect(view().state.selection.main.anchor).toBe(9);
     expect(view().scrollDOM.scrollTop).toBe(120);

@@ -697,6 +697,18 @@ line says how many notes were addressed. In an assembled chapter, **Address
 notes** opens the source scene under the cursor (or the first scene with notes)
 and tells you how many other scenes still have notes.
 
+## Changes to decide
+
+Use **Changes to decide** to review one passage at a time. **Previous**, **Next**
+and the numbered options let you compare suggestions without selecting or applying
+them. Competing alternatives for the same passage count as one decision. **Accept**
+requests the displayed change. **Decline option** dismisses just that alternative.
+**Keep mine** dismisses the remaining suggestion and leaves your text intact.
+
+**History** includes individual receipts, declined options and outdated changes.
+Check any failed or uncertain result against the saved scene before retrying.
+If a source fails to load, use **Try again** to refresh the incomplete list.
+
 ## Heinlein Review
 
 Choose **Heinlein Review** in a source scene or mapped assembled chapter. Choose

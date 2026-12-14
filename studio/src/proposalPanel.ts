@@ -1,14 +1,11 @@
-import type { LocalCore, ProposalReview, ProposalReceipt, RepositorySession } from './localCore';
+import {confirmReviewChange} from './reviewDecisions';
+import type { LocalCore, ProposalReview, ProposalReceipt, RepositorySession, ReviewResult } from './localCore';
 import { isNativeOrigin, originProvider } from './localCore';
 import {createProposalDiff} from './proposalDiff';
-import {collectRevisions, revisionStatus, type Revision} from './revisions';
+import {collectRevisions, revisionQueue, revisionStatus, type Revision} from './revisions';
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className = ''): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag); node.textContent = text; node.className = className; return node;
-}
-function button(label: string, action: () => void, className = '') {
-  const node = el('button', label, className); node.type = 'button'; node.addEventListener('click', action); return node;
-}
+import {button, el} from './studioControls';
+
 interface Hooks {
   root: HTMLElement;
   repository(): RepositorySession | null;
@@ -26,15 +23,14 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
   let version = 0;
   let disposed = false;
   let loading = false;
-  let filter: 'all' | 'pending' | 'history' = 'all';
   let query = '';
   let progressNote = '';
   let progressError = false;
   // The status bar sits behind the Revisions dialog, so the last outcome is repeated inside it.
   let lastReport: {message: string; error: boolean} | null = null;
   const say = (message: string, error = false) => { lastReport = {message, error}; hooks.report(message, error); };
-  function remove(node: HTMLDialogElement) { dialogs.delete(node); node.remove(); }
-  function clear() { version++; loading = false; for (const cancel of [...dialogs.values()]) cancel(); }
+  function remove(node: HTMLDialogElement) { dialogs.delete(node); if (node.open) node.close?.(); node.remove(); }
+  function clear() { version++; query = progressNote = progressUndo = ""; progressError = false; loading = false; for (const cancel of [...dialogs.values()]) cancel(); }
   function dialog(title: string) {
     const node = el('dialog', '', 'appearance-dialog proposal-dialog'); node.setAttribute('aria-label', title); node.append(el('h2', title)); return node;
   }
@@ -95,7 +91,11 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
         if (disposed || current !== version || repositoryId !== hooks.repository()?.id) return;
         if (!outcome) { say('Native confirmation canceled. The manuscript was not changed.'); return; }
         if (outcome.receipt.status !== 'failed') await hooks.changed(outcome.receipt.path);
-        say(outcome.warning ?? `${kind === 'revert' ? 'Proposal reverted' : 'Proposal applied'} to ${outcome.receipt.path}. An attributed local receipt has been kept.`, outcome.receipt.status !== 'completed');
+        const completed = outcome.receipt.status === 'completed';
+        const result = completed
+          ? `${kind === 'revert' ? 'Proposal reverted' : 'Proposal applied'} to ${outcome.receipt.path}. An attributed local receipt has been kept.`
+          : `The change could not be confirmed. Check History and ${outcome.receipt.path} before trying again.`;
+        say(outcome.warning ?? result, !completed);
         applied = !outcome.warning && outcome.receipt.status === 'completed';
         if(kind==='apply'&&!outcome.warning&&outcome.receipt.status==='completed'){lastApplied={receiptId:outcome.receipt.revertAvailable?outcome.receipt.id:'',path:outcome.receipt.path};if(outcome.receipt.revertAvailable)hooks.applied?.(outcome.receipt.id);}
       } catch (error) {
@@ -115,24 +115,40 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
       el('p', `Author action: ${receipt.kind === 'reject' ? 'Studio explicit rejection' : receipt.authorAction === 'studioAuthorAccept' ? 'Studio Accept' : 'Studio native confirmation'} · Receipt: ${receipt.id}`), el('p', `Proposal: ${receipt.proposalId}`),
       el('p', `Base: ${receipt.baseHash}`, 'path'), el('p', `Replacement: ${receipt.replacementHash}`, 'path'), el('p', `Diff: ${receipt.diffHash}`, 'path'));
     if (receipt.parentReceiptId) metadata.append(el('p', `Reverts receipt: ${receipt.parentReceiptId}`));
+    metadata.append(el('p', 'These local records are not an authenticated revision ledger.'));
     item.append(metadata);
     if (receipt.message) item.append(el('p', receipt.message, receipt.status === 'completed' ? 'muted' : 'drafting-warning'));
     if (receipt.revertAvailable) item.append(button('Review revert', () => { remove(node); void change(receipt.id, 'revert'); }));
     return item;
   }
-  type Tab = 'decide' | 'done';
-  let tab: Tab = 'decide';
   let progressUndo = '';
   let lastApplied: {receiptId: string; path: string} | null = null;
-  const snippet = (text: string, max = 90) => { const one = text.replace(/\s+/g, ' ').trim(); return one.length > max ? `${one.slice(0, max - 1)}…` : one; };
   const sourceKind = (r: Revision) => r.review ? 'review' : r.proposal?.origin.kind === 'localMcp' ? 'external' : 'suggestion';
   function who(r: Revision) {
     const named = r.review?.edit.provenance?.map(p => p.displayName).filter(Boolean) ?? [];
     if (named.length) return [...new Set(named)].join(', ');
     if (r.review) return 'Heinlein review';
+    if (r.receipt) return r.source;
     return r.proposal?.origin.kind === 'localMcp' ? (r.proposal.origin.clientLabel || 'External suggestion') : 'Heinlein suggestion';
   }
-  async function open() {
+  function focusDecision(node: HTMLDialogElement) {
+    const heading = node.querySelector<HTMLElement>('.revision-location');
+    const target = heading ?? node.querySelector<HTMLElement>('.revision-filters button:last-child');
+    target?.focus({preventScroll: true});
+    if (node.scrollHeight > node.clientHeight) target?.scrollIntoView?.({block:'start'});
+    // Large type or a long unchanged lead-in can put the actual edit below the fold.
+    const change = node.querySelector<HTMLElement>('.revision-current :is(del,ins)');
+    if (!heading || !change) return;
+    const bounds = node.getBoundingClientRect();
+    const passage = change.closest('.revision-passage')!.getBoundingClientRect();
+    const firstLine = change.getClientRects?.()[0];
+    if (firstLine && firstLine.bottom > Math.min(bounds.bottom, passage.bottom)) {
+      change.tabIndex = -1;
+      change.focus({preventScroll: true});
+      change.scrollIntoView?.({block:'center'});
+    }
+  }
+  async function open(position = 0) {
     if (!supported || !hooks.repository() || disposed || loading || dialogs.size) return;
     loading = true; const current = version; const repositoryId = hooks.repository()!.id;
     try {
@@ -149,11 +165,12 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
       const count = el('p', '', 'revision-count'); count.setAttribute('role', 'status');
       const search = el('input'); search.type = 'search'; search.placeholder = 'Find a scene or phrase'; search.value = query; search.setAttribute('aria-label', 'Find revisions');
       search.hidden = !query;
-      const searchToggle = button('Search', () => { search.hidden = !search.hidden; if (!search.hidden) search.focus(); });
+      const searchToggle = button('Search', () => { search.hidden = !search.hidden; if (!search.hidden) search.focus(); else { query = search.value = ''; render(); } });
       searchToggle.setAttribute('aria-label', 'Search revisions');
       const toolbar = el('div', '', 'revision-toolbar');
-      toolbar.append(count, searchToggle, button('Close', close));
+      toolbar.append(node.querySelector('h2')!, searchToggle, button('Close', close));
       node.append(toolbar, search);
+      const incomplete = proposalResult.status === 'rejected' || reviewResult.status === 'rejected';
       const progress = el('div', '', 'revision-next'); progress.setAttribute('role', 'status');
       if (progressNote) {
         progress.append(el('span', progressNote));
@@ -170,79 +187,100 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
       }
       if (proposalResult.status === 'rejected') loadFailure('External proposals and revision history could not be loaded.', proposalResult.reason);
       if (reviewResult.status === 'rejected') loadFailure('Saved in-app reviews could not be loaded.', reviewResult.reason);
-      const tabs = el('div', '', 'revision-filters'); tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', 'Filter revisions');
+      const tabs = el('div', '', 'revision-filters');
       const content = el('div', '', 'revision-list');
-      const footer = el('div', '', 'revision-progress');
-      const tabButtons = (['decide', 'done'] as const).map(value => {
-        const control = button('', () => { tab = value; openId = null; render(); });
-        tabs.append(control); return {value, control};
-      });
-      search.addEventListener('input', () => {query = search.value; openId = null; render();});
-      let openId: string | null = null;
-      function render() {
-        const pending = revisions.filter(r => r.status === 'pending');
-        const done = revisions.filter(r => r.status !== 'pending');
-        tabButtons.forEach(({value, control}) => {
-          control.textContent = `${value === 'decide' ? 'To decide' : 'Done'} ${value === 'decide' ? pending.length : done.length}`;
-          control.setAttribute('aria-pressed', String(value === tab));
-        });
-        const match = (r: Revision) => [r.path, r.reason, r.before, r.after, who(r)].join('\n').toLocaleLowerCase().includes(query.toLocaleLowerCase());
-        const shown = (tab === 'decide' ? pending : done).filter(match);
-        node.dataset.pending = String(pending.length);
-        const scenes = new Set(pending.map(r => r.path)).size;
-        count.textContent = !revisions.length ? 'No saved revisions' : pending.length ? `${pending.length} to decide in ${scenes} ${scenes === 1 ? 'scene' : 'scenes'}` : 'All decided';
-        footer.replaceChildren();
-        if (revisions.length) {
-          const bar = el('div', '', 'revision-bar'); const fill = el('div'); fill.style.width = `${Math.round(100 * done.length / revisions.length)}%`; bar.append(fill);
-          footer.append(bar, el('span', `${done.length} of ${revisions.length} decided`));
-        }
-        content.replaceChildren();
-        if (!shown.length) content.append(el('p', query ? 'No revisions match your search.' : tab === 'decide' ? (revisions.length ? 'Nothing left to decide.' : 'No revisions yet. When Heinlein suggests an edit to your writing, it waits here until you accept or reject it. Nothing changes without you.') : 'Nothing decided yet. Edits you accept or reject are listed here.', 'muted'));
-        if (tab === 'decide') {
-          shown.sort((a, b) => a.path.localeCompare(b.path));
-          if (!openId || !shown.some(r => r.id === openId)) openId = shown[0]?.id ?? null;
-          let group: HTMLElement | null = null, last = '';
-          for (const revision of shown) {
-            if (revision.path !== last) {
-              last = revision.path;
-              const n = shown.filter(r => r.path === last).length;
-              group = el('section', '', 'revision-group');
-              group.append(el('h3', `${last} · ${n} to decide`, 'path'));
-              content.append(group);
-            }
-            const item = revisionItem(revision, node, render, revision.id === openId, () => { openId = openId === revision.id ? null : revision.id; render(); });
-            group!.append(item);
-          }
-        } else for (const revision of shown) content.append(revisionItem(revision, node, render, true));
+      const nav = el('div', '', 'revision-nav');
+      const previous = button('Previous', () => move(-1));
+      const next = button('Next', () => move(1));
+      nav.append(previous, next);
+      let history = !revisions.some(r => r.status === 'pending') && revisions.length > 0;
+      const decide = button('', () => { history = false; position = 0; render(); });
+      const records = button('', () => { history = true; render(); });
+      tabs.append(decide, records);
+      node.append(tabs, count, content, nav);
+      function move(delta: number) {
+        position += delta;
+        render();
+        focusDecision(node);
       }
-      if (!revisions.some(r => r.status === 'pending') && revisions.length) tab = 'done';
-      node.append(tabs, content, footer, el('p', 'Revision records retain local decisions, not an authenticated revision ledger.', 'muted')); render();
+      search.addEventListener('input', () => { query = search.value; position = 0; render(); });
+      function refreshRows(record?: ReviewResult) {
+        if (record) {
+          // Rejecting an option may split one group or leave a single independent suggestion.
+          const updated = new Map(collectRevisions(listing, [record]).filter(row => row.review).map(row => [row.id, row]));
+          for (const [index, row] of revisions.entries()) {
+            const replacement = updated.get(row.id);
+            if (row.review?.reviewId === record.reviewId && replacement) revisions[index] = replacement;
+          }
+        }
+        render();
+        if (!history) focusDecision(node);
+      }
+      function render() {
+        const {decisions, history: entries, status} = revisionQueue(revisions, incomplete);
+        decide.textContent = `To decide ${decisions.length}`;
+        records.textContent = `History ${entries.length}`;
+        decide.setAttribute('aria-pressed', String(!history));
+        records.setAttribute('aria-pressed', String(history));
+        const match = (r: Revision) => !query || [r.path, r.reason, r.before, r.after, who(r)].join('\n').toLocaleLowerCase().includes(query.toLocaleLowerCase());
+        const shown = decisions.filter(group => group.some(match));
+        position = Math.min(position, Math.max(0, shown.length - 1));
+        previous.disabled = position === 0;
+        next.disabled = position >= shown.length - 1;
+        nav.hidden = history || shown.length < 2;
+        count.textContent = status;
+        count.hidden = !status;
+        content.replaceChildren();
+        content.scrollTop = 0;
+        if (history) {
+          for (const row of entries.filter(match)) content.append(revisionItem(row, node, refreshRows, position));
+        } else if (shown.length) {
+          const group = shown[position];
+          const location = el('h3', `${position + 1} of ${shown.length} · ${group[0].path}`, 'revision-location');
+          location.tabIndex = -1;
+          content.append(location);
+          const options = el('div', '', 'revision-options');
+          const slot = el('div', '', 'revision-current');
+          function showChoice(index: number) {
+            [...options.children].forEach((b,i) => b.setAttribute('aria-pressed', String(i === index)));
+            const current = revisionItem(group[index], node, refreshRows, position, group.length > 1);
+            slot.replaceChildren(current);
+          }
+          if (group.length > 1) {
+            group.forEach((_,i) => options.append(button(`Option ${i+1}`, () => showChoice(i))));
+            content.append(options);
+          }
+          content.append(slot);
+          showChoice(0);
+        }
+        if (!content.childElementCount && !incomplete) content.append(el('p', query ? 'No revisions match your search.'
+          : history ? 'No history yet.' : entries.length ? 'No pending suggestions.' : 'Suggestions will appear here for your approval.'));
+      }
+      render();
       display(node, close);
+      if (!incomplete && !progress.textContent && node.scrollHeight > node.clientHeight) focusDecision(node);
     } catch (error) { hooks.report(`Changes to decide could not be loaded: ${String(error)}`, true); }
     finally { if (current === version) loading = false; }
   }
-  function revisionItem(revision: Revision, node: HTMLDialogElement, render: () => void, expanded: boolean, toggle?: () => void) {
+  function revisionItem(revision: Revision, node: HTMLDialogElement, render: (record?: ReviewResult) => void, position: number, alternative = false) {
     const item = el('article', '', 'proposal-entry revision-entry'); item.dataset.revisionId = revision.id;
     item.dataset.status = revision.status; item.dataset.source = sourceKind(revision);
     const body = el('div', '', 'revision-body');
-    if (toggle) {
-      const head = button('', toggle, 'revision-toggle');
-      head.setAttribute('aria-expanded', String(expanded));
-      head.append(el('span', who(revision), 'revision-who'), el('span', snippet(revision.reason ?? revision.before ?? ''), 'revision-gist'));
-      item.append(head);
-      body.hidden = !expanded;
-    } else item.append(el('h3', revision.path, 'path'));
+    if (revision.status !== 'pending') item.append(el('h3', revision.path, 'path'));
     item.append(body);
     const state = el('p', revision.status === 'pending' ? '' : `${revisionStatus[revision.status]} · ${who(revision)}`, 'revision-state');
     state.hidden = revision.status === 'pending';
     body.append(state);
     if (revision.receipt) {body.append(receiptItem(revision.receipt, node)); return item;}
-    if (toggle) body.append(el('p', who(revision), 'revision-by'));
+    const passage = el('div', '', 'revision-passage');
+    body.append(passage);
     if (revision.refreshed) body.append(el('p', 'Updated comparison · your saved edits elsewhere in the scene are preserved.'));
     if (revision.unavailable) body.append(el('p', revision.unavailable, 'drafting-warning'));
-    if (revision.reason) body.append(el('p', revision.reason, 'revision-reason'));
-    if (revision.before !== undefined && revision.after !== undefined) body.append(createProposalDiff(revision.before, revision.after));
+
+    if (revision.before !== undefined && revision.after !== undefined) passage.append(createProposalDiff(revision.before, revision.after, false, revision.status === 'pending'));
     else body.append(el('p', 'Open the full comparison to see the exact changes.'));
+    if (revision.reason) passage.append(el('p', revision.reason, 'revision-reason'));
+    if (revision.status === 'pending') passage.append(el('p', who(revision), 'revision-by'));
     if (revision.status !== 'pending' && revision.status !== 'outdated') return item;
     const actions = el('div', '', 'revision-actions');
     const accept = button('Accept', () => {
@@ -265,30 +303,26 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
         lastApplied = null;
         const applied = await operation;
         if (!node.isConnected || repositoryId !== hooks.repository()?.id || disposed) return;
-        const scroll = node.scrollTop;
-        const waiting = Math.max(0, Number(node.dataset.pending ?? 0) - 1);
+
         if (!applied && lastReport) { progressNote = lastReport.message; progressError = lastReport.error; }
         const result = lastApplied as {receiptId: string; path: string} | null;
         if (applied) {
-          progressNote = `Applied to ${result?.path ?? revision.path}. Your text is updated.${waiting ? ` ${waiting} left to decide.` : ' All decided.'}`;
+          progressNote = `Applied to ${result?.path ?? revision.path}. Your text is updated.`;
           progressUndo = result?.receiptId ?? '';
         }
-        remove(node); await open();
+        remove(node); await open(position);
         const refreshed = [...dialogs.keys()].find(dialog => dialog.classList.contains('revisions-dialog'));
-        if (refreshed) {
-          refreshed.scrollTop = scroll;
-          const next = refreshed.querySelector<HTMLElement>('.revision-entry[data-status="pending"]');
-          const target = next?.querySelector<HTMLButtonElement>('.revision-actions button:not(:disabled)') ?? refreshed.querySelector<HTMLButtonElement>('.revision-actions button:not(:disabled)');
-          target?.focus({preventScroll: true});
-          if (applied) (next ?? refreshed.querySelector('.revision-next'))?.scrollIntoView?.({block: 'nearest'});
-        }
+        if (refreshed) focusDecision(refreshed);
       };
       if (revision.review) {
         const {reviewId, edit} = revision.review;
         void refreshAfter(change('', 'apply', undefined, displayed, async () => {
           if (edit.conflictGroup && !edit.selected) {
             if (!core.chooseReviewEdit) throw new Error('Choose this alternative in its saved review first.');
-            await core.chooseReviewEdit(repositoryId, reviewId, edit.id);
+            const chosen = await core.chooseReviewEdit(repositoryId, reviewId, edit.id);
+            confirmReviewChange(chosen, reviewId, edit.id, 'choose', revision.review?.revision);
+            if (!node.isConnected || disposed || repositoryId !== hooks.repository()?.id)
+              throw new Error('The review was closed before the change could be prepared.');
           }
           return (await core.prepareReviewEdit!(repositoryId, reviewId, edit.id)).proposalId;
         }));
@@ -297,30 +331,25 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
     accept.disabled = Boolean(revision.unavailable || (revision.review && !core.prepareReviewEdit)
       || (revision.proposal && (revision.before === undefined || revision.after === undefined)));
     actions.append(accept);
-    if (revision.review && core.rejectReviewEdit) actions.append(button('Keep mine', () => {void keepReview(revision, item, render);}));
+    if (revision.review && core.rejectReviewEdit) actions.append(button(alternative ? 'Decline option' : 'Keep mine', () => {void keepReview(revision, item, render);}));
     else if (revision.proposal && core.rejectProposal) actions.append(button('Keep mine', () => {void reject(revision.proposal!.id, item, receipt => {
       revision.status = 'kept';
       revision.receipt = {...receipt, baseText:receipt.baseText ?? revision.before, replacementText:receipt.replacementText ?? revision.after};
       render();
     });}));
     const more = el('details', '', 'revision-more');
-    more.append(el('summary', 'More'));
+    more.append(el('summary', 'Details'));
     const menu = el('div', '', 'revision-more-menu');
-    const full = button('Full comparison', () => {
-      const repositoryId = hooks.repository()?.id; if (!repositoryId) return;
-      remove(node);
+    const full = button(revision.review ? 'Compare passage' : 'Full comparison', () => {
       if (revision.review) {
-        const {reviewId, edit} = revision.review;
-        void change('', 'apply', undefined, undefined, async () => {
-          if (edit.conflictGroup && !edit.selected) {
-            if (!core.chooseReviewEdit) throw new Error('Choose this alternative first.');
-            await core.chooseReviewEdit(repositoryId, reviewId, edit.id);
-          }
-          return (await core.prepareReviewEdit!(repositoryId, reviewId, edit.id)).proposalId;
-        });
-      } else if (revision.proposal) void change(revision.proposal.id, 'apply');
+        // Viewing alternatives must never persist a choice or invalidate prepared edits.
+        const preview = dialog('Compare passage');
+        const close = () => { remove(preview); full.focus(); };
+        preview.append(el('p', revision.path), createProposalDiff(revision.before!, revision.after!), button('Close comparison', close));
+        display(preview, close);
+      } else if (revision.proposal) { remove(node); void change(revision.proposal.id, 'apply'); }
     });
-    full.disabled = accept.disabled; menu.append(full);
+    full.disabled = revision.review ? revision.before === undefined || revision.after === undefined : Boolean(revision.unavailable); menu.append(full);
     if (revision.review && hooks.openReview) {
       const {reviewId} = revision.review;
       menu.append(button('Open in review', () => {remove(node); void Promise.resolve(hooks.openReview!(reviewId, revision.path)).catch(error => hooks.report(`The review could not be opened: ${String(error)}`, true));}));
@@ -328,41 +357,57 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
     if (revision.proposal) {
       const source = el('details'); source.append(el('summary', 'Suggestion source'), el('p', attribution(revision.proposal.origin))); menu.append(source);
     }
-    more.append(menu); actions.append(more);
+    more.append(menu); passage.append(more);
     body.append(actions); return item;
   }
-  async function keepReview(revision: Revision, item: HTMLElement, render: () => void) {
+  function lockDecision(item: HTMLElement) {
+    const controls = [...item.closest('dialog')!.querySelectorAll<HTMLButtonElement | HTMLInputElement>('button:enabled,input:enabled')];
+    controls.forEach(control => control.disabled = true);
+    return () => controls.forEach(control => control.disabled = false);
+  }
+  function decisionError(item: HTMLElement, message: string) {
+    hooks.report(message, true);
+    const progress = item.closest('dialog')?.querySelector<HTMLElement>('.revision-next');
+    if (progress) {
+      progress.textContent = message;
+      progress.classList.add('drafting-warning');
+      progress.tabIndex = -1;
+      progress.focus();
+    }
+  }
+  async function keepReview(revision: Revision, item: HTMLElement, render: (record?: ReviewResult) => void) {
     const repositoryId = hooks.repository()?.id; const current = version;
     if (!repositoryId || !revision.review || !core.rejectReviewEdit || disposed) return;
-    item.querySelectorAll('button').forEach(button => {button.disabled = true;});
+    const unlock = lockDecision(item);
     try {
       const {reviewId, edit} = revision.review;
       const updated = await core.rejectReviewEdit(repositoryId, reviewId, edit.id);
       if (disposed || current !== version || repositoryId !== hooks.repository()?.id) return;
-      if (updated.edits.find(value => value.id === edit.id)?.status !== 'rejected') throw new Error('The decision was not confirmed');
-      item.querySelector('.revision-actions')?.remove();
-      item.querySelector('.revision-state')!.textContent = `Kept mine · ${revision.source}`;
-      item.dataset.status = 'kept';
-      revision.status = 'kept'; render();
+      confirmReviewChange(updated, reviewId, edit.id, 'reject', revision.review.revision);
+      unlock();
+      render(updated);
       hooks.report('Kept your text. The suggestion remains in revision history.');
-    } catch (error) {if (!disposed && current === version && repositoryId === hooks.repository()?.id) hooks.report(`Decision could not be confirmed: ${String(error)}. Refresh revisions before trying again.`, true);}
+    } catch (error) {
+      unlock();
+      if (!disposed && current === version && repositoryId === hooks.repository()?.id)
+        decisionError(item, `Decision could not be confirmed: ${String(error)}. Reopen Changes to decide to check history.`);
+    }
   }
   async function reject(id: string, item: HTMLElement, decided: (receipt: ProposalReceipt) => void) {
     const repositoryId = hooks.repository()?.id; const current = version;
     if (!repositoryId || !core.rejectProposal || disposed) return;
-    item.querySelectorAll('button').forEach(node => {node.disabled = true;});
+    const unlock = lockDecision(item);
     try {
       const receipt = await core.rejectProposal(repositoryId, id);
       if (disposed || current !== version || repositoryId !== hooks.repository()?.id) return;
       if (receipt.kind !== 'reject' || receipt.status !== 'rejected' || receipt.proposalId !== id) throw new Error('Rejection was not confirmed');
-      item.querySelector('.revision-actions')?.remove();
-      item.querySelector('.revision-state')!.textContent = 'Kept mine · External proposal'; item.dataset.status = 'kept';
-      item.append(el('p', `Immutable local rejection receipt: ${receipt.id}`));
+      unlock();
       decided(receipt);
       hooks.report('Suggestion rejected. The manuscript was not changed.');
     } catch (error) {
       if (disposed || current !== version || repositoryId !== hooks.repository()?.id) return;
-      hooks.report(`Rejection could not be confirmed: ${String(error)}. Refresh the local receipts before trying again.`, true);
+      unlock();
+      decisionError(item, `Rejection could not be confirmed: ${String(error)}. Reopen Changes to decide to check receipts.`);
     }
   }
   return {supported, open, reviewProposal: (id: string, guard?: () => string | null, presenter?: (view: ProposalReview) => Promise<boolean>) => change(id, 'apply', guard, presenter), revert: (receiptId:string)=>change(receiptId,'revert'), clear, destroy() { disposed = true; clear(); }};

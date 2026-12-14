@@ -123,7 +123,7 @@ test('demo example 1: exact context and explicit approval produce a receipt whil
     await declineNext(page);
     await expect(panel.locator('.review-edit')).toHaveCount(3);
     await expect(panel.locator('[data-finding-id="example-dismiss"]').getByRole('button', approve)).toBeFocused();
-    await expect(panel.locator('.review-progress')).toHaveText('4 suggestions · 1 decided');
+    await expect(panel.locator('.review-progress')).toHaveText('3 suggestions · 1 decided');
     const history = panel.locator('.review-history');
     await expect(history).toContainText('Applied after your confirmation');
     await expect(history).toContainText('Local receipt receipt-example-approve');
@@ -188,7 +188,8 @@ test('demo marks: each highlight covers exactly its text and clicking opens only
     await expect(mark(page, 'example-approve')).toHaveText('were');
     await expect(mark(page, 'example-dismiss')).toHaveText('Nobody looked up.');
     await expect(mark(page, 'example-overlap-spelling')).toHaveText('grey');
-    await expect(panel.locator('.review-mark-status')).toHaveAttribute('data-marked', '4');
+    await expect(page.locator('.cm-content [data-review-id]')).toHaveCount(4);
+    await expect(panel.locator('.review-mark-status')).toHaveAttribute('data-marked', '3');
     await closeHeinlein(panel);
     await expect(panel).toBeHidden();
     await mark(page, 'example-dismiss').click();
@@ -308,7 +309,8 @@ test('demo marks: an approved insertion keeps the other marks on their exact wor
     expect(await source(page)).toContain('The ferry 🐺 quietly came in late — it always did.\r\n');
     await panel.getByRole('button', { name: 'More review actions', exact: true }).click();
     await panel.getByRole('button', { name: 'Refresh review', exact: true }).click();
-    await expect(panel.locator('.review-mark-status')).toHaveAttribute('data-marked', '7');
+    await expect(page.locator('.cm-content [data-review-id]')).toHaveCount(7);
+    await expect(panel.locator('.review-mark-status')).toHaveAttribute('data-marked', '6');
     await expect(mark(page, 'example-approve')).toHaveText('were');
 });
 test('demo marks: Next then Open reaches the exact card at shared boundaries, and text stays unchanged', async ({ page }) => {

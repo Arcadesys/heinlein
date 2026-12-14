@@ -158,3 +158,39 @@ it('opens a created project directly into its empty first scene and saves typed 
 it('offers a visible writing setup action when reopening an empty folder',async()=>{
  const f=syntheticProjects();f.documents['local-a']={};start(f);await tick();await open('Novel A');const before=structuredClone(f.documents);const startWriting=button('Start writing…',sourceView());expect(startWriting.hidden).toBe(false);startWriting.click();await tick();expect(document.querySelector('dialog[open]')?.textContent).toContain('Manuscript title');expect(f.documents).toEqual(before);expect(f.draftingCalls).toEqual([]);
 });
+
+it('reserves one picker while saving a position and releases it on cancellation', async () => {
+  const {f, app} = start();
+  await tick();
+  await open('Novel A');
+  await app.showDocument('scene.md');
+  const writer = view();
+  writer.dispatch({selection: {anchor: 4, head: 8}});
+  const original = f.documents['local-a']['scene.md'];
+  const request = f.core.projectRequest!;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let captures = 0;
+  f.core.projectRequest = async message => {
+    if (message.action === 'saveResume') {
+      captures++;
+      await gate;
+    }
+    return request(message);
+  };
+  const first = vi.fn(async () => null);
+  const second = vi.fn(async () => null);
+  const pending = app.selectRepository(first);
+  await vi.waitFor(() => expect(captures).toBe(1));
+  const overlap = app.selectRepository(second);
+  release();
+  await Promise.all([pending, overlap]);
+  expect(first).toHaveBeenCalledOnce();
+  expect(second).not.toHaveBeenCalled();
+  expect(captures).toBe(1);
+  expect(view()).toBe(writer);
+  expect(view().state.selection.main).toMatchObject({anchor: 4, head: 8});
+  expect(f.documents['local-a']['scene.md']).toBe(original);
+  await app.selectRepository(second);
+  expect(second).toHaveBeenCalledOnce();
+});

@@ -51,6 +51,7 @@ for (const zoom of [100, 200]) for (const withEdits of [true, false]) {
       await page.keyboard.press('Enter');
       await expect(pane).toBeHidden();
       await expect(page.locator('.cm-content')).toBeFocused();
+      await expect(page.locator('.selection-hint:visible')).toHaveCount(0);
       expect(await page.locator('.cm-content').evaluate(async node => {
         const {EditorView} = await import('/node_modules/@codemirror/view/dist/index.js');
         const view=EditorView.findFromDOM(node)!; const range=view.state.selection.main;

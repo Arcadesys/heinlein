@@ -2,7 +2,7 @@ import {actionMenu} from './actionMenu';
 import type {Chapter} from './localCore';
 /** Session-only navigation identities. Inactive tabs never contain writing buffers. */
 /** kind 'thread' is a Heinlein chat or review shown full screen; its path is `thread:<id>` and never a file. */
-export interface DocumentTab {id:string;path:string;kind:'source'|'assembled'|'thread';title?:string;threadId?:string;threadKind?:'conversation'|'review';sceneId?:string;chapter?:Chapter;unavailable?:boolean;position?:{hash:string;anchor:number;head:number;scrollTop:number}}
+export interface DocumentTab {id:string;path:string;kind:'source'|'assembled'|'thread';title?:string;threadId?:string;threadKind?:'conversation'|'review';sceneId?:string;chapter?:Chapter;unavailable?:boolean;position?:{hash:string;anchor:number;head:number;scrollTop:number;readingScrollTop?:number}}
 export type TabTarget=Omit<DocumentTab,'id'>;
 let nextId=0;
 export function createDocumentTabs(hooks:{open(tab:DocumentTab):Promise<unknown>;close(tab:DocumentTab):Promise<unknown>;read(tab:DocumentTab):void}){

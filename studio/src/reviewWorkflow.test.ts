@@ -249,7 +249,7 @@ it('starts a new review from results and lists earlier reviews as compact rows',
  expect(panel!.element.querySelector<HTMLElement>('.review-results')!.hidden).toBe(true);
  await vi.waitFor(()=>expect(f.button('Reopen saved review review-stable')).toBeTruthy());
  const row=f.button('Reopen saved review review-stable');
- expect(row.textContent).toContain('0 of 3 decided');
+ expect(row.textContent).toContain('0 of 2 decided');
  expect(row.getAttribute('aria-current')).toBe('true');
  await f.click('Reopen saved review review-stable');
  expect(panel!.element.querySelector<HTMLElement>('.review-results')!.hidden).toBe(false);
@@ -680,4 +680,54 @@ it('ignores a late reconnect after clearing the review and does not permit dupli
     expect(panel!.element.hidden).toBe(true);
     expect(panel!.element.textContent).not.toContain('Account reconnected. Choose Retry');
     expect(f.continuation).not.toHaveBeenCalled();
+});
+
+it('stops a grouped dismissal on an unconfirmed result and retains the confirmed decisions', async () => {
+  const f = fixture();
+  await f.start();
+  const reject = f.core.rejectReviewEdit.getMockImplementation()!;
+  f.core.rejectReviewEdit.mockImplementationOnce(reject).mockImplementationOnce(async () => structuredClone(f.record()));
+  panel!.element.querySelector<HTMLButtonElement>('.review-conflict [data-edit-action="reject"]')!.click();
+  await vi.waitFor(() => expect(panel!.element.querySelector('.review-status')!.textContent).toContain('did not confirm'));
+  expect(panel!.element.querySelector('.review-card [data-finding-id="first"]')).toBeNull();
+  expect(panel!.element.querySelector('[data-finding-id="alternative"]')).toBeTruthy();
+  expect(f.core.approveReviewEdit).not.toHaveBeenCalled();
+});
+
+it('preserves displayed decisions when the dismissal response belongs to an older revision', async () => {
+  const f = fixture();
+  await f.start();
+  const prior = structuredClone(f.record());
+  prior.revision = 0;
+  prior.edits[2].status = 'rejected';
+  f.core.rejectReviewEdit.mockResolvedValueOnce(prior);
+  panel!.element.querySelector<HTMLButtonElement>('[data-finding-id="unrelated"] [data-edit-action="reject"]')!.click();
+  await vi.waitFor(() => expect(panel!.element.querySelector('.review-status')!.textContent).toContain('moved backwards'));
+  expect(panel!.element.querySelector('[data-finding-id="unrelated"]')).toBeTruthy();
+});
+
+it('discards a late post-approval refresh after the author leaves the review', async () => {
+  const f = fixture();
+  await f.start();
+  let finish!: (value: ReviewResult) => void;
+  f.core.getReview.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  panel!.element.querySelector<HTMLButtonElement>('[data-finding-id="unrelated"] [data-edit-action="accept"]')!.click();
+  await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+  panel!.clear();
+  finish(structuredClone(f.record()));
+  await tick();
+  expect(panel!.element.hidden).toBe(true);
+  expect(panel!.element.querySelectorAll('.review-card')).toHaveLength(0);
+  expect(panel!.element.querySelector('.review-json pre')!.textContent).toBe('');
+  expect(f.core.approveReviewEdit).toHaveBeenCalledOnce();
+});
+
+it('does not announce an uncertain approval as applied or advance to another suggestion', async () => {
+  const f = fixture();
+  await f.start();
+  f.core.approveReviewEdit.mockResolvedValueOnce({receipt:{status:'uncertain',id:'uncertain'},warning:null} as ProposalOutcome);
+  panel!.element.querySelector<HTMLButtonElement>('[data-finding-id="unrelated"] [data-edit-action="accept"]')!.click();
+  await vi.waitFor(() => expect(panel!.element.querySelector('.review-status')!.textContent).toContain('could not be confirmed'));
+  expect(f.core.approveReviewEdit).toHaveBeenCalledOnce();
+  expect(panel!.element.querySelector('[data-finding-id="unrelated"]')).toBeTruthy();
 });

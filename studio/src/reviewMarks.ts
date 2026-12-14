@@ -2,6 +2,7 @@
 // document, selection authority or review state. Clicking one only asks the panel to show a card.
 import { StateEffect, StateField, EditorSelection, Prec, type Extension, type EditorState } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType, keymap, type DecorationSet } from '@codemirror/view';
+import {decisionKey} from './consensus';
 import type { ReviewEdit } from './localCore';
 import { lineageDelta, waiting } from './reviewComparison';
 
@@ -109,6 +110,11 @@ export function resolveReviewMarks(input: ReviewMarkInput, targets: readonly Rev
 export async function computeReviewMarks(input: ReviewMarkInput, targets: readonly ReviewMarkTarget[]) {
   return resolveReviewMarks(input, targets, await proveAcceptedLineage(input, targets));
 }
+// Each alternative needs its own target, but the progress label counts the shared choice once.
+function markedDecisions(marks: ReviewMark[]) {
+  return new Set(marks.map(mark => decisionKey({id: mark.id, conflictGroup: mark.group}))).size;
+}
+
 /** Publishes marks to the current view. Nothing is shown while a proof runs, and a late proof for older text is dropped. */
 export function createReviewMarkPublisher(hooks: {view(): EditorView | null; targets(): ReviewMarkTarget[] | null; owns(input: ReviewMarkInput): boolean}) {
   let generation = 0;
@@ -121,7 +127,7 @@ export function createReviewMarkPublisher(hooks: {view(): EditorView | null; tar
     if (!targets.some(target => hasAccepted(input, target.path))) {
       const marks = resolveReviewMarks(input, targets);
       setReviewMarks(view, marks);
-      report(marks.length);
+      report(markedDecisions(marks));
       return;
     }
     setReviewMarks(view, []);
@@ -130,7 +136,7 @@ export function createReviewMarkPublisher(hooks: {view(): EditorView | null; tar
       if (token !== generation || hooks.view() !== view || !now || now.length !== targets.length || now.some((target, index) => target.path !== targets[index].path || target.source !== targets[index].source)) return;
       const marks = resolveReviewMarks(input, targets, proven);
       setReviewMarks(view, marks);
-      report(marks.length);
+      report(markedDecisions(marks));
     });
   }};
 }
