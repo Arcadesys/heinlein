@@ -227,7 +227,7 @@ impl LocalMcp {
                     if name=="list_projects" {let _:Empty=decode(arguments)?;return Ok(json!({"projects":[],"dataNotice":DATA_NOTICE,"message":"Choose MCP connection in Heinlein Studio and explicitly allow a project."}));}
                     return Err(("noSelection","No project is allowed. Choose MCP connection in Heinlein Studio."));
                 };
-                let repo=selection.repository().map_err(|_|("selectionUnavailable","Allowed project moved or is unavailable"))?;
+                let repo=selection.repository().map_err(|_|("selectionUnavailable","The project allowed in Studio moved or is unavailable. In Heinlein Studio, open the project, choose AI connections, then Allow this project."))?;
                 let sources=if selection.project_wide {repo.mcp_project_sources().map_err(|_|("selectionUnavailable","Project sources are unavailable or exceed the supported limits"))?}else{selection.scenes.clone()};
                 let key=format!("{generation}:{}",proposal_store::text_hash(&sources.join("\0")));
                 if cache.as_ref().is_none_or(|(previous,_)|previous!=&key){
