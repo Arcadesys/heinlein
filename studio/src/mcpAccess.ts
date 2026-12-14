@@ -2,7 +2,7 @@ import type {LocalCore,RepositorySession} from './localCore';
 export type McpClient='codex'|'claudeCode'|'claudeDesktop';
 export type McpAccessRequest={action:'status'|'revoke'}|{action:'setup';client:McpClient}|{action:'useProject';repositoryId:string}|{action:'useSource';repositoryId:string;path:string};
 export interface McpClientSetup {client:McpClient;available:boolean;configured:boolean;command:string}
-export interface McpAccessView {projectKey:string|null;scenes:string[];projectWide:boolean;projectName:string|null;setups:McpClientSetup[]}
+export interface McpAccessView {projectKey:string|null;scenes:string[];projectWide:boolean;projectName:string|null;previousUnavailable?:boolean;setups:McpClientSetup[]}
 const CLIENTS:Record<McpClient,{name:string;ready:string;missing:string;manual:string;copied:string}>={
   codex:{name:'Codex',ready:'Start a new Codex chat to use it.',missing:'Codex was not found on this Mac. You can use the setup command below after installing its CLI.',manual:'Run this command in Terminal.',copied:'Setup command copied.'},
   claudeCode:{name:'Claude Code',ready:'Start a new Claude Code session to use it.',missing:'Claude Code was not found on this Mac. You can use the setup command below after installing it.',manual:'Run this command in Terminal.',copied:'Setup command copied.'},
@@ -46,6 +46,7 @@ export function createMcpAccessPanel(core:LocalCore,hooks:{current():{session:Re
     if(granted)project.append(el('p',`Project access is enabled · ${view.scenes.length} saved Markdown ${view.scenes.length===1?'file':'files'}. New saved files are included.`));
     else if(view.projectKey===current.session?.projectKey&&view.projectKey)project.append(el('p','Only previously approved files are shared. Allow this project to include all its saved Markdown.'));
     else if(view.projectKey)project.append(el('p',`Assistants currently have access to ${view.projectName??'another project'}. Allowing this project replaces that access.`));
+    else if(view.previousUnavailable)project.append(el('p','The project you allowed before moved or was deleted, so nothing is shared. Allow this project to replace it.'));
     else project.append(el('p','No project is shared yet.'));
     const shared=el('details');shared.append(el('summary','What is shared'),el('p','Saved Markdown and references, including new files. Connected assistants can suggest revisions; you review and apply them in Heinlein. Unsaved writing, hidden files and ignored files are not shared.'));project.append(shared);
     const allow=button(granted?'Project access enabled':'Allow this project',()=>void act(async()=>{
@@ -55,7 +56,7 @@ export function createMcpAccessPanel(core:LocalCore,hooks:{current():{session:Re
     if(granted||!current.session||current.problem)allow.dataset.unavailable='true';if(!granted)project.append(allow);
     if(!current.session)project.append(el('p','Open a project, then return here. You do not need to open a scene.'));
     if(current.problem)project.append(el('p',current.problem));body.append(project);
-    revoke.dataset.unavailable=String(!view.projectKey);controls();
+    revoke.dataset.unavailable=String(!view.projectKey&&!view.previousUnavailable);controls();
   }
   const revoke=button('Disconnect project access',()=>void act(async()=>{const view=await request({action:'revoke'});if(dead)return;render(view);status.textContent='Project access disconnected. Saved proposals remain available for your review.';}));
   const done=button('Back to writing',close);element.append(title,status,body,revoke,done);

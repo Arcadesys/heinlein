@@ -34,6 +34,9 @@ pub(crate) struct View {
     scenes: Vec<String>,
     project_wide: bool,
     project_name: Option<String>,
+    /// The saved project moved or was deleted. Allowing a project replaces it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    previous_unavailable: bool,
     setups: Vec<super::mcp_setup::Info>,
 }
 fn store(app: &tauri::AppHandle) -> Result<SelectionStore, String> {
@@ -55,12 +58,21 @@ fn view(
             scenes: vec![],
             project_wide: false,
             project_name: None,
+            previous_unavailable: false,
             setups,
         });
     };
-    let repo = selection.repository().map_err(|_| {
-        "The allowed MCP project moved or is unavailable; disconnect access before choosing another"
-    })?;
+    // A moved or deleted project must not hide the controls that replace it.
+    let Ok(repo) = selection.repository() else {
+        return Ok(View {
+            project_key: None,
+            scenes: vec![],
+            project_wide: false,
+            project_name: None,
+            previous_unavailable: true,
+            setups,
+        });
+    };
     Ok(View {
         project_key: Some(repo.project_key()),
         scenes: selection
@@ -68,6 +80,7 @@ fn view(
             .map_err(|_| "Project sources are unavailable or exceed the supported limits")?,
         project_wide: selection.project_wide,
         project_name: Some(repo.name()),
+        previous_unavailable: false,
         setups,
     })
 }

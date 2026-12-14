@@ -82,6 +82,9 @@ struct StudioSelection {
     store: repository_core::mcp_selection::SelectionStore,
     client_label: String,
     cached: Mutex<Option<(String, Pinned)>>,
+    /// Serializes this process's calls, so parallel tool calls queue instead of
+    /// failing on the selection file's non-blocking lock.
+    call_gate: Mutex<()>,
 }
 #[derive(Clone)]
 struct Pinned {
@@ -157,6 +160,7 @@ impl LocalMcp {
                 store,
                 client_label,
                 cached: Mutex::new(None),
+                call_gate: Mutex::new(()),
             })),
             work_slots: Arc::new(tokio::sync::Semaphore::new(4)),
             // Studio keeps mcp-selection-v1 and custom-reviewers side by side in its app data.
@@ -218,9 +222,11 @@ impl LocalMcp {
     }
     fn execute_source(&self, name: &str, arguments: Value) -> AppResult<Value> {
         match &self.source {
-            Source::Pinned(server)=>server.execute(name,arguments),
+            Source::Pinned(server) => server.execute(name, arguments),
             #[cfg(unix)]
-            Source::Studio(studio)=>studio.store.with_current(|state|{
+            Source::Studio(studio) => {
+                let _gate = studio.call_gate.lock().unwrap_or_else(|e| e.into_inner());
+                studio.store.with_current(|state|{
                 let mut cache=studio.cached.lock().map_err(|_|("busy","Selection state is busy"))?;
                 let Some((generation,selection))=state.and_then(|s|s.selection.map(|selection|(s.generation,selection))) else {
                     *cache=None;
@@ -237,7 +243,8 @@ impl LocalMcp {
                     *cache=Some((key,server));
                 }
                 cache.as_ref().ok_or(("noSelection","No project is allowed"))?.1.execute(name,arguments)
-            }).map_err(|_|("selectionUnavailable","Studio selection is busy, unavailable, or needs recovery"))?,
+            }).map_err(|_|("selectionUnavailable","Studio selection is busy, unavailable, or needs recovery"))?
+            }
         }
     }
 }

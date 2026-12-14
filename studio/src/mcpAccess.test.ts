@@ -62,3 +62,8 @@ it('connects Claude Code and Claude Desktop separately, with their own next step
   expect(f.request).toHaveBeenLastCalledWith({action:'setup',client:'claudeDesktop'});expect(panel!.element.textContent).toContain('Quit and reopen Claude Desktop');
   expect(f.request.mock.calls.some(([r])=>r.action==='useProject')).toBe(false);
 });
+it('offers Allow this project when the previously allowed project moved or was deleted',async()=>{
+  const f=setup();f.state({previousUnavailable:true});await panel!.open();
+  expect(panel!.element.textContent).toContain('moved or was deleted');expect(button('Allow this project').disabled).toBe(false);expect(button('Disconnect project access').disabled).toBe(false);
+  button('Allow this project').click();await tick();expect(f.request).toHaveBeenLastCalledWith({action:'useProject',repositoryId:'session-a'});
+});
