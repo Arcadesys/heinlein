@@ -233,6 +233,14 @@ export type GitHubRequest = {action:'localProject';repositoryId:string} | {
     action: 'recover';
     workspaceId: string;
     operationId: string | null;
+} | {
+    action: 'queueCheck' | 'queueLoad';
+    repositoryId: string;
+} | {
+    action: 'queueSave';
+    repositoryId: string;
+    queue: unknown;
+    seen: string | null;
 };
 export type GitHubResponse = GitHubLocalEvidence | GitHubLocalProject[] | GitHubStatus | GitHubAuth | GitHubRepositories | GitHubProject | GitHubOpen | GitHubVersion | GitHubShare | GitHubSend | GitHubSendOutcome | GitHubIncoming | GitHubReceipt | GitHubWorkspace | GitHubBranchChoice[] | GitHubBranchPreview | GitHubPullStatus | GitHubPullPreview | RepositorySession | null;
 

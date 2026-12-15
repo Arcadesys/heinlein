@@ -4,6 +4,7 @@ use github_workspace::{
     self as gh,
     api::{HttpGitHub, Provider},
     auth::{Auth, OsStore},
+    edit_queue,
     incoming::{self, IncomingPlan},
     journal,
     operations::{self, Identity},
@@ -148,6 +149,19 @@ pub(crate) enum Request {
     PreviewIncoming {
         repository_id: String,
         target: String,
+    },
+    /// Edit queue: fetch the target branch and list commits not yet queued. Read-only.
+    QueueCheck {
+        repository_id: String,
+    },
+    QueueLoad {
+        repository_id: String,
+    },
+    /// Saves the queue, and moves the cursor to `seen` once its commits are queued.
+    QueueSave {
+        repository_id: String,
+        queue: Value,
+        seen: Option<String>,
     },
     Resolve {
         repository_id: String,
@@ -503,7 +517,11 @@ fn dispatch(app: &tauri::AppHandle, request: Request) -> Result<Value> {
     }
     if !matches!(
         &request,
-        Request::LocalProjects | Request::LocalProject { .. }
+        Request::LocalProjects
+            | Request::LocalProject { .. }
+            | Request::QueueCheck { .. }
+            | Request::QueueLoad { .. }
+            | Request::QueueSave { .. }
     ) {
         state.mutation_gate.note_activity();
     }
@@ -996,6 +1014,79 @@ fn dispatch(app: &tauri::AppHandle, request: Request) -> Result<Value> {
                 Plan::Incoming(Box::new(p)),
             )?;
             Ok(v)
+        }
+        Request::QueueCheck { repository_id } => {
+            let (w, _) = selected(app, &s, &repository_id)?;
+            let c = s
+                .auth
+                .credential(&s.api, gh::auth::now())
+                .map_err(|e| e.to_string())?;
+            if c.account.id != w.account_id || c.binding != w.auth_binding {
+                return Err("Confirm the GitHub account again".into());
+            }
+            let branch = w.incoming_branch("default").map_err(|e| e.to_string())?;
+            let (_, git) = s.registry.reopen(&w.id).map_err(|e| e.to_string())?;
+            let head = gh::transport::fetch(&git, &w.repo.clone_url(), &branch, &c)
+                .map_err(|e| e.to_string())?;
+            let dir = s.registry.directory(&w.id).map_err(|e| e.to_string())?;
+            let cursor = dir
+                .read::<edit_queue::Cursor>(edit_queue::CURSOR_FILE)
+                .map_err(|e| e.to_string())?
+                .filter(|c| c.version == 1 && c.branch == branch);
+            let seen = cursor
+                .map(|c| c.seen)
+                .unwrap_or_else(|| w.base_oid.clone());
+            let seen = git2::Oid::from_str(&seen).map_err(|_| "Invalid edit queue cursor")?;
+            let commits = edit_queue::commits_since(&git, seen, head).map_err(|_| {
+                "The target branch history was rewritten. Use Review incoming changes once, then the edit queue picks up from there."
+            })?;
+            serialized(
+                json!({"branch":branch,"head":head.to_string(),"seen":seen.to_string(),"commits":commits}),
+            )
+        }
+        Request::QueueLoad { repository_id } => {
+            let (w, _) = selected(app, &s, &repository_id)?;
+            let dir = s.registry.directory(&w.id).map_err(|e| e.to_string())?;
+            serialized(
+                dir.read::<Value>(edit_queue::QUEUE_FILE)
+                    .map_err(|e| e.to_string())?,
+            )
+        }
+        Request::QueueSave {
+            repository_id,
+            queue,
+            seen,
+        } => {
+            let (w, _) = selected(app, &s, &repository_id)?;
+            if queue.get("version") != Some(&json!(1))
+                || !queue.get("items").is_some_and(Value::is_array)
+            {
+                return Err("Edit queue data is invalid".into());
+            }
+            let dir = s.registry.directory(&w.id).map_err(|e| e.to_string())?;
+            let _lock = s
+                .registry
+                .workspace_lock(&w.id)
+                .map_err(|e| e.to_string())?;
+            dir.write(edit_queue::QUEUE_FILE, &queue)
+                .map_err(|e| e.to_string())?;
+            if let Some(seen) = seen {
+                // Only move forward to a commit Heinlein has fetched on this branch.
+                let (_, git) = s.registry.reopen(&w.id).map_err(|e| e.to_string())?;
+                let oid = git2::Oid::from_str(&seen).map_err(|_| "Invalid commit")?;
+                git.find_commit(oid).map_err(|_| "Unknown commit")?;
+                let branch = w.incoming_branch("default").map_err(|e| e.to_string())?;
+                dir.write(
+                    edit_queue::CURSOR_FILE,
+                    &edit_queue::Cursor {
+                        version: 1,
+                        branch,
+                        seen,
+                    },
+                )
+                .map_err(|e| e.to_string())?;
+            }
+            Ok(Value::Null)
         }
         Request::Resolve {
             repository_id,
