@@ -32,6 +32,7 @@ import './wordCounts.css';
 import {createStandaloneDrafts} from './standaloneDrafts';
 import {createUpdatePanel} from './updatePanel';
 import {createGitHubPanel} from './githubPanel';
+import {createStudioEditQueue} from './editQueue/studioQueue';
 import {createFirstStory} from './firstStory';
 import { createReviewPanel } from './reviewPanel';
 import { createReviewerManager } from './reviewerEditor';
@@ -503,9 +504,25 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       else {resetPreview(); await showDirectory('');}
     },
   });
+  // Persistent edit queue: merged PRs and swarm/Claude edits, one at a time, anchored by content.
+  const editQueue = createStudioEditQueue(core, {
+    root,
+    session: () => standalone?.active ? null : repository,
+    openPath: () => editor && opened ? opened.path : null,
+    liveText: () => editor?.text() ?? null,
+    apply: change => editor?.restorePassage(change.from, change.to, change.insert),
+    readSaved: async path => repository ? (await core.readDocument(repository.id, path)).text : null,
+    chapterOf: path => { const st = drafting.state; const scene = st?.scenes.find(x => x.path === path); const group = scene && st?.groups.find(g => g.id === scene.groupId); return group?.title ?? scene?.title ?? basename(path); },
+    showDocument: async path => { await showDocument(path); },
+    reveal: (from, to) => editor?.selectPassage(from, to),
+    report: message => { status.textContent = message; status.classList.remove('error'); },
+    availability: available => { editQueueEntry.hidden = !available; },
+  });
+  const editQueueEntry = button('Edit queue', () => { void editQueue.open(); }, 'edit-queue-entry');
+  editQueueEntry.setAttribute('aria-haspopup', 'dialog'); editQueueEntry.hidden = true;
   const publishEntry = button('Publish book…', () => {if (drafting.state) bookPublish.open(drafting.state.project);}, 'publish-entry');
   publishEntry.setAttribute('aria-haspopup', 'dialog'); publishEntry.hidden = true;
-  corner.prepend(openGitHubEntry, firstStoryEntry, publishEntry, githubEntry, updateEntry);
+  corner.prepend(openGitHubEntry, firstStoryEntry, publishEntry, githubEntry, editQueueEntry, updateEntry);
   const draftingEntry = button('Open library', () => { void openDrafting(); }, 'drafting-entry');
   draftingEntry.hidden = true;
   const outline = el('div');
@@ -1562,6 +1579,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       Boolean(editor || chapterEditor) && !standalone?.active && {key: 'address-notes', label: 'Fix my notes', sub: 'Heinlein changes only what your notes ask for. You decide on each change', right: formatKeys('⌘⌥⇧M'), run: () => { void addressNotes(); }},
       Boolean(editor) && {key: 'split', label: 'Split scene at cursor', sub: 'Previews before anything moves', right: formatKeys('⌘⇧B'), run: splitAtCursor},
       Boolean(repository && !standalone?.active) && {key: 'new-scene', label: 'New scene', sub: 'Opens Add scene or manuscript setup', run: () => { void newWriting(); }},
+      editQueue.supported() && {key: 'edit-queue', label: 'Edit queue', sub: 'Merged pull requests and editor notes, one edit at a time', run: () => { void editQueue.open(); }},
       proposals.supported && Boolean(repository||standalone?.active) && {key: 'proposals', label: 'Changes to decide', sub: 'All external and in-app revisions with before/after diffs', run: () => { void openRevisions(); }},
       {key: 'appearance', label: 'Appearance', sub: 'Theme, accent, fonts, size, spacing', right: formatKeys('⌘,'), run: () => { void openAppearance(); }},
       {key: 'larger', label: 'Larger text', right: formatKeys('⌘='), run: () => setZoom('in')},

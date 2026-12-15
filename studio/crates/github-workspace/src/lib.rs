@@ -2,6 +2,7 @@
 pub mod api;
 pub mod auth;
 pub mod branches;
+pub mod edit_queue;
 pub mod incoming;
 pub mod journal;
 pub mod operations;
