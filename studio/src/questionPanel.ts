@@ -20,6 +20,7 @@ export interface QuestionScene {
 }
 export interface PassageItem {id: string; from: number; to: number; label: string; active: boolean; stale: boolean}
 export interface QuestionPanelHooks {
+  respondToAdvice?(request: NoteRequest, path: string, quote: string): Promise<void>;
   rail?:boolean;
   closePane?():void;
   threadScope?(): ThreadScope | null;
@@ -888,7 +889,11 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
       const section = el('section', '', 'question-turn');
       const usage = [turn.answer.inputTokens == null ? null : `${turn.answer.inputTokens.toLocaleString()} input tokens`, turn.answer.outputTokens == null ? null : `${turn.answer.outputTokens.toLocaleString()} output tokens`].filter(Boolean).join(' · ');
       const message = preview(turn.question, `Question ${index + 1}`); message.classList.add('question-user-message');
-      if (integrated) {section.append(message, ...(unified ? [el('p', 'Heinlein', 'heinlein-answer-label')] : []), renderQuestionAnswer(turn.answer.text, `Answer ${index + 1}`)); if (turn.answer.incomplete) section.append(el('p', 'Incomplete answer', 'drafting-warning'));}
+      const path = turn.scenePath;
+      const respond = hooks.respondToAdvice;
+      const onNote = integrated && respond && path && !turn.answer.incomplete && !turn.revision
+        ? (request: NoteRequest, quote: string) => respond(request, path, quote) : undefined;
+      if (integrated) {section.append(message, ...(unified ? [el('p', 'Heinlein', 'heinlein-answer-label')] : []), renderQuestionAnswer(turn.answer.text, `Answer ${index + 1}`, onNote)); if (turn.answer.incomplete) section.append(el('p', 'Incomplete answer', 'drafting-warning'));}
       else section.append(el('h4', 'You'), message, el('h4', turn.answer.incomplete ? 'Heinlein · Incomplete answer' : 'Heinlein'), renderQuestionAnswer(turn.answer.text, `Answer ${index + 1}`));
       const details = el('details', '', 'question-response-details'); details.append(el('summary', 'Response details'), el('p', `${turn.contextBytes.toLocaleString()} UTF-8 bytes of context sent`, 'muted'), el('p', usage || 'Token usage was not returned.', 'muted'));
       const origin = el('p', `Recorded origin: native ${orgFor(turn.answer.model)} · Model: ${turn.answer.model} · Request: ${turn.answer.requestId}. Provider metadata is not authenticated authorship.`, 'muted'); details.append(origin); section.append(details);

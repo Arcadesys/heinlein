@@ -1,3 +1,4 @@
+import {noteControls, type NoteRequest} from '../editorialNote';
 // One-edit-at-a-time review screen for the persistent edit queue.
 // Low vision first: large type, Before and After in separate labelled blocks,
 // changes marked by strike/underline AND words ("Removed", "Added"), never by
@@ -6,6 +7,7 @@ import {accept, asNote, counts, reject, skip, views, worklist, type Filter, type
 
 export interface EditQueueHost {
     state: QueueState;
+    respond?(request: NoteRequest, path: string, from: number, to: number): Promise<void>;
     /** Current text of a manuscript file, including unsaved typing. Null if the file is gone. */
     textOf(file: string): string | null;
     /** Applies one change to the live document (editor buffer when open). */
@@ -79,6 +81,7 @@ export function createEditQueuePanel(host: EditQueueHost) {
     const filter: Filter = {};
     let editing = false;
     let status = '';
+    let renderedText = '';
 
     function list() {
         const all = views(host.state, f => host.textOf(f));
@@ -132,6 +135,7 @@ export function createEditQueuePanel(host: EditQueueHost) {
         }
         const {item} = current;
         const text = host.textOf(item.file) ?? '';
+        renderedText = text;
         const card = el('article', {class: `eq-card eq-${current.status}`, 'data-item': item.id});
         const meta = el('p', {class: 'eq-meta'});
         meta.append(el('span', {class: 'eq-source'}, `${SOURCE_NAMES[item.source.kind]}: ${item.source.label}`), ` · ${item.chapter}`);
@@ -173,6 +177,15 @@ export function createEditQueuePanel(host: EditQueueHost) {
             const at = current.located;
             actions.append(keyButton('Show in chapter', 'g', () => host.reveal!(item.file, at.from, at.to)));
         }
+        const respond = host.respond, at = current.located;
+        if (respond && here && item.source.kind !== 'github' && current.status === 'pending' && at.kind === 'found') {
+            const note = item.replacement === null ? item.reason : item.reason + '\nProposed wording — ' + item.replacement;
+            card.append(noteControls(note, request => {
+                if (host.textOf(item.file) !== text || item.decision !== 'pending')
+                    throw new Error('The passage changed. Reopen the queue.');
+                return respond(request, item.file, at.from, at.to);
+            }, at.to > at.from));
+        }
         card.append(actions);
         root.append(card);
     }
@@ -207,5 +220,14 @@ export function createEditQueuePanel(host: EditQueueHost) {
     });
 
     render();
-    return {element: root, refresh: () => { if (!editing) render(); }};
+    return {element: root, refresh: () => {
+        if (editing) return;
+        const draft = root.querySelector<HTMLTextAreaElement>('.editorial-note-actions textarea');
+        const id = root.querySelector<HTMLElement>('.eq-card')?.dataset.item;
+        if (draft?.value && id) {
+            const first = list().work[0];
+            if (first?.item.id === id && first.status === 'pending' && host.textOf(first.item.file) === renderedText) return;
+        }
+        render();
+    }};
 }

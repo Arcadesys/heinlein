@@ -713,8 +713,13 @@ If a source fails to load, use **Try again** to refresh the incomplete list.
 
 ### Respond to a note
 
-Open a source scene and choose **Review**. Under a point for improvement or a
-suggestion, **Accept note** asks your selected writing model for a proposed
+Open a source scene and choose **Review**. Built-in reviewers, custom reviewers
+and consolidated feedback share the same actions. You can also respond to
+structured findings and suggested wording in **Ask**, or open the matching
+chapter for a swarm or Claude note in the **Edit queue**. Merged GitHub changes
+keep their existing review controls.
+
+**Accept note** asks your selected writing model for a proposed
 revision. **Give direction** lets you type your own solution before choosing
 **Generate with my direction**. **Chat about it** opens a separate conversation
 with an editable draft containing the note and passage. Send it when ready.
