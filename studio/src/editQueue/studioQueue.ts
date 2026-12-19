@@ -4,13 +4,14 @@
 // ordinary undoable typing that the author saves like any other change.
 import type {LocalCore, RepositorySession} from '../localCore';
 import {requestGitHub} from '../githubRequests';
-import {createEditQueuePanel} from './panel';
+import {createEditQueuePanel, type EditQueueHost} from './panel';
 import {parseQueue, type QueueState, type TextChange} from './model';
 import {syncOnce, type QueueCheck} from './sync';
 import './editQueue.css';
 
 export interface StudioQueueHooks {
     root: HTMLElement;
+    respond?: EditQueueHost['respond'];
     session(): RepositorySession | null;
     openPath(): string | null;
     /** Live editor text of the open chapter (unsaved typing included). */
@@ -110,6 +111,11 @@ export function createStudioEditQueue(core: LocalCore, hooks: StudioQueueHooks) 
         dialog.setAttribute('aria-label', 'Edit queue');
         panel = createEditQueuePanel({
             state: q,
+            respond: hooks.respond && (async (request, path, from, to) => {
+                if (path !== hooks.openPath()) throw new Error('Open the matching chapter first.');
+                await hooks.respond!(request, path, from, to);
+                dialog?.close();
+            }),
             textOf,
             apply: c => { if (c.file === hooks.openPath()) hooks.apply(c); },
             save: next => { void save(next); },

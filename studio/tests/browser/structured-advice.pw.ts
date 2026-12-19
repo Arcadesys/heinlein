@@ -10,11 +10,19 @@ for(const zoom of [100,200]) {
   await pane.getByRole('textbox',{name:'Your drafting question'}).fill('How does the rain read?');await pane.locator('[data-send="ask"]').click();
   await page.evaluate(()=>(window as any).questionsFixture.finishStructuredAnswer());
   const answer=pane.getByRole('region',{name:'Answer 1',exact:true});await expect(answer).toContainText('Evidence: Rain tapped the glass roof.');await expect(answer.getByRole('heading',{name:'Suggested edits · advice only'})).toBeVisible();
-  await expect(answer.locator('.question-diff-chip')).toHaveCount(1);await expect(answer.locator('button')).toHaveCount(0);await answer.focus();await expect(answer).toBeFocused();
+  await expect(answer.locator('.question-diff-chip')).toHaveCount(1);await expect(answer.locator('.question-diff-chip button')).toHaveCount(0);
+  for(const name of ['Accept note','Give direction','Chat about it'])await expect(answer.getByRole('button',{name,exact:true})).toHaveCount(2);
+  await expect(answer.getByRole('button',{name:/^apply/i})).toHaveCount(0);await answer.focus();await expect(answer).toBeFocused();
   expect(await shape(page)).toEqual(before);expect((await new AxeBuilder({page}).include('.question-panel').analyze()).violations).toEqual([]);
   expect(await pane.evaluate(n=>n.scrollWidth<=n.clientWidth)).toBe(true);await expect(page.locator('vite-error-overlay')).toHaveCount(0);expect(errors).toEqual([]);
   await page.screenshot({path:`/tmp/heinlein-structured-ask-${info.project.name}-${zoom}.png`});
   const state=await page.evaluate(()=>(window as any).questionsFixture.state());expect(state.source).toBe(state.original);expect(state.applied).toBe(0);
+  const action=answer.getByRole('button',{name:'Accept note',exact:true}).first();
+  await action.focus();await action.press('Enter');
+  await expect.poll(()=>page.evaluate(()=>(window as any).questionsFixture.state().sent)).toBe(2);
+  const proposed=await page.evaluate(()=>(window as any).questionsFixture.state());
+  expect(proposed.request.question).toContain('Consider the sound of the rain.');
+  expect(proposed.source).toBe(proposed.original);expect(proposed.applied).toBe(0);
  });
  for(const count of [0,1,4]) test(`Review accepts ${count} grounded improvements at ${zoom}%`,async({page},info)=>{
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});

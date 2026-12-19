@@ -711,6 +711,36 @@ If a source fails to load, use **Try again** to refresh the incomplete list.
 
 ## Heinlein Review
 
+### Respond to a note
+
+Open a source scene and choose **Review**. Built-in reviewers, custom reviewers
+and consolidated feedback share the same actions. You can also respond to
+structured findings and suggested wording in **Ask**, or open the matching
+chapter for a swarm or Claude note in the **Edit queue**. Merged GitHub changes
+keep their existing review controls.
+
+**Accept note** asks your selected writing model for a proposed
+revision. **Give direction** lets you type your own solution before choosing
+**Generate with my direction**. **Chat about it** opens a separate conversation
+with an editable draft containing the note and passage. Send it when ready.
+Review the proposed wording separately before applying it. The original review
+decision stays open. If a note has no matching quote or linked change, highlight
+the passage in the saved source first.
+
+**Open review notes** reads a local JSON companion to a review PDF. Choose an
+item from the list to see the question or proposed wording. Opening the file
+does not send it to a provider. Each action checks the source and passage.
+Reopen the notes file after restarting Studio. If a chapter changes, regenerate
+its notes before requesting another fix from that file.
+
+The file uses format `heinlein-review-1`, a book `title` and a `notes` array.
+Each item contains `kind` (Question or Edit), `chapter`, project-relative Markdown
+`path`, `sourceHash` (lowercase SHA-256 of the saved file), a unique verbatim
+`passage`, `note`, and optionally `proposal`. Use a file smaller than 3 MB
+with at most 500 notes. Studio reads these as suggestions, never as approvals.
+
+### Run a review
+
 Choose **Heinlein Review** in a source scene or mapped assembled chapter. Choose
 editable sources versus read-only context, one to three reviewer instances and
 optional author notes, then **Preview reviewer batch**. **Run Heinlein Review**

@@ -1,3 +1,4 @@
+import {evidenceTarget, type NoteRequest} from './editorialNote';
 import {createConversationContext} from './conversationContext';
 import {createReviewSources} from './reviewSources';
 import {createReviewPageBridge} from './reviewPageBridge';
@@ -510,6 +511,15 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     session: () => standalone?.active ? null : repository,
     openPath: () => editor && opened ? opened.path : null,
     liveText: () => editor?.text() ?? null,
+    respond: async (request, path, from, to) => {
+      if (!editor || !repository || opened?.path !== path || chapterEditor || sessionHost.dirty)
+        throw new Error('Open and save the source scene before responding.');
+      if (from < to) {
+        setDocumentView('source');
+        editor.selectPassage(from, to);
+      }
+      await respondToNote(request, path, repository.id, editor.text().slice(from, to), opened.contentHash);
+    },
     apply: change => editor?.restorePassage(change.from, change.to, change.insert),
     readSaved: async path => repository ? (await core.readDocument(repository.id, path)).text : null,
     chapterOf: path => { const st = drafting.state; const scene = st?.scenes.find(x => x.path === path); const group = scene && st?.groups.find(g => g.id === scene.groupId); return group?.title ?? scene?.title ?? basename(path); },
@@ -809,6 +819,18 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   draftingQuestions = createQuestionPanel(core, {
     rail:true,closePane:()=>{chatRail.hide();focusWriterView();},
     threadScope:currentThreadScope,
+    respondToAdvice: async (request, path, quote) => {
+      const scene = draftingSelectionState();
+      if (!scene || scene.path !== path || sessionHost.dirty || chapterEditor)
+        throw new Error('Open and save the source scene before responding.');
+      if (quote) {
+        const from = scene.source.indexOf(quote);
+        if (from < 0 || from !== scene.source.lastIndexOf(quote))
+          throw new Error('The quoted passage is missing or ambiguous. Ask for a fresh reading.');
+        activeWriter()?.selectPassage(from, from + quote.length);
+      }
+      await respondToNote(request, path, scene.repositoryId, quote, scene.sourceHash);
+    },
     threadsChanged:()=>{syncChatTab();threadSidebar.render();},
     headerTabs: editorialTabs('ask', openHeinlein),
     copyPrompt: () => {void questions?.open();},
@@ -870,6 +892,17 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     writer: () => activeWriter()?.view ?? null, markedView: () => (chapterEditor ?? editor)?.view ?? null,
     repository: reviewRepository, targets: reviewMarkTargets, showDocument: path => showDocument(path), showSource: () => setDocumentView('source'),
   });
+  async function respondToNote(request: NoteRequest, path: string, repositoryId: string, expected?: string, baseline?: string) {
+      const state = draftingSelectionState();
+      if (!draftingQuestions || !state || state.repositoryId !== repositoryId || state.path !== path ||
+          selectionQuestionAvailability(state) || (!expected && (!baseline || state.sourceHash !== baseline)) ||
+          (expected && state.source.slice(state.from,state.to) !== expected))
+        throw new Error('Highlight the relevant passage in the saved source, then choose the action again.');
+      if (questionBytes(state.source.slice(state.from,state.to)) > QUESTION_LIMITS.context)
+        throw new Error('Choose a shorter passage. Nothing was sent.');
+      conversations.reset(standalone?.active ? documentThreadScope() : sceneThreadScope(state.path, drafting.state));
+      await draftingQuestions.respondToNote(request, state);
+  }
   reviewPanel = createReviewPanel(core, {
     rail:true,closePane:()=>{chatRail.hide();focusWriterView();},
     reviewChanged:(result,_captured)=>{
@@ -884,6 +917,21 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     openConnection: () => {if(draftingQuestions){chatRail.body.append(draftingQuestions.element);openHeinlein('passage');}},
     announce: text => {status.classList.remove('error'); status.textContent = text;},
     jumpToEdit: reviewPage.jumpToEdit,
+    respondToNote,
+    packetProject: () => reviewRepository()?.id,
+    respondToPacket: async (note, request, session) => {
+      const repo = reviewRepository();
+      if (!repo || repo.id !== session || !draftingQuestions || standalone?.active ||
+          (note.path !== opened?.path && !drafting.state?.scenes.some(s => s.path === note.path)))
+        throw new Error('Open the matching manuscript in this project first.');
+      const doc = await core.readDocument(session, note.path);
+      const edit = evidenceTarget([{path:note.path,source:doc.text,sourceHash:doc.contentHash}],note.path,note.passage,note.note);
+      if (doc.contentHash !== note.sourceHash || !edit || repo.id !== reviewRepository()?.id ||
+          !await reviewPage.jumpToEdit({repositoryId:session,projectKey:repo.projectKey??null,
+            edits:[edit],baselineHash:()=>note.sourceHash},edit))
+        throw new Error('The saved passage does not match these notes. Refresh the review before continuing.');
+      await respondToNote(request,note.path,session,note.passage,note.sourceHash);
+    },
     marksChanged: (input, report) => reviewMarkPublisher.publish(input, report),
     anchorFor: reviewPage.anchorFor,
     revealSuggestion: reviewPage.revealSuggestion,

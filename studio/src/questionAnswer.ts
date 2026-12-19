@@ -1,3 +1,4 @@
+import {noteControls, type NoteRequest} from './editorialNote';
 import {renderMarkdown} from './markdown';
 import {createQuestionDiffChips} from './questionDiff';
 
@@ -23,7 +24,10 @@ function plain(tag: string, text: string): HTMLElement {
 }
 
 /** Ask remains read-only. New answers use structured advice; historical fenced diffs remain readable. Both formats use the same chips as saved revisions, without granting apply authority. */
-export function renderQuestionAnswer(text: string, label: string): HTMLElement {
+export function renderQuestionAnswer(text: string, label: string, respond?: (request: NoteRequest, quote: string) => Promise<void>): HTMLElement {
+  function actions(host: HTMLElement, note: string, quote: string) {
+    if (respond) host.append(noteControls(note, request => respond(request, quote), Boolean(quote)));
+  }
   const view = document.createElement('div'); view.className = 'rendered-markdown';
   view.setAttribute('role', 'region'); view.setAttribute('aria-label', label); view.tabIndex = 0;
   const advice = structuredAdvice(text);
@@ -39,6 +43,8 @@ export function renderQuestionAnswer(text: string, label: string): HTMLElement {
       for (const finding of advice.findings) {
         const section = document.createElement('section');
         section.append(plain('p', finding.text), plain('p', `Evidence: ${finding.evidence}`));
+        const linked = advice.edits.filter(e => finding.editIds.includes(e.id));
+        actions(section, finding.text, linked.length === 1 ? linked[0].original : finding.evidence);
         view.append(section);
       }
     }
@@ -48,6 +54,7 @@ export function renderQuestionAnswer(text: string, label: string): HTMLElement {
         const chips = createQuestionDiffChips(edit.original, edit.replacement);
         chips.setAttribute('aria-label', 'Suggested wording · advice only');
         view.append(plain('p', edit.reason), chips);
+        actions(view, edit.reason, edit.original);
       }
     }
     return view;
@@ -64,6 +71,7 @@ export function renderQuestionAnswer(text: string, label: string): HTMLElement {
     const replacement = lines.filter(line => !line.startsWith('-')).map(line => line.slice(1)).join('\n');
     const chips = createQuestionDiffChips(original, replacement);
     chips.setAttribute('aria-label', 'Suggested wording · advice only'); view.append(chips);
+    actions(view, 'Consider this proposed wording.\n' + replacement, original);
     cursor = match.index! + match[0].length;
   }
   if (cursor < text.length) view.append(renderMarkdown(text.slice(cursor)));
