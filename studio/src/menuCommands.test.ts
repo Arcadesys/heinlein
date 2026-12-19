@@ -29,9 +29,12 @@ it('says in plain words why a project action cannot run yet',async()=>{
   await f.menu('source-files');expect(f.root.textContent).toContain('Open a project first to see its source files.');
 });
 it('does not stack a second window over an open one, and ignores unknown ids',async()=>{
-  const f=await setup();const dialog=document.createElement('dialog');dialog.setAttribute('open','');document.body.append(dialog);
-  await f.menu('go-to-scene');expect(f.root.textContent).toContain('Close the open window first');
-  await f.menu('not-a-command');
+  const f=await setup();const dialog=document.createElement('dialog');dialog.className='appearance-dialog proposal-dialog';
+  dialog.setAttribute('open','');f.root.append(dialog);
+  for(const id of ['appearance','keyboard-shortcuts','go-to-scene','not-a-command']) await f.menu(id);
+  expect(f.root.querySelector('.help-sheet, .settings-window[open]')).toBeNull();
+  expect(f.root.querySelector('dialog[open]')).toBe(dialog);
+  expect(f.root.textContent).toContain('Close the open window first');
 });
 it('stops listening when Studio closes',async()=>{
   const f=await setup();app!.destroy();app=undefined;expect(f.unlistened()).toBe(true);
