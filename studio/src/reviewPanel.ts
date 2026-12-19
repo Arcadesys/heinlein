@@ -1,3 +1,5 @@
+import {reviewPacket, type PacketNote} from './reviewPacket';
+import {evidenceTarget, noteControls, type NoteRequest} from './editorialNote';
 import {checkReviewVersion, confirmReviewChange, decideReview} from './reviewDecisions';
 import {createReviewActivity} from './reviewActivity';
 import {renderMarkdown} from './markdown';
@@ -39,6 +41,9 @@ interface Hooks {
     visibilityChanged?(visible: boolean): void;
     approveReview?(run: () => Promise<ProposalOutcome | null>, guard: () => string | null): Promise<ProposalOutcome | null>;
     announce?(text: string): void;
+    packetProject?(): string | undefined;
+    respondToPacket?(note: PacketNote, request: NoteRequest, session: string): Promise<void>;
+    respondToNote?(request: NoteRequest, path: string, repositoryId: string, expected: string | undefined, baseline: string | undefined): Promise<void>;
     jumpToEdit?(input: ReviewMarkInput, edit: ReviewEdit): Promise<boolean>;
     marksChanged?(input: ReviewMarkInput | null, report: (count: number | null) => void): void;
     /** Where the highlight for this suggestion is drawn, in viewport pixels, or null when it is not on screen. */
@@ -442,7 +447,10 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
     reconnectReview.hidden = true;
     resultActions.append(continueNote, reconnectReview, continueBatch);
     resultsView.append(edits, resultActions);
-    body.append(recovery, menu, setupView, resultsView);
+    const packet = hooks.packetProject && hooks.respondToPacket ? reviewPacket(hooks.packetProject, hooks.respondToPacket) : null;
+    body.append(recovery, menu);
+    if (packet) body.append(packet.root);
+    body.append(setupView, resultsView);
 
     // Footer, pinned: the one primary action and its context, or the marks legend.
     const footer = el('footer', '', 'review-footer');
@@ -660,7 +668,7 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
         void core.cancelQuestion?.(id).catch(() => { });
         retry.hidden = Boolean(result?.workflow);
     } }
-    function clear() { recoveryNeeded = false; discardConfirmation.hidden = true; closeSuggestion(); suspended=false; cancelRequest(); background.clear(); element.hidden = true; hooks.visibilityChanged?.(false); element.classList.remove('review-tucked'); scope = null; recaptureLibrary = null; result = null; authenticationProof = null; marksInvalidatedByTyping = false; config = null; savedRecords = []; shownReview = null; historyOpen = null; view = 'setup'; receipts.clear(); publishMarks(); saved.replaceChildren(); savedSection.hidden = true; edits.replaceChildren(); historyHost.replaceChildren(); aboutHost.replaceChildren(); sources.replaceChildren(); sourceSignature = ''; batchPreview.replaceChildren(); blob.textContent = ''; say(''); toggleMenu(false); update(); }
+    function clear() { packet?.reset(); recoveryNeeded = false; discardConfirmation.hidden = true; closeSuggestion(); suspended=false; cancelRequest(); background.clear(); element.hidden = true; hooks.visibilityChanged?.(false); element.classList.remove('review-tucked'); scope = null; recaptureLibrary = null; result = null; authenticationProof = null; marksInvalidatedByTyping = false; config = null; savedRecords = []; shownReview = null; historyOpen = null; view = 'setup'; receipts.clear(); publishMarks(); saved.replaceChildren(); savedSection.hidden = true; edits.replaceChildren(); historyHost.replaceChildren(); aboutHost.replaceChildren(); sources.replaceChildren(); sourceSignature = ''; batchPreview.replaceChildren(); blob.textContent = ''; say(''); toggleMenu(false); update(); }
     function untuck() {
         if (element.classList.contains('review-tucked')) {
             element.classList.remove('review-tucked');
@@ -733,6 +741,25 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
         }
         return value;
     }
+    function addNoteActions(parent: HTMLElement, note: string, path: string, edit?: ReviewEdit) {
+        const shown = result, within = scope, respond = hooks.respondToNote;
+        if (!respond || !shown || !within || edit?.sourceStale || (edit && !waiting(edit))) return;
+        const target = edit?.original ? edit : undefined;
+        const baselineHash = (p: string) => shown.workflow?.sources.find(s => s.path === p)?.sourceHash
+            ?? within.snapshots.find(s => s.path === p)?.sourceHash;
+        parent.append(noteControls(note, async request => {
+            const stale = () => disposed || result !== shown || scope !== within || element.hidden;
+            if (busy || pending || automaticRunning || stale()) throw new Error('Reopen the current review.');
+            if (target) {
+                const edits = shown.edits.includes(target) ? shown.edits : [...shown.edits, target];
+                const jumped = await hooks.jumpToEdit?.({repositoryId:within.repositoryId, projectKey:shown.projectKey ?? null,
+                    edits, baselineHash}, target);
+                if (!jumped || stale()) throw new Error('This passage no longer matches. Open the saved source and refresh the review.');
+            }
+            closeSuggestion();
+            await respond(request, path, within.repositoryId, target?.original, baselineHash(path));
+        }, Boolean(target)));
+    }
     function readingFeedback() {
         const section = el('section', '', 'review-reading-feedback');
         section.setAttribute('aria-label', 'Reading feedback');
@@ -768,10 +795,18 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
                                 const link = button(`Jump to diff ${index + 1}: ${clip(edit.original, 45) || '(insertion)'} → ${clip(edit.replacement, 45) || '(removal)'}`, () => { void jumpToEdit(edit); }, 'review-improvement-jump');
                                 link.disabled = Boolean(edit.sourceStale) || !hooks.jumpToEdit;
                                 links.append(link);
+                                addNoteActions(links, point.text, edit.path, edit);
                             }
                         }
                         content.append(links);
                     } else if (marker === '❌') content.append(el('p', 'Advice only · no text change proposed.', 'review-guidance'));
+                    if (marker === '❌' && (typeof point === 'string' || !point.editIds.length)) {
+                        const text = typeof point === 'string' ? point : point.text;
+                        const proof = typeof point === 'string' ? '' : point.evidence ?? '';
+                        const target = evidenceTarget(scope?.snapshots ?? [], entry.path, proof, text);
+                        const source = target?.path ?? (scope?.snapshots.length === 1 ? scope.snapshots[0].path : entry.path);
+                        addNoteActions(content, text, source, target);
+                    }
                     item.append(emoji, content); list.append(item);
                 }
                 content.append(el('h3', title));
@@ -941,6 +976,7 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
             item.append(renderMarkdown(comment));
         if (edit.sourceStale)
             item.append(el('p', 'This source changed outside the accepted review lineage. Request a fresh review for this source; other files remain available.', 'drafting-warning'));
+        addNoteActions(item, edit.comments?.join('\n') || edit.reason, edit.path, edit);
         const accept = button('Accept…', () => { void act([edit.id], true); });
         accept.dataset.unavailable = String(Boolean(edit.sourceStale));
         item.append(...decision(accept, button('Keep mine', () => { void act([edit.id], false); }), heading, edit.sourceStale ? 'Accept is off because this source changed. You can still keep your text.' : ''));
@@ -981,6 +1017,7 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
                 row.append(el('p', 'This source changed. This alternative cannot be accepted.', 'drafting-warning'));
             if (result!.schemaVersion === 2)
                 row.append(technical(edit));
+            addNoteActions(row, comments[index], edit.path, edit);
             row.dataset.index = String(index);
             choices.append(row);
         }
@@ -2023,7 +2060,7 @@ export function createReviewPanel(core: LocalCore, hooks: Hooks) {
         }
     }
     function hide() { closeSuggestion(); suspended=Boolean(scope); element.hidden=true; toggleMenu(false); hooks.visibilityChanged?.(false); background.setVisible(false); }
-    function show(refresh = true) { if (scope && element.hidden && !disposed) {suspended=false; element.hidden=false; element.classList.remove('review-tucked'); hooks.visibilityChanged?.(true); update(); if (!pending && !recoveringStartup && !ready()) void configure(); title.focus({preventScroll:true});} else openScope();
+    function show(refresh = true) { packet?.refresh(); if (scope && element.hidden && !disposed) {suspended=false; element.hidden=false; element.classList.remove('review-tucked'); hooks.visibilityChanged?.(true); update(); if (!pending && !recoveringStartup && !ready()) void configure(); title.focus({preventScroll:true});} else openScope();
         if (refresh && view === 'results' && !recoveringStartup) void refreshResult(true);
     }
     const keepWriting = button('Keep writing', () => { hide();hooks.closePane?.(); hooks.focusEditor(); });

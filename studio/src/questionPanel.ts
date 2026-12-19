@@ -1,3 +1,4 @@
+import {notePrompt, type NoteRequest} from './editorialNote';
 import {readThreads,putThread,removeThread,type WriterThread,type ThreadScope} from './threadStore';
 import {ADDRESS_NOTES_QUESTION, findAuthorComments, notesRemaining} from './authorComments';
 import {conversationKey,loadConversation,saveConversation} from './questionHistoryStore';
@@ -975,10 +976,10 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     if (!passageStale(passage)) hooks.passages?.select(passage.scene.from, passage.scene.to);
     renderTranscript(); open(); passagePicker.open = passages.length > 1; update(); if (unified) body.scrollTop = body.scrollHeight;
   }
-  function activateSelection(scene: QuestionScene) {
+  function activateSelection(scene: QuestionScene, fresh = false) {
     if (fullReviewCancel) return false;
     const existing = passages.find(p => !passageStale(p) && p.scene.from === scene.from && p.scene.to === scene.to);
-    if (existing) {activatePassage(existing.id); return true;}
+    if (!fresh && existing) {activatePassage(existing.id); return true;}
     if (pending || preparing || authBusy || turns.some(t => t.revision?.busy)) {open(); status.textContent = 'Wait for the current request or choose Cancel request before starting another passage.'; return false;}
     stashPassage(); open();
     const passage: Passage = {id: `passage-${++passageId}`, scene: {...scene}, binding: hooks.selectionState?.() ?? null, turns: [], context: scene.source.slice(scene.from, scene.to), contextLabel: 'Selected passage only', contextVersion: contextVersion + 1, target: null, mode: 'ask', draft: '', contextMode: 'snapshot', title: 'Selected passage', status: '', stale: false};
@@ -1017,6 +1018,7 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     element.hidden = true; session = null; sessionPath = null; status.textContent = ''; hooks.visibilityChanged?.(false); notifyPassages();
     if (wasOpen && returnFocus) hooks.focusEditor();
   }
+  let opening: Promise<void> | undefined;
   function open() {
     if (disposed) return;
     if (!element.hidden) {question.focus({preventScroll: true}); return;}
@@ -1024,9 +1026,49 @@ export function createQuestionPanel(core: LocalCore, hooks: QuestionPanelHooks) 
     if (integrated && session === current.repositoryId && sessionPath === current.path) {element.hidden = false; hooks.visibilityChanged?.(true); presentation(); update(); if (unified) showInline(lastInline); if (!fullReviewCancel) question.focus({preventScroll: true}); return;}
     if (integrated && session) close();
     session = current.repositoryId; sessionPath = current.path; element.hidden = false; hooks.visibilityChanged?.(true); update();
-    question.focus({preventScroll: true}); void checkStatus();
+    question.focus({preventScroll: true}); opening = checkStatus();
   }
   return {element,
+    async respondToNote(request: NoteRequest, expected: SelectionQuestionState) {
+      if (disposed || pending || preparing || authBusy || fullReviewCancel || turns.some(t => t.revision?.busy))
+        throw new Error('Finish the current request before opening another note.');
+      open();
+      const start = contextVersion, openedAt = statusVersion;
+      await opening;
+      const current = hooks.current();
+      if (!live() || element.hidden || checking || !current || !current.canCapture ||
+          current.repositoryId !== expected.repositoryId || current.path !== expected.path ||
+          current.source !== expected.source || current.from !== expected.from || current.to !== expected.to ||
+          start !== contextVersion || openedAt !== statusVersion || pending || preparing || authBusy) {
+        status.textContent = 'The source or selection changed. Return to Review and try again. Nothing sent.';
+        return;
+      }
+      if (!configuration || !connectionReady()) {
+        status.textContent = 'Connect a writing account, then open the note again. Nothing sent.'; return;
+      }
+      persist();
+      if (storageFailed || !activateSelection(current, true)) return;
+      const chat = request.action === 'chat';
+      if (!chat) {
+        mode.value = 'revision';
+        mode.dispatchEvent(new Event('change'));
+      }
+      question.value = notePrompt(request);
+      if (chat) {
+        // Keep the quote in the saved draft even after the live selection is gone.
+        question.value += '\n\nPassage\n' + current.source.slice(current.from, current.to);
+        contextMode = 'none'; context = ''; contextLabel = 'The quoted passage is in your message.';
+      }
+      update(); persist(); stashPassage();
+      if (chat) {
+        status.textContent = 'New discussion. Edit the question or send it when you’re ready.';
+        question.focus(); question.setSelectionRange(0, 0); return;
+      }
+      if (!target || mode.value !== 'revision' || storageFailed) {
+        status.textContent = 'The revision target or thread is unavailable. Nothing sent.'; return;
+      }
+      void submit();
+    },
     openConversation(thread?: WriterThread) {
       if (disposed) return false;
       if (pending || preparing || authBusy || turns.some(turn => turn.revision?.busy)) {
