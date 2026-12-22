@@ -1,5 +1,6 @@
 import {StateEffect} from '@codemirror/state';
 import {EditorView} from '@codemirror/view';
+import {toolIcon, type AnnotationToolId} from './annotationTools';
 
 /** Selecting a jump target is navigation, not a request for the editing toolbar. */
 export const reviewJump = StateEffect.define<null>();
@@ -11,6 +12,8 @@ export interface SelectionHintAction {
   /** One plain line saying what the action does. */
   description: string;
   run(): void;
+  /** Draws the action as one of the three tool tiles on the top row. */
+  icon?: AnnotationToolId;
   /** Show this action only for some highlights (for example, ones holding a note). */
   shows?(selected: string): boolean;
   /** Show this action only while this holds (for example, once an AI account is connected). */
@@ -38,6 +41,7 @@ export function createSelectionHint(view: EditorView, hooks: SelectionHintHooks)
     const label = document.createElement('span'); label.className = 'selection-hint-label'; label.textContent = action.label;
     const kbd = document.createElement('kbd'); kbd.textContent = action.keys;
     const line = document.createElement('span'); line.className = 'selection-hint-line'; line.textContent = action.description;
+    if (action.icon) { node.className = 'selection-hint-tool'; node.dataset.tool = action.icon; label.prepend(toolIcon(action.icon)); }
     head.append(label, kbd); node.append(head, line);
     node.setAttribute('aria-keyshortcuts', action.keys); node.setAttribute('aria-label', `${action.label}. ${action.description}`);
     node.addEventListener('click', () => { hide(); action.run(); });
@@ -48,12 +52,12 @@ export function createSelectionHint(view: EditorView, hooks: SelectionHintHooks)
   document.body.append(element);
 
   let disposed = false; let frame: number | null = null;
-  let navigating = false;
+  let navigating = false, dismissed = false;
   function hide() { element.hidden = true; }
   function refresh() {
     frame = null; if (disposed) return;
     const range = view.state.selection.main;
-    if (navigating || range.empty || view.state.selection.ranges.length !== 1 || view.state.readOnly || !hooks.available() ||
+    if (navigating || dismissed || range.empty || view.state.selection.ranges.length !== 1 || view.state.readOnly || !hooks.available() ||
       (!view.hasFocus && !element.contains(document.activeElement))) { hide(); return; }
     const anchor = view.coordsAtPos(range.head) ?? view.coordsAtPos(range.anchor);
     const bounds = view.dom.getBoundingClientRect();
@@ -97,6 +101,7 @@ export function createSelectionHint(view: EditorView, hooks: SelectionHintHooks)
   view.dispatch({effects: StateEffect.appendConfig.of(EditorView.updateListener.of(update => {
     if (disposed) return;
     if (update.selectionSet || update.docChanged) {
+      dismissed = false;
       navigating = update.transactions.some(transaction => transaction.effects.some(effect => effect.is(reviewJump)));
     }
     if (update.selectionSet || update.docChanged || update.focusChanged) { hide(); schedule(); }
@@ -106,7 +111,9 @@ export function createSelectionHint(view: EditorView, hooks: SelectionHintHooks)
   document.addEventListener('focusin', schedule);
   document.addEventListener('keydown', onKey, true);
   window.addEventListener('resize', schedule);
-  return {element, refresh: schedule, destroy() {
+  return {element, refresh: schedule,
+  /** Put the box away until the highlight changes. */
+  dismiss() { dismissed = true; hide(); }, destroy() {
     disposed = true; if (frame !== null) cancelAnimationFrame(frame); frame = null; element.remove();
     document.removeEventListener('scroll', schedule, true); document.removeEventListener('focusin', schedule);
     document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', schedule);

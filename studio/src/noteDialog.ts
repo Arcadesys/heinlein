@@ -1,3 +1,4 @@
+import {toolIcon} from './annotationTools';
 import {noteProblem} from './authorComments';
 
 export interface NoteDialogHooks {
@@ -8,6 +9,8 @@ export interface NoteDialogHooks {
   closed?(): void;
   /** Editing an existing note: its current words. */
   initial?: string;
+  /** An X: the reason is optional, and the words say so. */
+  removal?: boolean;
   /** Editing: the note's number, shown in the title. */
   number?: number;
   /** Editing: remove the note and its marks, keeping the words. */
@@ -23,27 +26,29 @@ const QUOTE_LIMIT = 90;
  * page, edits nothing until the note is saved, and closes itself on Return.
  */
 export function openNoteDialog(root: HTMLElement, hooks: NoteDialogHooks) {
-  const editing = hooks.initial !== undefined;
+  const editing = hooks.initial !== undefined, removal = Boolean(hooks.removal);
   const dialog = document.createElement('dialog'); dialog.className = 'note-dialog'; dialog.setAttribute('aria-labelledby', 'note-dialog-title');
   const title = document.createElement('h2'); title.id = 'note-dialog-title';
-  title.textContent = editing ? `Edit note${hooks.number ? ` ${hooks.number}` : ''}` : 'Add note';
+  const number = hooks.number ? ` ${hooks.number}` : '';
+  title.textContent = removal ? (editing ? `Edit X${number}` : 'X out these words') : editing ? `Edit note${number}` : 'Sticky note';
+  title.prepend(toolIcon(removal ? 'x' : 'sticky'));
   const passage = hooks.quote.trim().replace(/\s+/g, ' ');
   const quote = document.createElement('p'); quote.className = 'note-dialog-quote muted';
   quote.textContent = !passage ? 'At the cursor' : `On “${passage.length > QUOTE_LIMIT ? `${passage.slice(0, QUOTE_LIMIT)}…` : passage}”`;
-  const label = document.createElement('label'); label.className = 'note-dialog-label'; label.textContent = 'Note for Heinlein';
+  const label = document.createElement('label'); label.className = 'note-dialog-label'; label.textContent = removal ? 'Why remove them? (optional)' : 'Your note';
   const input = document.createElement('textarea'); input.rows = 2; input.className = 'note-dialog-input';
-  input.placeholder = 'colder / cut this / wait, what?';
+  input.placeholder = removal ? 'repeats the last scene' : 'colder / wait, what?';
   if (editing) input.value = hooks.initial!.trim();
   label.append(input);
   const help = document.createElement('p'); help.className = 'note-dialog-help';
-  help.textContent = 'Return saves · Shift+Return new line · Esc cancels. Never exported.';
+  help.textContent = removal ? 'Return saves · Esc cancels. The words stay in your book until you delete them.' : 'Return saves · Shift+Return new line · Esc cancels. Never exported.';
   const error = document.createElement('p'); error.className = 'note-dialog-error error'; error.setAttribute('role', 'alert'); error.hidden = true;
   const actions = document.createElement('div'); actions.className = 'dialog-actions';
-  const add = document.createElement('button'); add.type = 'button'; add.className = 'primary'; add.textContent = editing ? 'Save note' : 'Add note';
+  const add = document.createElement('button'); add.type = 'button'; add.className = 'primary'; add.textContent = editing ? 'Save' : removal ? 'X out' : 'Add note';
   const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancel';
   if (hooks.done) {
-    const done = document.createElement('button'); done.type = 'button'; done.className = 'note-done'; done.textContent = 'Mark done';
-    done.title = 'Remove this note and its underline. Your words stay exactly as they are.';
+    const done = document.createElement('button'); done.type = 'button'; done.className = 'note-done'; done.textContent = removal ? 'Keep these words' : 'Mark done';
+    done.title = removal ? 'Remove the X. Your words stay exactly as they are.' : 'Remove this note and its underline. Your words stay exactly as they are.';
     done.addEventListener('click', () => { const refused = hooks.done!(); if (refused) show(refused); else close(); });
     actions.append(done);
   }
@@ -59,7 +64,7 @@ export function openNoteDialog(root: HTMLElement, hooks: NoteDialogHooks) {
   };
   const show = (message: string) => { error.textContent = message; error.hidden = false; input.focus(); };
   const submit = () => {
-    const problem = noteProblem(input.value); if (problem) { show(problem); return; }
+    const problem = removal && !input.value.trim() ? null : noteProblem(input.value); if (problem) { show(problem); return; }
     const refused = hooks.add(input.value); if (refused) { show(refused); return; }
     close();
   };

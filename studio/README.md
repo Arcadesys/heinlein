@@ -670,14 +670,26 @@ native WebKit persistence, screen-reader acceptance or resolution of issue #22.
 
 **Highlight to see what you can do.** In a scene or an assembled chapter,
 highlighting a passage shows a large box beside it. Each action shows its
-shortcut and one line on what it does: **Ask Heinlein ⌘J** (advice, nothing
-changes), **Revise ⌘⇧J** (a proposed edit you accept or reject),
-**Add note ⌘⌥M**, and **Address notes ⌘⌥⇧M** when the highlight holds a note.
-Escape hides the box.
+shortcut and one line on what it does. The three editing tools come first, and
+AI help follows: **Ask Heinlein ⌘J** (advice, nothing changes), **Revise ⌘⇧J**
+(a proposed edit you accept or reject), and **Fix my notes ⌘⌥⇧M** when the
+highlight holds a note. Escape hides the box.
+
+**Pencil, Sticky, X out.** These three are also always in the toolbar beside
+Source and Reading. They work in scenes and assembled chapters, and need no AI
+account.
+
+- **Pencil ⌘⌥P** returns you to the text with your highlight kept. Type to replace it.
+- **Sticky ⌘⌥M** leaves a note on the highlighted words, or at the cursor.
+- **X out ⌘⌥X** asks for the highlighted words to be removed. They are struck
+  through but never deleted: Studio stores
+  `{==words==}{>>Removal requested: reason<<}`, and exports keep the words. The
+  reason is optional. Open the X and choose **Keep these words** to clear it.
+  A highlight across paragraphs gets one X per paragraph.
 
 **Annotate fast.** Highlight a passage and press **Cmd/Ctrl+Option+M** (or
-click **Add note**). Type the note and press **Cmd/Ctrl+Enter**. Studio inserts
-it after the passage as `{>>note<<}`. With nothing highlighted, the note goes at
+click **Sticky**). Type the note and press **Return**. Studio marks the passage
+and stores the note after it, as `{==passage==}{>>note<<}`. With nothing highlighted, the note goes at
 the cursor. A note on a line of its own, as its own paragraph, speaks to the
 whole scene. Notes stay in your source and are left out of every export.
 

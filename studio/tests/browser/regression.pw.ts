@@ -142,8 +142,8 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await select(page,'Marlo counted the crates twice.');
   await expect(box).toBeVisible();
   const rows=box.locator('button:visible');
-  await expect(rows.locator('.selection-hint-label')).toHaveText(['Ask Heinlein','Revise','Add note']);
-  await expect(rows.locator('kbd')).toHaveText([/^(⌘J|Ctrl\+J)$/,/^(⌘⇧J|Ctrl\+Shift\+J)$/,/^(⌘⌥M|Ctrl\+Alt\+M)$/]);
+  await expect(rows.locator('.selection-hint-label')).toHaveText(['Pencil','Sticky','X out','Ask Heinlein','Revise']);
+  await expect(rows.locator('kbd')).toHaveText([/^(⌘⌥P|Ctrl\+Alt\+P)$/,/^(⌘⌥M|Ctrl\+Alt\+M)$/,/^(⌘⌥X|Ctrl\+Alt\+X)$/,/^(⌘J|Ctrl\+J)$/,/^(⌘⇧J|Ctrl\+Shift\+J)$/]);
   for(const row of await rows.all())expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.keyboard.press('Escape');
   await expect(box).toBeHidden();
@@ -151,11 +151,11 @@ test.describe('core regression',{tag:'@regression'},()=>{
   expect(await stored(page)).toBe(opening);
  });
 
- test('notes: Add note writes a CriticMarkup note, and Address notes sends a notes-only revision that resolves it on Accept',async({page})=>{
+ test('notes: Sticky writes a CriticMarkup note, and Address notes sends a notes-only revision that resolves it on Accept',async({page})=>{
   await openProject(page);await openScene(page,'Arrival');
   await select(page,'Marlo counted the crates twice.');
   await page.keyboard.press('ControlOrMeta+Alt+KeyM');
-  const dialog=page.getByRole('dialog',{name:'Add note'});
+  const dialog=page.getByRole('dialog',{name:'Sticky note'});
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('.note-dialog-quote')).toHaveText('On “Marlo counted the crates twice.”');
   await dialog.getByRole('textbox').fill('make this tenser');
@@ -167,7 +167,7 @@ test.describe('core regression',{tag:'@regression'},()=>{
   expect(await stored(page)).toContain('{==Marlo counted the crates twice.==}{>>make this tenser<<}');
   // A highlight that holds a note offers Fix my notes in the highlight box.
   await select(page,'{==Marlo counted the crates twice.==}{>>make this tenser<<}');
-  await expect(page.getByRole('toolbar',{name:'Actions for the highlighted text'}).locator('.selection-hint-label:visible')).toHaveText(['Ask Heinlein','Revise','Add note','Fix my notes']);
+  await expect(page.getByRole('toolbar',{name:'Actions for the highlighted text'}).locator('.selection-hint-label:visible')).toHaveText(['Pencil','Sticky','X out','Ask Heinlein','Revise','Fix my notes']);
   await page.keyboard.press('Escape');
   await page.keyboard.press('ControlOrMeta+Alt+Shift+KeyM');
   // Fixing notes is a checkbox on the request, already checked; the message box stays empty and optional.
@@ -198,7 +198,7 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await page.getByRole('button',{name:'Close navigation'}).click();
   await select(page,'came in late');
   await page.keyboard.press('ControlOrMeta+Alt+KeyM');
-  const dialog=page.getByRole('dialog',{name:'Add note'});
+  const dialog=page.getByRole('dialog',{name:'Sticky note'});
   await dialog.getByRole('textbox').fill('why late?');
   await page.keyboard.press('Enter');
   await expect(dialog).toBeHidden();
@@ -218,7 +218,7 @@ test.describe('core regression',{tag:'@regression'},()=>{
   // The notes pane collapses to numbered circles in the margin, and expands back.
   await page.getByRole('button',{name:'Collapse notes to the margin'}).click();
   await expect(margin.getByRole('listitem')).toHaveText(['1','2']);
-  await expect(margin.getByRole('listitem').first()).toHaveAttribute('aria-label','Note 1: why late?. Edit or mark done.');
+  await expect(margin.getByRole('listitem').first()).toHaveAttribute('aria-label','Note 1: why late?. Edit or clear.');
   await page.getByRole('button',{name:'Expand notes in the margin'}).click();
   await expect(margin.getByRole('listitem')).toHaveText(['1why late?','2which crates']);
   // Next note / Previous note.
@@ -235,6 +235,54 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await expect(margin.getByRole('listitem')).toHaveText(['1which crates']);
   await save(page);
   expect(await stored(page)).toBe('The ferry came in late, as it always did.\n\nMarlo counted the {==crates==}{>>which crates<<} twice.\n');
+ });
+
+ test('three tools: Pencil, Sticky and X are always in the toolbar; X strikes words through and never deletes them',async({page})=>{
+  await page.goto('/tests/browser/regression.html?no-ai');
+  await openProject(page);await openScene(page,'Arrival');
+  await page.getByRole('button',{name:'Close navigation'}).click();
+  const tools=page.getByRole('group',{name:'Editing marks'});
+  await expect(tools.getByRole('button')).toHaveText(['Pencil','Sticky','X out']);
+  for(const tool of await tools.getByRole('button').all())expect((await tool.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  // X needs words, and says so.
+  await editor(page).focus();await page.keyboard.press('ControlOrMeta+Home');
+  await tools.getByRole('button',{name:'X out'}).click();
+  await expect(page.locator('.status').filter({hasText:'Highlight the words you want to X out first.'})).toBeVisible();
+  // The toolbar keeps the highlight; Return without a reason is enough.
+  await select(page,'as it always did');
+  await tools.getByRole('button',{name:'X out'}).click();
+  const box=page.getByRole('dialog',{name:'X out these words'});
+  await expect(box.locator('.note-dialog-quote')).toHaveText('On “as it always did”');
+  await page.keyboard.press('Enter');
+  await expect(box).toBeHidden();await expect(editor(page)).toBeFocused();
+  await expect(page.locator('.cm-redpen-struck')).toHaveText('as it always did');
+  await expect(page.locator('.cm-redpen-chip')).toHaveText('✕ 1');
+  await select(page,'crates');await page.keyboard.press('ControlOrMeta+Alt+KeyX');
+  await box.getByRole('textbox').fill('too many crates');await page.keyboard.press('Enter');
+  const margin=page.getByRole('list',{name:'Notes in the margin'});
+  await expect(margin.getByRole('listitem')).toHaveText(['✕ 1X out','✕ 2X out: too many crates']);
+  await save(page);
+  expect(await stored(page)).toBe('The ferry came in late, {==as it always did==}{>>Removal requested<<}.\n\nMarlo counted the {==crates==}{>>Removal requested: too many crates<<} twice.\n');
+  // Opening an X edits its reason or keeps the words.
+  await margin.getByRole('listitem').nth(1).click();
+  const edit=page.getByRole('dialog',{name:'Edit X 2'});
+  await expect(edit.getByRole('textbox')).toHaveValue('too many crates');
+  await edit.getByRole('button',{name:'Keep these words'}).click();
+  // Pencil puts the action box away and types over the highlight.
+  await select(page,'twice');
+  const hint=page.getByRole('toolbar',{name:'Actions for the highlighted text'});
+  await expect(hint).toBeVisible();
+  await hint.getByRole('button',{name:/^Pencil\./}).click();
+  await expect(hint).toBeHidden();await expect(editor(page)).toBeFocused();
+  await page.keyboard.insertText('again');
+  await page.getByRole('button',{name:'Show tabs and tools'}).click();
+  // From Reading, a tool returns to Source rather than marking an unseen highlight.
+  await page.getByRole('button',{name:'Reading',exact:true}).click();
+  await tools.getByRole('button',{name:'X out'}).click();
+  await expect(editor(page)).toBeFocused();await expect(page.locator('dialog.note-dialog')).toHaveCount(0);
+  await save(page);
+  expect(await stored(page)).toBe('The ferry came in late, {==as it always did==}{>>Removal requested<<}.\n\nMarlo counted the crates again.\n');
+  expect(await providerCalls(page)).toEqual([]);
  });
 
  test('Ask Heinlein: the mocked provider answers and the scene does not change',async({page})=>{
@@ -405,10 +453,10 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await page.keyboard.press('ControlOrMeta+Slash');
   const sheet=page.locator('.help-sheet');
   await expect(sheet).toBeVisible();
-  for(const name of ['Save now','Undo / redo','Ask Heinlein about selection','Revise selection','Add note to selection','Fix my notes'])await expect(sheet).toContainText(name);
+  for(const name of ['Save now','Undo / redo','Ask Heinlein about selection','Revise selection','Sticky: add a note','X out: ask to remove words','Fix my notes'])await expect(sheet).toContainText(name);
   const search=sheet.getByRole('searchbox',{name:'Find a shortcut'});
   await search.fill('note');
-  await expect(sheet.locator('.shortcut-row:visible dt')).toHaveText(['Add note to selection','Next note','Previous note','Fix my notes']);
+  await expect(sheet.locator('.shortcut-row:visible dt')).toHaveText(['Pencil: edit the words','Sticky: add a note','X out: ask to remove words','Next note','Previous note','Fix my notes']);
   await search.fill('zzzz');
   await expect(sheet.locator('.shortcut-row:visible')).toHaveCount(0);
   await expect(sheet.getByText(/^No shortcut matches\./)).toBeVisible();
@@ -425,10 +473,10 @@ test.describe('core regression',{tag:'@regression'},()=>{
   const box=page.getByRole('toolbar',{name:'Actions for the highlighted text'});
   await expect(box).toBeVisible();
   // Ask Heinlein never disappears; without a connection it says to connect Claude or ChatGPT. Revise waits.
-  await expect(box.locator('.selection-hint-label:visible')).toHaveText(['Ask Heinlein','Add note']);
+  await expect(box.locator('.selection-hint-label:visible')).toHaveText(['Pencil','Sticky','X out','Ask Heinlein']);
   await expect(box.getByRole('button',{name:/^Ask Heinlein\. Connect Claude or ChatGPT/})).toBeVisible();
-  await box.getByRole('button',{name:/^Add note\./}).click();
-  const dialog=page.getByRole('dialog',{name:'Add note'});
+  await box.getByRole('button',{name:/^Sticky\./}).click();
+  const dialog=page.getByRole('dialog',{name:'Sticky note'});
   await dialog.getByRole('textbox').fill('check the count');
   await dialog.getByRole('button',{name:'Add note',exact:true}).click();
   await expect(page.locator('.cm-redpen-passage')).toHaveText('Marlo counted the crates twice.');

@@ -57,7 +57,8 @@ import { createQuestionPanel, questionBytes, QUESTION_LIMITS } from './questionP
 import { createSelectionAskAction } from './selectionAsk';
 import { aiConnectionReady } from './aiConnection';
 import { openNoteDialog } from './noteDialog';
-import { clearMark, editNote, findAuthorComments, findMarks, gotoMark, insertNote, noteScope, noteTarget, type RedPenMark } from './authorComments';
+import { ANNOTATION_TOOLS, createAnnotationTools } from './annotationTools';
+import { clearMark, editNote, findAuthorComments, findMarks, gotoMark, insertNote, insertRemoval, noteScope, noteTarget, removalNote, removalPassages, removalReason, type RedPenMark } from './authorComments';
 import { notesExpanded, redPenOpen, setShowMarkup, showingMarkup, toggleMarginNotes } from './redPen';
 import { createSelectionHint, type SelectionHintAction } from './selectionHint';
 import { createDraftingPanel, REPOSITORY_DRAG_TYPE } from './draftingPanel';
@@ -965,12 +966,47 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     });
   }
 
-  /** Insert an author note after the selection (or at the cursor) once the author writes it. */
+  /** The writer a mark goes in. From Reading, which has no highlight, it returns to Source and asks for one. */
+  function markingWriter() {
+    const writer = editor ?? chapterEditor; if (!writer || document.querySelector('dialog.note-dialog[open]')) return null;
+    if (!readingActive()) return writer;
+    showSourceView(); writer.view.focus();
+    status.textContent = 'Back in Source. Highlight the words, then choose the tool again.';
+    return null;
+  }
+  /** Pencil: put the cursor back in the text, highlight kept, ready to type. */
+  function pencil() {
+    const writer = editor ?? chapterEditor; if (!writer) return;
+    if (writer.view.state.readOnly) { status.textContent = 'This document is read-only right now.'; return; }
+    showSourceView(); noteHint?.dismiss(); writer.view.focus();
+    status.textContent = writer.view.state.selection.main.empty ? 'Pencil: type to edit at the cursor.' : 'Pencil: type to replace the highlighted words.';
+  }
+  /** X: ask for the highlighted words to be removed. They stay in the text, struck through. */
+  function xOut() {
+    const writer = markingWriter(); if (!writer) return;
+    const view = writer.view;
+    if (view.state.readOnly) { status.textContent = 'This document is read-only. Words can be marked once it is editable.'; return; }
+    const target = noteTarget(view); const ranges = removalPassages(target.doc.toString(), target.from, target.to);
+    if (typeof ranges === 'string') { status.textContent = ranges; view.focus(); return; }
+    openNoteDialog(root, {
+      removal: true,
+      quote: target.doc.sliceString(target.from, target.to),
+      anchor: anchorFor(view, target.from, target.to),
+      add: reason => {
+        if (disposed || (editor ?? chapterEditor) !== writer) return 'This document is no longer open. Cancel and try again.';
+        const refused = insertRemoval(view, target, reason); if (refused) return refused;
+        status.textContent = 'Marked for removal. The words stay in your text and exports until you delete them.';
+        return null;
+      },
+      closed: () => { if ((editor ?? chapterEditor) === writer) view.focus(); },
+    });
+  }
+  const annotate = {pencil, sticky: addNote, x: xOut};
+  /** Sticky: insert an author note on the selection (or at the cursor) once the author writes it. */
   function addNote() {
-    const writer = editor ?? chapterEditor; if (!writer || document.querySelector('dialog.note-dialog[open]')) return;
+    const writer = markingWriter(); if (!writer) return;
     const view = writer.view;
     if (view.state.readOnly) { status.textContent = 'This document is read-only. Notes can be added once it is editable.'; return; }
-    showSourceView();
     const target = noteTarget(view);
     openNoteDialog(root, {
       quote: target.doc.sliceString(target.from, target.to),
@@ -998,11 +1034,12 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     const words = mark.passage ? doc.sliceString(mark.passage.from, mark.passage.to) : '';
     const live = () => !disposed && (editor ?? chapterEditor) === writer && view.state.doc === doc ? null : 'The text changed. Cancel and open the note again.';
     if (view.state.readOnly) { status.textContent = `Note ${number}: ${mark.note?.text.trim() ?? 'no note'}`; return; }
+    const reason = removalReason(mark), removal = reason !== null, name = removal ? 'X' : 'Note';
     openNoteDialog(root, {
-      quote: words, initial: mark.note?.text ?? '', number,
+      quote: words, initial: reason ?? mark.note?.text ?? '', number, removal,
       anchor: anchorFor(view, mark.from, mark.to),
-      add: note => live() ?? editNote(view, mark, note) ?? (status.textContent = `Note ${number} saved.`, null),
-      done: () => live() ?? clearMark(view, mark) ?? (status.textContent = `Note ${number} marked done. Your words are unchanged.`, null),
+      add: note => live() ?? editNote(view, mark, removal ? removalNote(note) : note) ?? (status.textContent = `${name} ${number} saved.`, null),
+      done: () => live() ?? clearMark(view, mark) ?? (status.textContent = `${name} ${number} ${removal ? 'removed' : 'marked done'}. Your words are unchanged.`, null),
       closed: () => { if ((editor ?? chapterEditor) === writer) view.focus(); },
     });
   }
@@ -1010,7 +1047,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   function stepMark(direction: 1 | -1) {
     const writer = editor ?? chapterEditor; if (!writer) return;
     showSourceView();
-    if (!gotoMark(writer.view, direction)) { status.textContent = 'No notes here yet. Highlight words and press Cmd/Ctrl+Option+M to mark them.'; return; }
+    if (!gotoMark(writer.view, direction)) { status.textContent = 'No notes here yet. Highlight words, then choose Sticky or X out.'; return; }
     const marks = findMarks(writer.view.state.doc.toString()); const head = writer.view.state.selection.main.from;
     const index = marks.findIndex(m => (m.passage?.from ?? m.from) === head);
     const mark = marks[index];
@@ -1044,8 +1081,8 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     refresh(); return action;
   }
   /**
-   * The box beside highlighted text: Ask, Revise, Add note and (when the
-   * highlight holds a note) Address notes, each with its shortcut and one line.
+   * The box beside highlighted text: Pencil, Sticky, X out, then Ask, Revise and
+   * (when the highlight holds a note) Fix my notes, each with its shortcut and one line.
    */
   // AI help (Ask, Revise) appears once an AI account is connected. Rechecked at most every 15 seconds.
   let aiReadyState: boolean | null = null; let aiCheckedAt = 0;
@@ -1062,14 +1099,14 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   }
   function mountNoteHint(view: EditorView, options: {ask?: () => void; revise?: () => void; canAddress: boolean}) {
     noteHint?.destroy();
-    const actions: SelectionHintAction[] = [];
+    // The three tools come first and never wait for an AI connection.
+    const actions: SelectionHintAction[] = ANNOTATION_TOOLS.map(tool => ({label: tool.label, keys: formatKeys(tool.keys), description: tool.description, icon: tool.id, run: () => annotate[tool.id]()}));
     // Revise appears once an AI account is connected; Ask and notes always show.
     // Ask Heinlein is always offered, so it can't vanish when a connection lapses; without
     // one it opens Heinlein on the Claude or ChatGPT setup. Revise still waits for a connection.
     if (options.ask) actions.push({label: 'Ask Heinlein', keys: formatKeys('⌘J'), description: 'Get advice on this passage. Nothing changes.', run: options.ask,
       describe: () => aiConnected() ? 'Get advice on this passage. Nothing changes.' : 'Connect Claude or ChatGPT, then get advice. Nothing is sent yet.'});
     if (options.revise) actions.push({label: 'Revise', keys: formatKeys('⌘⇧J'), description: 'Heinlein proposes an edit. You accept or reject it.', run: options.revise, when: aiConnected});
-    actions.push({label: 'Add note', keys: formatKeys('⌘⌥M'), description: 'Leave a note for Heinlein. Never exported.', run: () => addNote()});
     if (options.canAddress) actions.push({label: 'Fix my notes', keys: formatKeys('⌘⌥⇧M'), description: 'Heinlein changes only what your notes here ask for.', run: () => { void addressNotes(); }, shows: selected => findAuthorComments(selected).length > 0});
     noteHint = createSelectionHint(view, {actions,
       available: () => !disposed && !readingActive() && !selecting && !operations.busy && !document.querySelector('dialog[open]')});
@@ -1667,7 +1704,9 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       Boolean(repository&&!standalone?.active&&core.revealRepository) && {key: 'reveal-source-folder', label: 'Open source folder in Finder', sub: 'Show this project\'s Markdown files on your Mac', run: () => { void revealSourceFolder(); }},
       Boolean(searchScope()) && {key: 'find-manuscript', label: 'Find in manuscript', sub: 'Search scene text locally, including the open buffer', right: formatKeys('⌘⇧F'), run: openManuscriptSearch},
       Boolean(activeWriter()) && {key: 'ask', label: 'Ask Heinlein about selection', sub: 'Opens Ask Heinlein with the highlighted passage', right: formatKeys('⌘J'), run: () => askShortcut()},
-      Boolean(editor || chapterEditor) && {key: 'add-note', label: 'Add note…', sub: 'A note for Heinlein about the highlighted passage, left out of exports', right: formatKeys('⌘⌥M'), run: () => addNote()},
+      Boolean(editor || chapterEditor) && {key: 'pencil', label: 'Pencil', sub: 'Edit the words at the cursor or highlight', right: formatKeys('⌘⌥P'), run: pencil},
+      Boolean(editor || chapterEditor) && {key: 'add-note', label: 'Sticky: add a note', sub: 'A note about the highlighted words, left out of exports', right: formatKeys('⌘⌥M'), run: () => addNote()},
+      Boolean(editor || chapterEditor) && {key: 'x-out', label: 'X out: ask to remove words', sub: 'Strikes the highlighted words through. Nothing is deleted', right: formatKeys('⌘⌥X'), run: () => xOut()},
       Boolean(editor || chapterEditor) && {key: 'next-note', label: 'Next note', sub: 'Jump to the next red-pen note', right: formatKeys('⌘⌥↓'), run: () => stepMark(1)},
       Boolean(editor || chapterEditor) && {key: 'previous-note', label: 'Previous note', sub: 'Jump to the previous red-pen note', right: formatKeys('⌘⌥↑'), run: () => stepMark(-1)},
       Boolean(editor || chapterEditor) && {key: 'margin-notes', label: (editor ?? chapterEditor) && !notesExpanded((editor ?? chapterEditor)!.view.state) ? 'Expand notes in the margin' : 'Collapse notes to the margin', sub: 'Show each note’s words, or just its numbered circle', run: () => { const writer = editor ?? chapterEditor; if (writer) toggleMarginNotes(writer.view); }},
@@ -2107,12 +2146,12 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       if (docSession.recoveryPending && draft) showRecoveryChoice(doc, draft, host);
       if (/\.(md|markdown)$/i.test(doc.path)) {
         const target = editor.view;
-        toolbar.append(button('Add note…', () => addNote(), 'source-only'), ...markStepButtons());
+        toolbar.append(createAnnotationTools(annotate), ...markStepButtons());
         redPenKeys(target);
         const addressable = Boolean(repository && !standalone?.active && !doc.generatedCompatibility);
         if (addressable) toolbar.append(addressNotesButton(target));
         mountNoteHint(target, {canAddress: addressable, ask: () => askShortcut(), revise: suggestRevisionForSelection});
-        installNoteKeys(target, addNote, addressNotes, suggestRevisionForSelection);
+        installNoteKeys(target, annotate, addressNotes, suggestRevisionForSelection);
         if (addressable && repository) {
           const session = repository.id;
           addSourceFileActions(toolbar, core, root, session, doc.path, writer, {
@@ -2152,10 +2191,10 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       });
     chapterEditor = reader; chapterWriter = writer; saveButton = save; dirtyBadge = badge;
     if (writer) {
-      revise.after(button('Add note…', addNote, 'source-only'), ...markStepButtons(), addressNotesButton(reader.view));
+      revise.after(createAnnotationTools(annotate), ...markStepButtons(), addressNotesButton(reader.view));
       redPenKeys(reader.view);
       mountNoteHint(reader.view, {canAddress: true, ask: () => askShortcut(), revise: () => { void reviseSelection(); }});
-      installNoteKeys(reader.view, addNote, addressNotes, reviseSelection);
+      installNoteKeys(reader.view, annotate, addressNotes, reviseSelection);
     }
     chapterAddressNotes = async () => {
       if (chapterEditor !== reader || disposed || selecting || repositoryDetached || operations.busy) return;

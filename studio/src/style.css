@@ -1376,11 +1376,14 @@ body:has(.question-panel-integrated) .selection-ask-action, body:has(.question-p
 .cm-author-comment, .md-author-comment { color: var(--redpen, var(--fg-muted)); background: color-mix(in srgb, var(--redpen, var(--accent)) 12%, transparent); font-weight: 600; }
 .cm-redpen-delimiter { color: var(--fg-muted); font-weight: 400; }
 .cm-redpen-passage, .md-redpen-passage { text-decoration: underline 3px var(--redpen); text-decoration-skip-ink: none; text-underline-offset: .22em; }
+.cm-redpen-struck, .md-redpen-struck { text-decoration-line: line-through; text-decoration-thickness: 2px; background: color-mix(in srgb, var(--redpen) 14%, transparent); }
 .md-redpen-delimiter { display: none; }
 .cm-redpen-bars { position: absolute; top: 0; left: -1.25rem; width: 5px; pointer-events: none; }
 .cm-redpen-bars > span { position: absolute; left: 0; width: 5px; background: var(--redpen); border-radius: 1px; }
 .writing-controls-hidden .cm-redpen-bars { visibility: hidden; }
 .cm-redpen-chip { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 1.55em; height: 1.55em; margin: 0 .15em; vertical-align: .12em; border: 2px solid var(--redpen); border-radius: 50%; color: var(--redpen); font: 700 .72em/1 var(--font-ui, Inter, system-ui, sans-serif); cursor: pointer; }
+.cm-redpen-chip-x { width: auto; padding: 0 .35em; border-radius: 3px; white-space: nowrap; }
+.cm-redpen-note-x .cm-redpen-number { width: auto; min-width: 1.6rem; padding: 0 .3rem; border-radius: 3px; white-space: nowrap; }
 .cm-redpen-chip:hover { background: var(--redpen); color: var(--bg); }
 .cm-redpen-margin { position: absolute; top: 0; z-index: 2; border-left: 2px dashed color-mix(in srgb, var(--redpen) 55%, transparent); padding-left: .9rem; min-height: 100%; box-sizing: border-box; }
 .cm-redpen-margin[hidden] { display: none; }
@@ -1399,6 +1402,7 @@ body:has(.question-panel-integrated) .selection-ask-action, body:has(.question-p
 /* The quick red-pen box: opens beside the marked line, not as a page-blocking dialog. */
 .note-dialog { position: fixed; margin: 0; inset: auto; width: min(34rem, calc(100vw - 2rem)); padding: .9rem 1rem 1rem; background: var(--surface); color: var(--fg); border: 3px solid var(--redpen); border-radius: 4px; box-shadow: 0 12px 40px rgba(0,0,0,.45); z-index: 50; }
 .note-dialog h2 { margin: 0 0 .5rem; font-size: 1.05rem; color: var(--redpen); }
+.note-dialog h2 { display: flex; align-items: center; gap: .5rem; }
 .note-dialog-quote { margin: 0 0 .55rem; font-size: .95rem; overflow-wrap: anywhere; }
 .note-dialog-label { display: grid; gap: .35rem; font-weight: 600; }
 .note-dialog-input { width: 100%; font: inherit; font-size: 1.2rem; font-weight: 400; resize: vertical; border: 2px solid var(--fg-muted); border-radius: 4px; padding: .5rem .6rem; background: var(--bg); color: var(--fg); box-sizing: border-box; }
@@ -1406,10 +1410,20 @@ body:has(.question-panel-integrated) .selection-ask-action, body:has(.question-p
 .note-dialog .dialog-actions { display: flex; gap: .5rem; justify-content: flex-end; margin-top: .75rem; }
 .note-dialog .dialog-actions .note-done { margin-right: auto; }
 
+/* Pencil, Sticky, X: one group, always shown beside Source / Reading. Each has a
+   shape and a word, so none depends on colour. */
+.annotation-icon { flex: none; width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
+.annotation-icon-x { stroke: var(--redpen); stroke-width: 3.5; }
+.annotation-tools { display: flex; gap: 4px; }
+.document-workspace .editor-toolbar .annotation-tools button { display: inline-flex; align-items: center; gap: .5rem; min-block-size: 48px; padding: 4px 12px; font-size: 1rem; color: var(--fg); }
+
 /* Action box beside highlighted text. Large, high-contrast text; each shortcut
    is printed, never shown by colour alone. Fixed-position, so text never reflows. */
-.selection-hint { position: fixed; z-index: 101; box-sizing: border-box; overflow: auto; overscroll-behavior: contain; grid-auto-rows: max-content; display: grid; grid-template-columns: repeat(2, minmax(0, 15rem)); max-width: calc(100vw - 16px); background: var(--surface); border: 2px solid var(--fg); border-radius: var(--radius-sm); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); }
-@media (max-width: 560px) { .selection-hint { grid-template-columns: minmax(0, 1fr); } }
+.selection-hint { position: fixed; z-index: 101; box-sizing: border-box; overflow: auto; overscroll-behavior: contain; grid-auto-rows: max-content; display: grid; grid-template-columns: repeat(6, minmax(0, 5.5rem)); max-width: calc(100vw - 16px); background: var(--surface); border: 2px solid var(--fg); border-radius: var(--radius-sm); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); }
+.selection-hint button { grid-column: span 3; }
+.selection-hint .selection-hint-tool { grid-column: span 2; }
+.selection-hint-tool .selection-hint-label { display: flex; align-items: center; gap: .5rem; }
+@media (max-width: 560px) { .selection-hint { grid-template-columns: minmax(0, 1fr); } .selection-hint button, .selection-hint .selection-hint-tool { grid-column: auto; } }
 .selection-hint[hidden], .selection-hint button[hidden] { display: none; }
 .selection-hint button { display: flex; flex-direction: column; align-items: stretch; gap: .25rem; min-height: 64px; padding: .6rem .9rem; border: 0; border-radius: 0; background: transparent; color: var(--fg); text-align: left; outline-offset: -3px; box-shadow: inset 0 0 0 1px var(--fg); }
 .selection-hint-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; }

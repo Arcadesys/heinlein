@@ -2,7 +2,7 @@
 // allowlist of elements and text nodes, so nothing in the source can add markup, attributes, requests or scripts.
 // Every text node is a verbatim slice of the LF source with a known range, which is what lets review marks land exactly.
 import { markdownLanguage } from '@codemirror/lang-markdown';
-import {findMarks} from './authorComments';
+import {findMarks, removalReason} from './authorComments';
 import {imageLinks} from './illustrationLinks';
 import type { ReviewMark } from './reviewMarks';
 import { formatKeys, isMac } from './shortcuts';
@@ -36,7 +36,7 @@ export function renderMarkdown(doc: string, ranges: readonly ReaderRange[], mark
   const notes: {from: number; to: number; className: string; title?: string}[] = [];
   for (const mark of findMarks(doc)) {
     if (mark.passage) notes.push({from: mark.from, to: mark.passage.from, className: 'md-redpen-delimiter'},
-      {from: mark.passage.from, to: mark.passage.to, className: 'md-redpen-passage'}, {from: mark.passage.to, to: mark.passage.to + 3, className: 'md-redpen-delimiter'});
+      {from: mark.passage.from, to: mark.passage.to, className: removalReason(mark) !== null ? 'md-redpen-passage md-redpen-struck' : 'md-redpen-passage'}, {from: mark.passage.to, to: mark.passage.to + 3, className: 'md-redpen-delimiter'});
     if (mark.note) notes.push({from: mark.note.from, to: mark.note.to, className: 'md-author-comment', title: 'Note for Heinlein. Not published.'});
   }
   const piece = (parent: HTMLElement, from: number, to: number) => {
