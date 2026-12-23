@@ -1,6 +1,7 @@
+import {openMore,unfoldMore} from './heinlein';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-const activate = async (l: import('@playwright/test').Locator) => { if(!await l.isVisible()){const nav=l.page().getByRole('dialog',{name:'Navigation'});if(await nav.isVisible())await l.page().keyboard.press('Escape');await l.page().getByRole('button',{name:'More actions'}).click();} await l.focus(); await l.page().keyboard.press('Enter'); };
+const activate = async (l: import('@playwright/test').Locator) => { if(!await l.isVisible()){const nav=l.page().getByRole('dialog',{name:'Navigation'});if(await nav.isVisible())await l.page().keyboard.press('Escape');await l.page().getByRole('button',{name:'More actions'}).click();await unfoldMore(l.page());} await l.focus(); await l.page().keyboard.press('Enter'); };
 const writing = (p: import('@playwright/test').Page) => p.locator('.standalone-editor .cm-content');
 test('start without setup, local keep/restart/find/resume/discard/restore by keyboard', {tag: '@smoke'}, async ({ page }) => {
     await page.goto('/tests/browser/standalone.html');
@@ -140,7 +141,7 @@ test('Cmd+N keeps writing and opens a focused blank Markdown draft with discover
   await page.keyboard.press('Meta+n');await expect(writing(page)).toHaveText('');await expect(writing(page)).toBeFocused();
   expect(await page.evaluate(()=>[...(window as any).draftFixture.records.values()].map((d:any)=>d.text))).toEqual(['Keyboard draft — café 🦊']);
   expect(await page.evaluate(()=>(window as any).draftFixture.externalCalls)).toEqual([]);
-  await page.getByRole('button',{name:'More actions'}).click();const newDraft=page.locator('button[aria-keyshortcuts="Meta+N Control+N"]');await expect(newDraft).toHaveAccessibleName('New draft');await page.keyboard.press('Escape');await writing(page).focus();
+  await openMore(page);const newDraft=page.locator('button[aria-keyshortcuts="Meta+N Control+N"]');await expect(newDraft).toHaveAccessibleName('New draft');await page.keyboard.press('Escape');await writing(page).focus();
   await page.keyboard.insertText('Second draft');await page.keyboard.press('Control+n');await expect(writing(page)).toHaveText('');await expect(writing(page)).toBeFocused();
   await page.keyboard.press('Meta+/');const help=page.getByRole('dialog',{name:'Keyboard shortcuts'});await expect(help).toContainText('New standalone draft');
   const layout=await help.evaluate(e=>({client:e.clientWidth,scroll:e.scrollWidth,overflow:[...e.querySelectorAll('*')].filter(n=>n.getBoundingClientRect().right>e.getBoundingClientRect().right+1).map(n=>({tag:n.tagName,text:n.textContent?.slice(0,40),width:n.getBoundingClientRect().width}))}));

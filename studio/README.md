@@ -6,7 +6,7 @@ The existing Python publisher and its CLI remain unchanged.
 
 ## Illustrations
 
-In a project scene, choose **Document actions → Editing actions → Insert image…**.
+In a project scene, choose **More → More for this scene → Insert image…**.
 Choose a PNG or JPEG and review the filename, dimensions, scene and insertion point.
 Type the image description or mark it decorative. **Draft description with AI** sends a
 metadata-free, resized copy of the selected image to OpenAI using the connected
@@ -21,7 +21,7 @@ exports include the images from each source scene. PNG and JPEG files may be up 
 
 ## Scene history
 
-Open a project scene, then choose **Document actions → Editing actions → Scene history…**.
+Open a project scene, then choose **More → More for this scene → Scene history…**.
 Compare an earlier version with the current scene (including unsaved writing) or with
 another saved version. Choose a changed passage to read both texts. **Restore this
 passage** restores only the displayed change. **Choose a smaller selection** lets you
@@ -34,7 +34,7 @@ to 30 earlier writing days. Standalone drafts use their existing recovery workfl
 ## Text-only writing and sound
 
 **Full screen** opens to the manuscript with the application bars and editor panels
-hidden. **Hide controls** also works in a window (under **More** on narrow screens). Press Command/Ctrl+Shift+H to
+hidden. It is under **More → The app**. **Hide controls**, under **More for the app**, also works in a window. Press Command/Ctrl+Shift+H to
 hide or restore the controls, move to the top edge to reveal **Show controls**,
 or Tab to that button. Escape exits full screen. Save failures and recovery
 dialogs bring the controls back; hiding them never changes manuscript text.
@@ -44,15 +44,27 @@ a read-only daily counter visible. It is off by default. Typewriter volume range
 from 0% to 500%; values above 100% boost playback while the saved volume remains
 unchanged until the author adjusts it. Sound choices and volume are remembered.
 
-The document toolbar groups secondary tools under **Document actions** (**Actions**
-in compact layouts). Each tab has one labeled **Close** control. Source, Reading
-and Heinlein remain direct writing actions, with large targets and a distinct
-keyboard focus ring.
+## One bar, one menu
+
+The bar holds what every page needs and nothing else: **Navigation**, the scene's
+name and save state, **Reading**, **Heinlein** and **More**.
+
+- **While you type**, the bar and the scene list disappear and only your words are
+  left. Move the pointer, press **Escape** or **Tab**, or use a command shortcut to
+  bring them back. The bar keeps its space, so the text never moves or rewraps. A
+  save problem still shows. To keep the bar in view, turn off **Appearance → Editor
+  → Hide everything but the words while typing**.
+- **More** sorts every other command by what it acts on: **This scene**, **This
+  book** and **The app**. Less common commands are one step further, under **More
+  for this scene**, **More for this book** and **More for the app**.
+- **Tabs** appear once a second document is open.
+- **Changes to decide** joins the bar while something is waiting for you. Past
+  decisions are always under **More → More for this book**.
 
 ## Markdown Reading
 
-Use **Reading** beside **Source** to read formatted Markdown in project documents
-or standalone drafts. Reading includes your current unsaved text; returning to
+Use **Reading** to read formatted Markdown in project documents or standalone
+drafts. In a project document the button then says **Source**, which takes you back. Reading includes your current unsaved text; returning to
 Source keeps your selection and undo history. Switching views does not save or
 change the manuscript. Headings, emphasis, lists, quotes, links and code are
 rendered with your writing appearance settings. Link destinations appear as text,
@@ -67,8 +79,7 @@ text itself is identical, and both views use the same font size and line height.
 
 ## Word counts
 
-Choose **Word counts** in the writing header (**More → Word counts** on narrow screens), or search for it in the command
-palette. The button stays visible when tabs and tools slide away during typing.
+Choose **More → Word counts**, or search for it in the command palette.
 The read-only dialog shows the current scene, the whole manuscript, and a group
 picker with scene-by-scene totals. A group includes its nested groups; duplicate
 scene titles show their source paths. Closing returns to the prior focus without
@@ -118,7 +129,7 @@ Native builds require Rust 1.89 or newer for OS-backed file locking.
 
 ## 1.10 release packaging
 
-Heinlein Studio is version **1.19.0**. The independent Python
+Heinlein Studio is version **1.20.0**. The independent Python
 publisher remains at **0.1.0**.
 
 On an Apple Silicon Mac, build the version-pinned app with:
@@ -357,24 +368,17 @@ Accepted revisions update only that draft, with source and writer-lease checks;
 its independent copies are unchanged. Saved review history stays with the draft.
 
 The page fills the window. Everything else floats: a status pill at the top
-(project, scene, word count, save state, daily goal, proposals), the file browser,
+(scene and save state), the file browser,
 manuscript outline, and scene passages in one tabbed navigation drawer on the left (Cmd/Ctrl+\
 opens or closes it; Left/Right and Home/End switch tabs, Escape closes the drawer),
 and Ask Heinlein as a card docked right while the page stays full width behind it.
 Hover over the Manuscript tab while dragging a repository file to reveal its
 existing import targets; imports still require their usual preview and confirmation.
-The pill fades while you type and returns when the pointer moves.
-
-While you type in a project source document, its document tabs, Markdown editor
-tools, and saved split actions slide into a compact **Tabs and tools** row. Click
-that button or press **Escape** to restore them without leaving the writer. Tab
-restores the controls before keyboard navigation. Editor search, completion and
-IME cancellation keep their existing Escape behavior. Typing in Ask Heinlein or
-settings does not hide the tools; Reading and document changes restore them.
-The manuscript keeps its width and line wrapping. Scrolled writing stays anchored
-when it fits within the resized pane; the caret stays visible. Save/error notices
-and project navigation remain available. Reduced
-motion uses an immediate transition.
+While you type in a project document, everything but the page is hidden, and
+returns when the pointer moves. Editor search, completion and IME cancellation keep
+their existing Escape behavior. Typing in Ask Heinlein or settings does not hide
+the controls; Reading and document changes restore them. The manuscript keeps its
+position, width and line wrapping. Reduced motion uses an immediate transition.
 
 - **Cmd/Ctrl+K** jumps to a scene, **Cmd/Ctrl+P** browses files and
   **Cmd/Ctrl+Shift+P** lists every command. Type `/` or `>` to switch scope, Tab
@@ -401,7 +405,7 @@ motion uses an immediate transition.
 
 ## Local MCP proposals
 
-**More actions → AI connections…** connects Codex, Claude Code or Claude
+**More → More for the app → AI connections…** connects Codex, Claude Code or Claude
 Desktop to Heinlein, then lets you explicitly allow the current project for that
 reusable local MCP connection. Each assistant is set up once; project access is
 shared by all of them (see `crates/local-mcp/README.md`). Review the full file list in
@@ -671,15 +675,14 @@ native WebKit persistence, screen-reader acceptance or resolution of issue #22.
 **Highlight to see what you can do.** In a scene or an assembled chapter,
 highlighting a passage shows a small box beside it, with an icon and a name for
 each action. **? Help** adds each shortcut and one line on what it does, and is
-remembered. The three editing tools come first, and AI help follows: **Ask Heinlein ⌘J** (advice, nothing changes), **Revise ⌘⇧J**
+remembered. The two marks come first, and AI help follows: **Ask Heinlein ⌘J** (advice, nothing changes), **Revise ⌘⇧J**
 (a proposed edit you accept or reject), and **Fix my notes ⌘⌥⇧M** when the
 highlight holds a note. Escape hides the box.
 
-**Pencil, Sticky, X out.** These three are also always in the toolbar beside
-Source and Reading. They work in scenes and assembled chapters, and need no AI
-account.
+**Sticky, X out.** These two marks need words to mark, so they appear beside a
+highlight and nowhere else. They work in scenes and assembled chapters, and need no
+AI account. To change words yourself, type over them.
 
-- **Pencil ⌘⌥P** returns you to the text with your highlight kept. Type to replace it.
 - **Sticky ⌘⌥M** leaves a note on the highlighted words, or at the cursor.
 - **X out ⌘⌥X** asks for the highlighted words to be removed. They stay clear
   to read, between thick red brackets: Studio stores
@@ -698,10 +701,10 @@ whole scene. Notes stay in your source and are left out of every export.
 tag to read its note. **Hide marks** at the top gives a clean page, without
 notes, X marks or suggestions, and is remembered.
 
-**One Heinlein button.** It is in the toolbar of every scene, chapter and draft.
+**One Heinlein button.** It is in the top bar of every scene and chapter, and in every draft.
 **Past conversations** in its window opens earlier chats and reviews.
 
-**Have Heinlein address notes.** Save the scene, then choose **Address notes**
+**Have Heinlein address notes.** Save the scene, then choose **More → Fix my notes**
 (the button shows how many notes the scene has), the command palette entry, or
 **Cmd/Ctrl+Option+Shift+M**. Studio selects the annotated paragraphs (or your
 highlighted passage, if it holds a note) and fills in a fixed request in
@@ -779,7 +782,7 @@ reopening its project also checks for unfinished review jobs as described below.
 See [the review contract](../docs/architecture/studio-heinlein-review.md) for
 limits, lineage, source safety and synthetic versus native/live evidence.
 
-Markdown files and assembled chapters have an explicit **Source / Reading** control,
+Markdown files and assembled chapters have an explicit **Reading** button that becomes **Source**,
 defaulting to Source for the session. Reading formats the current text from the one
 writer, using the Markdown parser the editor already ships. Raw HTML stays literal,
 code never runs, images are not loaded, links do not navigate and unsafe link schemes

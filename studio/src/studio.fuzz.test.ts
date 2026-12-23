@@ -144,7 +144,7 @@ describe('seeded actual Studio asynchronous state machine', () => {
             const label = choice === 10 ? 'navigation' : 'close'; record(label); machine.trace.push(`${step}: ${label}`);
             // While dirty or saving, navigation must either stop immediately or
             // ask. Always choose Keep editing in the generated phase.
-            const badge = document.querySelector('.editor-toolbar [role="status"]')?.textContent;
+            const badge = document.querySelector('.action-storage [role="status"]')?.textContent;
             if (badge !== 'Saved on this Mac') {
               totals.record(`${label}GuardCheck`);
               const leaving = choice === 10 ? app!.showDocument('other.md') : undefined;
@@ -158,14 +158,14 @@ describe('seeded actual Studio asynchronous state machine', () => {
           } else {
             record('beforeunload'); machine.trace.push(`${step}: beforeunload`);
             const event = new Event('beforeunload', {cancelable: true}); window.dispatchEvent(event);
-            const badge = document.querySelector('.editor-toolbar [role="status"]')?.textContent;
+            const badge = document.querySelector('.action-storage [role="status"]')?.textContent;
             if (badge?.includes('Unsaved') || badge?.includes('Saving')) expect(event.defaultPrevented).toBe(true);
           }
           await flush();
           expect(machine.pending.filter(item => item.kind === 'save').length).toBeLessThanOrEqual(1);
           expect(machine.pending.filter(item => item.kind === 'stage').length).toBeLessThanOrEqual(1);
           expect(document.querySelector('.preview script')).toBeNull();
-          if (document.querySelector('.editor-toolbar [role="status"]')?.textContent === 'Saved on this Mac') {
+          if (document.querySelector('.action-storage [role="status"]')?.textContent === 'Saved on this Mac') {
             expect(view().state.doc.toString()).toBe(normalize(machine.files.get('scene.md')!.text));
           }
         }
@@ -173,12 +173,12 @@ describe('seeded actual Studio asynchronous state machine', () => {
         // including edits made while earlier writes were pending.
         const finalVisible = view().state.doc.toString();
         saves.push(app!.saveCurrent()); await drain(machine); await Promise.all(saves);
-        if (document.querySelector('.editor-toolbar [role="status"]')?.textContent !== 'Saved on this Mac') {
+        if (document.querySelector('.action-storage [role="status"]')?.textContent !== 'Saved on this Mac') {
           const retry = app!.saveCurrent(); await drain(machine); expect(await retry).toBe(true);
         }
         expect(normalize(machine.files.get('scene.md')!.text)).toBe(finalVisible);
         expect(view().state.doc.toString()).toBe(finalVisible);
-        expect(document.querySelector('.editor-toolbar [role="status"]')?.textContent).toBe('Saved on this Mac');
+        expect(document.querySelector('.action-storage [role="status"]')?.textContent).toBe('Saved on this Mac');
         // A stage completed after an older save can legitimately survive that
         // save's CAS cleanup, even when its bytes now match disk. A subsequent
         // explicit clean save must settle that safe, redundant recovery copy.

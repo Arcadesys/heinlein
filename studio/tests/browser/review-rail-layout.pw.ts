@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import {openHistory} from './heinlein';
+import {openHistory,openMore} from './heinlein';
 
 for(const zoom of [100,150,200])test(`review rail gives feedback a continuous readable surface at ${zoom}%`,async({page},info)=>{
   if(info.project.name==='desktop')await page.setViewportSize({width:2048,height:1152});
@@ -16,7 +16,7 @@ for(const zoom of [100,150,200])test(`review rail gives feedback a continuous re
   await page.getByRole('button',{name:'Chapter 9',exact:true}).click();
   const shape=()=>page.locator('.assembled-editor .cm-content').evaluate(node=>({width:node.getBoundingClientRect().width,lines:[...node.children].map(line=>line.getBoundingClientRect().height)}));
   const before=await shape();
-  const review=page.getByRole('button',{name:'Review chapter',exact:true});
+  await openMore(page);const review=page.getByRole('button',{name:'Review chapter',exact:true});
   await review.focus();await page.keyboard.press('Enter');
   const panel=page.locator('.heinlein-review-panel');
   await expect(panel).toContainText('Combined chapter feedback from all reviewer passes.');

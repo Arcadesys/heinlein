@@ -1,3 +1,4 @@
+import {openMore} from './heinlein';
 import {test, expect, type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
@@ -43,7 +44,7 @@ test('group export is keyboard accessible, preserves editor geometry, and sends 
 
 test('source folder export includes descendants and supports Escape at enlarged text size',async({page},info)=>{
   await page.goto('/tests/browser/library-app.html?export');
-  await page.getByRole('button',{name:'More actions'}).click();
+  await openMore(page);
   await page.getByRole('button',{name:/^Appearance/}).click();
   await page.getByRole('button',{name:'High contrast',exact:true}).click(); await page.keyboard.press('Escape');
   await expect(page.locator('html')).toHaveAttribute('data-theme','contrast');

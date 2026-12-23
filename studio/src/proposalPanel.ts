@@ -410,5 +410,14 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
       decisionError(item, `Rejection could not be confirmed: ${String(error)}. Reopen Changes to decide to check receipts.`);
     }
   }
-  return {supported, open, reviewProposal: (id: string, guard?: () => string | null, presenter?: (view: ProposalReview) => Promise<boolean>) => change(id, 'apply', guard, presenter), revert: (receiptId:string)=>change(receiptId,'revert'), clear, destroy() { disposed = true; clear(); }};
+  /** How many changes wait for a decision; null when that could not be checked. */
+  async function waiting(): Promise<number | null> {
+    const repository = hooks.repository();
+    if (!supported || !repository || disposed) return 0;
+    try {
+      const [listing, reviews] = await Promise.all([core.listProposals!(repository.id), core.listReviews?.(repository.id) ?? Promise.resolve([])]);
+      return disposed || hooks.repository()?.id !== repository.id ? null : collectRevisions(listing, reviews).filter(item => item.status === 'pending').length;
+    } catch { return null; }
+  }
+  return {supported, open, waiting, reviewProposal: (id: string, guard?: () => string | null, presenter?: (view: ProposalReview) => Promise<boolean>) => change(id, 'apply', guard, presenter), revert: (receiptId:string)=>change(receiptId,'revert'), clear, destroy() { disposed = true; clear(); }};
 }

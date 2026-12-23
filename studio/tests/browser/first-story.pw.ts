@@ -1,6 +1,7 @@
+import {openMore,unfoldMore} from './heinlein';
 import {test,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-async function openGuide(page: import('@playwright/test').Page) { if(await page.getByRole('dialog',{name:'Navigation',exact:true}).isVisible()) await page.keyboard.press('Escape'); const button=page.getByRole('button',{name:'First story',exact:true}); if(!await button.isVisible()) await page.getByRole('button',{name:'More actions'}).click(); await button.click(); }
+async function openGuide(page: import('@playwright/test').Page) { if(await page.getByRole('dialog',{name:'Navigation',exact:true}).isVisible()) await page.keyboard.press('Escape'); const button=page.getByRole('button',{name:'First story',exact:true}); if(!await button.isVisible()) await openMore(page); await button.click(); }
 async function stage(page: import('@playwright/test').Page, n: number) {const chooser=page.locator('.guide-stage-list');if(!await chooser.evaluate(el=>(el as HTMLDetailsElement).open))await chooser.locator('summary').click();await page.getByRole('navigation',{name:'Story guide stages'}).getByRole('button').nth(n-1).click();await expect(page.locator('.guide-current-step')).toBeFocused();}
 test('first-story beginner entry, persistence, keyboard, coaching and accessible 200% reflow',async({page})=>{
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
@@ -57,7 +58,7 @@ test('global guide action remains clickable over navigation with enlarged platfo
   await expect(page.locator('.workspace')).toHaveClass(/navigation-open/);
   const entry=page.getByRole('button',{name:'More actions'});
   expect(await entry.evaluate(el=>{const b=el.getBoundingClientRect();return el.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2));})).toBe(true);
-  await entry.click();await page.getByRole('button',{name:'First story',exact:true}).click();await expect(page.getByRole('dialog',{name:'Your first story'})).toBeVisible();
+  await entry.click();await unfoldMore(page);await page.getByRole('button',{name:'First story',exact:true}).click();await expect(page.getByRole('dialog',{name:'Your first story'})).toBeVisible();
   await page.getByRole('button',{name:'Close guide',exact:true}).click();await expect(entry).toBeFocused();
 });
 test('navigation remains a left overlay drawer in standalone writing and stays keyboard accessible',async({page})=>{
@@ -83,7 +84,7 @@ test('proof goes stale after saved edits; preview cancel and synthetic native co
   await openGuide(page);await page.getByRole('button',{name:'Start my story guide'}).click();await stage(page,5);
   await page.getByRole('button',{name:'Mark this saved revision proofread'}).click();await stage(page,5);await expect(page.getByText('Proof applies to the saved revision.',{exact:false})).toBeVisible();
   await page.getByRole('button',{name:'Close guide',exact:true}).click();
-  await page.locator('.cm-content').fill('Changed synthetic story.\n\nTHE END.');if(!await page.getByRole('button',{name:'Editing actions'}).isVisible())await page.getByRole('button',{name:'Document actions',exact:true}).click();await page.getByRole('button',{name:'Editing actions'}).click();await page.getByRole('button',{name:'Save',exact:true}).click();
+  await page.locator('.cm-content').fill('Changed synthetic story.\n\nTHE END.');await openMore(page);await page.getByRole('button',{name:'Save',exact:true}).click();
   await expect(page.getByRole('status',{name:'Saved on this Mac'})).toBeVisible();
   await openGuide(page);await stage(page,5);await expect(page.getByText('No current proof recorded.',{exact:false})).toBeVisible();
   await stage(page,6);

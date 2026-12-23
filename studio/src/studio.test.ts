@@ -371,7 +371,7 @@ describe('durable debounced autosave', () => {
     stage.resolve({id: 'durable', path: 'scene.md', baseHash: 'hash-1', text: 'Latest — words', updatedAt: 1}); await flush();
     expect(core.saveDocument).toHaveBeenCalledExactlyOnceWith(session.id, 'scene.md', 'hash-1', 'Latest — words');
     expect(core.discardRecovery).toHaveBeenCalledWith(session.id, 'scene.md', 'durable');
-    expect(document.querySelector('.editor-toolbar [role="status"]')?.textContent).toBe('Saved on this Mac');
+    expect(document.querySelector('.action-storage [role="status"]')?.textContent).toBe('Saved on this Mac');
   });
   it('stages newer typing during an in-flight save and never clears it with the older result', async () => {
     fakeClock();
@@ -383,7 +383,7 @@ describe('durable debounced autosave', () => {
     expect((await core.readRecovery(session.id, 'scene.md'))?.text).toBe('Second');
     save.resolve(savedDocument('First')); await flush();
     expect(document.querySelector('.cm-content')?.textContent).toBe('Second');
-    expect(document.querySelector('.editor-toolbar [role="status"]')?.textContent).toContain('Unsaved');
+    expect(document.querySelector('.action-storage [role="status"]')?.textContent).toContain('Unsaved');
     expect(core.discardRecovery).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS);
     expect(core.saveDocument).toHaveBeenLastCalledWith(session.id, 'scene.md', 'hash-2', 'Second');
@@ -420,7 +420,7 @@ describe('durable debounced autosave', () => {
     change('Safely saved'); expect(await app.saveCurrent()).toBe(true);
     expect(document.querySelector('.status')?.textContent).toContain('Manuscript saved locally, but recovery cleanup failed');
     expect(document.querySelector('.status')?.textContent).not.toContain('Save failed');
-    expect(document.querySelector('.editor-toolbar [role="status"]')?.textContent).toBe('Saved on this Mac');
+    expect(document.querySelector('.action-storage [role="status"]')?.textContent).toBe('Saved on this Mac');
     expect((await core.readRecovery(session.id, 'scene.md'))?.text).toBe('Safely saved');
   });
   it('flushes newer edits when explicit Save waits for an in-flight autosave', async () => {
@@ -538,7 +538,7 @@ describe('autosave navigation and close races', () => {
     change('Newer'); save.resolve(savedDocument('First')); await flush();
     expect(core.requestClose).not.toHaveBeenCalled();
     expect(document.querySelector('.cm-content')?.textContent).toBe('Newer');
-    expect(document.querySelector('.editor-toolbar [role="status"]')?.textContent).toContain('Unsaved');
+    expect(document.querySelector('.action-storage [role="status"]')?.textContent).toContain('Unsaved');
   });
   it('keeps the dirty buffer if recovery discard fails during navigation', async () => {
     fakeClock();
@@ -593,7 +593,7 @@ describe('recovery warning and browsing regressions', () => {
     change('Newer unprotected'); await vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS);
     save.resolve(savedDocument('First')); await flush();
     expect(document.querySelector('.status')?.textContent).toContain('Recovery could not be saved');
-    expect(document.querySelector('.editor-toolbar [role="status"]')?.textContent).toBe('Unsaved · autosave paused');
+    expect(document.querySelector('.action-storage [role="status"]')?.textContent).toBe('Unsaved · autosave paused');
     expect(document.querySelector('.cm-content')?.textContent).toBe('Newer unprotected');
     expect(core.saveDocument).toHaveBeenCalledTimes(1);
   });
@@ -653,7 +653,7 @@ describe('bounded autosave while continuously typing', () => {
     expect(core.stageRecovery).toHaveBeenCalledTimes(3);
     expect((await core.readRecovery(session.id, 'scene.md'))?.text).toBe(`Continuous ${steps * 2 - 1}`);
     save.resolve(savedDocument('First')); await flush();
-    expect(document.querySelector('.editor-toolbar [role="status"]')?.textContent).toContain('Unsaved');
+    expect(document.querySelector('.action-storage [role="status"]')?.textContent).toContain('Unsaved');
   });
 });
 
@@ -1064,7 +1064,7 @@ describe('trusted local proposal review', () => {
     });
     findButton('Accept revision').click(); await settle();
     const current = EditorView.findFromDOM(document.querySelector('.cm-editor') as HTMLElement)!;
-    expect(current.state.doc.toString()).toBe(view.replacementText); expect(document.querySelector('.editor-toolbar .badge')?.textContent).toBe('Saved on this Mac');
+    expect(current.state.doc.toString()).toBe(view.replacementText); expect(document.querySelector('.action-storage .badge')?.textContent).toBe('Saved on this Mac');
     expect(current.contentDOM.getAttribute('contenteditable')).toBe('true'); expect(core.saveDocument).not.toHaveBeenCalled();
   });
   it('keeps a replacement writer read-only when recovery appears during proposal refresh', async () => {
@@ -1091,7 +1091,7 @@ describe('trusted local proposal review', () => {
     edit('Late author — words'); finish({receipt, warning: null}); await settle();
     expect(editor.state.doc.toString()).toBe('Late author — words'); expect(core.readDocument).toHaveBeenCalledTimes(1);
     expect(document.querySelector('.status')?.textContent).toContain('newer editor text was preserved');
-    expect(document.querySelector('.editor-toolbar .badge')?.textContent).toContain('autosave paused');
+    expect(document.querySelector('.action-storage .badge')?.textContent).toContain('autosave paused');
   });
   it('keeps stale or failed native review from causing a replacement or retry', async () => {
     const {core, editor} = await setup(); core.applyProposalReview = vi.fn(async () => { throw new Error('Scene changed on disk'); });
@@ -1134,7 +1134,7 @@ describe('idle-only save success notice', () => {
     fakeClock(); const {core, change} = await openEditor();
     change('Quiet writing'); await vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS);
     expect(core.saveDocument).toHaveBeenCalledOnce();
-    expect(document.querySelector('.editor-toolbar [role="status"]')?.textContent).toBe('Saved on this Mac');
+    expect(document.querySelector('.action-storage [role="status"]')?.textContent).toBe('Saved on this Mac');
     expect(notice().textContent).not.toMatch(/Saving scene|Saved scene/);
     await vi.advanceTimersByTimeAsync(SAVE_NOTICE_IDLE_MS - AUTOSAVE_DELAY_MS - 1);
     expect(notice().textContent).not.toBe('Saved scene.md locally');

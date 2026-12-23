@@ -231,7 +231,6 @@ export function installNoteKeys(
   target.dispatch({
     effects: StateEffect.appendConfig.of(
       keymap.of([
-        command('Mod-Alt-p', tools.pencil),
         command('Mod-Alt-m', tools.sticky),
         command('Mod-Alt-x', tools.x),
         command('Mod-Alt-Shift-m', address),

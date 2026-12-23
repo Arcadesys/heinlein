@@ -29,7 +29,7 @@ it.each([null,'Novel A'])('opens the GitHub repository chooser directly from Mor
  });f.core.githubRequest=github;
  start(f);await tick();if(name)await open(name);
  const before=JSON.stringify(f.documents);
- button('More actions').click();
+ button('More').click();
  const menu=document.querySelector<HTMLDialogElement>('.workspace-actions-dialog')!;
  expect(menu.open).toBe(true);
  button('Open GitHub project…',menu).click();
@@ -132,14 +132,15 @@ it('library drag moves an open sheet into an empty group without changing the ed
  const f=syntheticProjects();f.seedMovement();const {app}=start(f);await tick();await open('Novel A');await app.showDocument('ms/bridge.md');showLibrary();await tick();const text=view().state.doc.toString(),bytes=JSON.stringify(f.documents);const source=document.querySelector<HTMLElement>('[data-scene-id="scene-bridge"] .scene-open')!,target=document.querySelector<HTMLElement>('[data-group-id="group-empty"]')!;const data=moveTransfer();moveEvent(source,'dragstart',data);moveEvent(target,'drop',data);await vi.waitFor(()=>expect(f.manuscripts['local-a'].scenes.find(s=>s.id==='scene-bridge')!.groupId).toBe('group-empty'));expect(view().state.doc.toString()).toBe(text);expect(JSON.stringify(f.documents)).toBe(bytes);expect(f.externalCalls).toEqual([]);
 });
 
-it('keeps the project picker in the header in compact writing mode',async()=>{
+it('moves the project picker from the header into More once a scene is open',async()=>{
  const original=window.matchMedia;
  window.matchMedia=vi.fn(query=>({matches:query==='(max-width:480px)',media:query,onchange:null,addListener(){},removeListener(){},addEventListener(){},removeEventListener(){},dispatchEvent(){return true;}}));
  try{
   const {app}=start();await tick();await open('Novel A');await app.showDocument('scene.md');
   const picker=document.querySelector<HTMLButtonElement>('.project-switcher')!;
-  expect(picker.parentElement?.classList.contains('status-pill')).toBe(true);
-  expect(picker.closest('[hidden]')).toBeNull();picker.click();await tick();expect(document.querySelector<HTMLDialogElement>('.project-library')!.open).toBe(true);
+  expect(picker.closest('.more-group')?.querySelector('h3')?.textContent).toBe('This book');
+  expect(document.querySelector('.pill-title')?.textContent).toBeTruthy();
+  document.querySelector<HTMLButtonElement>('[aria-label="More actions"]')!.click();expect(picker.closest('[hidden]')).toBeNull();picker.click();await tick();expect(document.querySelector<HTMLDialogElement>('.project-library')!.open).toBe(true);
  }finally{window.matchMedia=original;}
 });
 

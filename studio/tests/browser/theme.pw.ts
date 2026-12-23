@@ -1,9 +1,10 @@
+import {openMore} from './heinlein';
 import {test, expect} from '@playwright/test';
 test('normal renderer opens Appearance without native access', {tag: '@smoke'}, async ({page}) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
   if(await page.getByRole('dialog',{name:'Navigation'}).isVisible())await page.keyboard.press('Escape');
-  await page.getByRole('button',{name:'More actions'}).click();await page.getByRole('button', {name: 'Appearance', exact: false}).click();
+  await openMore(page);await page.getByRole('button', {name: 'Appearance', exact: false}).click();
   await expect(page.getByRole('dialog', {name: 'Appearance'}), JSON.stringify(errors)).toBeVisible();
   await page.getByRole('button', {name: 'Vibecode theme', exact: true}).click();
   await expect(page.getByRole('heading', {name: 'Vibecode your theme'})).toBeVisible();
@@ -19,7 +20,7 @@ const storageKey = 'heinlein-studio-custom-theme-v1';
 const rootBg = (page: import('@playwright/test').Page) => page.locator('html').evaluate(el => getComputedStyle(el).getPropertyValue('--bg').trim());
 async function openThemes(page: import('@playwright/test').Page) {
   if(await page.getByRole('dialog',{name:'Navigation'}).isVisible())await page.keyboard.press('Escape');
-  await page.getByRole('button',{name:'More actions'}).click();await page.getByRole('button', {name: 'Appearance', exact: false}).click();
+  await openMore(page);await page.getByRole('button', {name: 'Appearance', exact: false}).click();
   await page.getByRole('button', {name: 'Vibecode theme', exact: true}).click();
 }
 async function generate(page: import('@playwright/test').Page, aesthetic = 'Warm library') {

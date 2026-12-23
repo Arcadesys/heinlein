@@ -1,4 +1,4 @@
-import {openHeinleinReview} from './heinlein';
+import {openHeinleinReview,showControls} from './heinlein';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 const activate = async (locator: import('@playwright/test').Locator) => { await locator.focus(); await locator.page().keyboard.press('Enter'); };
@@ -249,7 +249,7 @@ test('demo marks: caret, drag selection, typing and layout stay ordinary editing
     await expect(page.locator('.cm-review-mark')).toHaveCount(0);
     await page.keyboard.press('Backspace');
     await expect(page.locator('.cm-review-mark')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Show tabs and tools', exact: true }).click();
+    await showControls(page);
     await openHeinleinReview(page);
     await expect(panel.locator('.review-mark-status')).toContainText('Highlights are off because the open text changed');
 });
@@ -349,7 +349,7 @@ test('demo marks: closing the review removes every mark and they never changed t
 test('demo marks: a saved reference copy stays plain text with no marks', async ({ page }) => {
     const panel = await openDemo(page);
     await closeHeinlein(panel);
-    const documents=page.getByRole('button',{name:'Document actions',exact:true});if(await documents.isVisible())await documents.click();await page.getByRole('button',{name:'Read beside…'}).click();await page.getByRole('button', { name: 'Read beside active document: lantern-street.md', exact: true }).click();
+    const documents=page.getByRole('button',{name:'More actions',exact:true});if(await documents.isVisible())await documents.click();await page.getByRole('button',{name:'Read beside…'}).click();await page.getByRole('button', { name: 'Read beside active document: lantern-street.md', exact: true }).click();
     const reference = page.getByRole('region', { name: 'Saved source reference', exact: true });
     await expect(reference.locator('.reference-source')).toContainText('The manifest were wrong');
     await expect(reference.locator('[data-review-id], .cm-review-mark')).toHaveCount(0);

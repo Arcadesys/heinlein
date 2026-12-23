@@ -1,3 +1,4 @@
+import {openMore} from './heinlein';
 import {test, expect} from '@playwright/test';
 // Invented manuscript + mocked host through production Studio. No native/provider/filesystem actions.
 test('chapter revision reveals a scene left in Reading and keeps its exact selected source visible', async ({page}, info) => {
@@ -29,7 +30,7 @@ test('chapter revision reveals a scene left in Reading and keeps its exact selec
   if (high) {
     // The zoomed pane can have less than one button's height beside the selection.
     // The toolbar must never block access to the document menu or the selected words.
-    const actions = page.getByRole('button', {name:'Document actions', exact:true});
+    const actions = page.getByRole('button', {name:'More actions', exact:true});
     await expect(actions).toBeVisible();
     await expect.poll(() => actions.evaluate(button => {
       const rect = button.getBoundingClientRect();
@@ -54,14 +55,14 @@ test('chapter revision reveals a scene left in Reading and keeps its exact selec
       };
     })).toEqual({inside: true, clear: true, fits: true});
   }
-  if(!await page.getByRole('button',{name: 'Editing chapter actions', exact: true}).isVisible())await page.getByRole('button',{name:'Document actions',exact:true}).click();await page.getByRole('button',{name: 'Editing chapter actions', exact: true}).click();
+  await openMore(page);
   const revise = page.getByRole('button', {name: 'Revise', exact: true});
   await revise.focus();await revise.scrollIntoViewIfNeeded();
   const trigger = await revise.boundingBox();expect(trigger!.height).toBeGreaterThanOrEqual(48);expect(trigger!.width).toBeGreaterThanOrEqual(48);
   await page.keyboard.press('Enter');
   const content = page.locator('.active-document-pane .markdown-editor:not(.assembled-editor) .cm-content');
   await expect(content).toBeVisible();
-  await expect(mode.getByRole('button', {name: 'Source', exact: true})).toHaveAttribute('aria-pressed', 'true');
+  await expect(mode.getByRole('button', {name: 'Reading', exact: true})).toBeVisible();
   await expect(page.locator('.active-document-pane .markdown-reader')).toBeHidden();
   await expect(page.getByRole('textbox', {name: 'Your drafting question', exact: true})).toBeFocused();
   const selection = await page.evaluate(() => {const v = (window as any).readingFixture.view();return v.state.sliceDoc(v.state.selection.main.from, v.state.selection.main.to);});

@@ -77,7 +77,7 @@ export function createWorkspaceLayout(core: LocalCore, options: {
   activeDocumentPane.addEventListener('scroll', options.scrolled);
   const typingChrome = createTypingChrome({
     root: options.root, writerPane: activeDocumentPane,
-    controls: [documentTabs.element,documentCommandBar,splitReadingOffer], canHide: options.canHide,
+    controls: [documentTabs.element,splitReadingOffer], canHide: options.canHide,
   });
   readingPanes.append(activeDocumentPane,reference.element);
   const chatTabPane = el('section', '', 'chat-tab-pane');

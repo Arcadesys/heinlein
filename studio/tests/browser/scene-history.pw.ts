@@ -1,3 +1,4 @@
+import {openMore} from './heinlein';
 import {expect, test} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
@@ -12,8 +13,8 @@ test('restore a deleted passage while keeping newer writing', async ({page}) => 
     view.dispatch({changes: {from: view.state.doc.length, insert: ' Still writing.'}});
   });
   async function openHistory() {
-    await page.getByRole('button', {name:'Document actions',exact:true}).click();
-    await page.getByRole('button', {name:'Editing actions',exact:true}).click();
+    await openMore(page);
+    
     const history = page.getByRole('button',{name:'Scene history…'});
     await history.focus();
     await history.press('Enter');
@@ -38,8 +39,8 @@ test('restore selected words or reject a stale comparison', async ({page}) => {
   await page.goto('/tests/browser/document-tabs.html?titled&history');
   await page.waitForFunction(() => document.documentElement.dataset.tabsReady === 'true');
   async function chooseEnding() {
-    await page.getByRole('button', {name:'Document actions',exact:true}).click();
-    await page.getByRole('button', {name:'Editing actions',exact:true}).click();
+    await openMore(page);
+    
     await page.getByRole('button',{name:'Scene history…'}).click();
     const dialog = page.getByRole('dialog',{name:'Scene history'});
     await dialog.getByLabel('Changed passage').selectOption('1');
@@ -67,8 +68,8 @@ test('restore selected words or reject a stale comparison', async ({page}) => {
   await preview.press('Enter');
   await review.getByRole('button',{name:'Confirm replacement'}).press('Enter');
   expect(await text()).toBe('Opening.\nAn unchanged bridge.\nFirst ending.');
-  await page.getByRole('button', {name:'Document actions',exact:true}).click();
-  await page.getByRole('button', {name:'Editing actions',exact:true}).click();
+  await openMore(page);
+  
   await page.getByRole('button',{name:'Scene history…'}).click();
   dialog = page.getByRole('dialog',{name:'Scene history'});
   await dialog.getByLabel('Compare with').selectOption('0');
@@ -90,8 +91,8 @@ test('review the exact insertion point, cancel, and refuse a stale confirmation'
   });
   const text = () => page.evaluate(() => (window as any).documentFixture.view().state.doc.toString());
   const before = await text();
-  await page.getByRole('button',{name:'Document actions',exact:true}).click();
-  await page.getByRole('button',{name:'Editing actions',exact:true}).click();
+  await openMore(page);
+  
   await page.getByRole('button',{name:'Scene history…'}).click();
   const history = page.getByRole('dialog',{name:'Scene history'});
   await history.getByLabel('Changed passage').selectOption('1');
@@ -115,8 +116,8 @@ test('review the exact insertion point, cancel, and refuse a stale confirmation'
   expect(await text()).toBe(before.replace('A newer','A First newer'));
   await page.keyboard.press('Meta+z');
   expect(await text()).toBe(before);
-  await page.getByRole('button',{name:'Document actions',exact:true}).click();
-  await page.getByRole('button',{name:'Editing actions',exact:true}).click();
+  await openMore(page);
+  
   await page.getByRole('button',{name:'Scene history…'}).click();
   await history.getByRole('button',{name:'Choose a smaller selection'}).click();
   await history.getByLabel('Earlier passage').evaluate((el:HTMLTextAreaElement)=>el.setSelectionRange(0,1));

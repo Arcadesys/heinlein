@@ -1,6 +1,4 @@
 /* Outside the tabs/tools that slide away when writing. The label never changes width. */
-.studio > .status-pill > .word-count-entry { flex:0 0 auto; min-block-size:48px; font-size:1rem; color:var(--fg); opacity:1; }
-:root[data-fade-chrome] .studio.typing > .status-pill.chrome > .word-count-entry { opacity:1; }
 .appearance-dialog.word-count-dialog { width:min(42rem,calc(100vw - 16px)); max-width:calc(100vw - 16px); max-height:calc(100vh - 16px); padding:clamp(8px,3vw,20px); box-sizing:border-box; font-size:1rem; color:var(--fg); background:var(--surface); }
 .word-count-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; }
 .word-count-dialog .word-count-heading h2 { margin:0; font-size:1.75rem; font-weight:500; }

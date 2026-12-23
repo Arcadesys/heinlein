@@ -1,3 +1,4 @@
+import {showControls} from './heinlein';
 import {test,expect, type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 const runtimeErrors = new WeakMap<Page, string[]>(); const outbound = new WeakMap<Page, string[]>();
@@ -134,7 +135,7 @@ test('editing the manuscript removes stale anchors and disables applying the old
   await page.setViewportSize({width:1600,height:1000});await openPassage(page);await sendRevision(page);await fixture(page,'finish');const pane=page.locator('.question-panel');await page.locator('.cm-inline-revision-card').getByRole('button',{name:'Details in Heinlein',exact:true}).click();await expect(pane.getByRole('button',{name:'Compare whole scene…',exact:true})).toBeVisible();
   await page.locator('button[aria-label="Close Heinlein"]:visible').click();await page.keyboard.press('ArrowRight');await page.keyboard.type('!');
   await expect(page.locator('.question-passage-chip[aria-label="1 suggestion at this passage"]')).toHaveCount(0);
-  await page.getByRole('button',{name:'Show tabs and tools',exact:true}).click();
+  await showControls(page);
   await page.locator('.editor-toolbar button[aria-controls="drafting-questions"]').click();await page.locator('.heinlein-door [data-choice="ask"]').click();await pane.locator('.question-passage-picker > summary').click();
   await expect(pane.getByRole('button',{name:/Passage 1 · Source changed/})).toBeVisible();await expect(pane.getByRole('button',{name:'Compare whole scene…',exact:true})).toBeDisabled();expect((await state(page)).sent).toBe(1);expect((await state(page)).applied).toBe(0);
 });

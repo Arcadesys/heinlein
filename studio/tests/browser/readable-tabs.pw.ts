@@ -1,3 +1,4 @@
+import {openMore} from './heinlein';
 import {test,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
@@ -57,7 +58,7 @@ test('UUID sheet files have readable tabs, keyboard names and full paths in Deta
  await first.focus();await page.keyboard.press('Tab');await page.keyboard.press('Shift+Tab');const focus=await first.evaluate(node=>{const style=getComputedStyle(node);return {outline:style.outlineStyle,shadow:style.boxShadow,height:node.getBoundingClientRect().height};});
  expect(focus.outline!=='none'||focus.shadow!=='none').toBe(true);expect(focus.height).toBeGreaterThanOrEqual(48);
  const details=page.getByRole('button',{name:'Document details',exact:true});
- if(!await details.isVisible())await page.getByRole('button',{name:'Document actions',exact:true}).click();
+ if(!await details.isVisible())await openMore(page);
  await details.click();
  const dialog=page.getByRole('dialog',{name:'Document details',exact:true});
  const summary=dialog.locator('summary').filter({hasText:'Harvest Moon'});await summary.focus();await page.keyboard.press('Enter');
