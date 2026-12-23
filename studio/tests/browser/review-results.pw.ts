@@ -19,7 +19,7 @@ for (const zoom of [100, 200]) for (const withEdits of [true, false]) {
     await page.evaluate(withEdits => (window as any).questionsFixture.finishReviewWithFeedback(withEdits), withEdits);
     if (withEdits) {
       await expect(pane).toBeHidden();
-      await expect(page.locator('.conversation-rail-toggle')).toHaveAttribute('aria-expanded','false');
+      await expect(page.locator('.conversation-rail-root')).toHaveAttribute('data-open','false');
       {await page.locator('.heinlein-launch:visible').first().click();await page.locator('.heinlein-door [data-choice="review"]').click();}
     }
     if (!withEdits) {
@@ -117,7 +117,7 @@ test('completed review closes Editors and keeps manuscript chips actionable', as
   await page.locator('.heinlein-launch:visible').first().click();await page.locator('.heinlein-door [data-choice="review"]').click();
   await page.locator('.heinlein-review-panel').getByRole('button',{name:'Run review',exact:true}).click();
   await page.evaluate(()=>(window as any).questionsFixture.finishReviewWithFeedback(true));
-  await expect(page.locator('.conversation-rail-toggle')).toHaveAttribute('aria-expanded','false');
+  await expect(page.locator('.conversation-rail-root')).toHaveAttribute('data-open','false');
   await expect(page.locator('.heinlein-review-panel')).toBeHidden(); await expect(editor).toBeFocused();
   expect(await shape()).toEqual(before);
   const chip=editor.locator('[data-review-id]').first();await expect(chip).toBeVisible();await chip.click();

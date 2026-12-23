@@ -58,15 +58,8 @@ for (const zoom of [100, 200]) {
     const before = await geometry();
     for (let attempt = 0; attempt < 2; attempt++) {
       await page.keyboard.press('Shift+ArrowRight');
-      if (page.viewportSize()!.width > 700) {
-        // CodeMirror hides its pointer-only gutters from the accessibility tree;
-        // Questions and its shortcut provide the keyboard/screen reader route.
-        const chip = page.locator('.question-passage-chip[aria-label="Get help from Heinlein at this passage"]');
-        await expect(chip).toBeVisible();
-        const box = await chip.boundingBox();
-        expect(box!.width).toBeGreaterThanOrEqual(44);
-        expect(box!.height).toBeGreaterThanOrEqual(44);
-      }
+      // A highlight alone adds no button beside the text; the toolbar's Heinlein button is the way in.
+      await expect(page.locator('.question-passage-chip')).toHaveCount(0);
       await expect(content).toBeFocused();
       await expect.poll(geometry).toEqual(before);
       await page.keyboard.press('ArrowLeft');

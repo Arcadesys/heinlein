@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import {openHistory} from './heinlein';
 for(const action of ['Accept note','Give direction','Chat about it']) {
   test(action+' from the reading overview',async({page},info)=>{
     await page.goto('/tests/browser/questions.html');
@@ -41,7 +42,7 @@ for(const action of ['Accept note','Give direction','Chat about it']) {
       expect(await page.evaluate(()=>Object.values(localStorage).some(v=>v.includes('Make the rain sound more forceful')))).toBe(true);
       await page.reload();
       await page.evaluate(()=>(window as any).questionsFixture.ready);
-      await page.locator('.conversation-rail-toggle').click();
+      await openHistory(page);
       await page.getByRole('button',{name:/^Editorial note — Make the rain/}).first().click();
       await expect(draft).toHaveValue(/Rain tapped the glass roof/);
       expect((await state()).sent).toBe(0);

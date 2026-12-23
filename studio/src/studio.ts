@@ -58,7 +58,7 @@ import { createSelectionAskAction } from './selectionAsk';
 import { aiConnectionReady } from './aiConnection';
 import { openNoteDialog } from './noteDialog';
 import { ANNOTATION_TOOLS, createAnnotationTools } from './annotationTools';
-import { clearMark, editNote, findAuthorComments, findMarks, gotoMark, insertNote, insertRemoval, noteScope, noteTarget, removalNote, removalPassages, removalReason, type RedPenMark } from './authorComments';
+import { clearMark, deleteMarked, editNote, findAuthorComments, findMarks, gotoMark, insertNote, insertRemoval, noteScope, noteTarget, removalNote, removalPassages, removalReason, type RedPenMark } from './authorComments';
 import { notesExpanded, redPenOpen, setShowMarkup, showingMarkup, toggleMarginNotes } from './redPen';
 import { createSelectionHint, type SelectionHintAction } from './selectionHint';
 import { createDraftingPanel, REPOSITORY_DRAG_TYPE } from './draftingPanel';
@@ -705,13 +705,18 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   appCommands=actionMenu('More actions',[...corner.children,...pill.children].filter(node=>node!==pillProject&&node!==pillSave&&node!==goalButton&&node!==proposalsEntry) as HTMLElement[],root,()=>repository?.name??'Heinlein Studio',refreshHeaderLayout);
   pill.replaceChildren(pillProject,...(fullScreenControl?[fullScreenControl.button]:[]),proposalsEntry,appCommands.button,countButton,goalButton,appCommands.storage);pill.prepend(navigation.element.querySelector('.navigation-toggle')!);corner.hidden=true;
   headerMedia=window.matchMedia?.('(max-width:760px)');headerMedia?.addEventListener?.('change',refreshHeaderLayout);
+  const headerZoom=new MutationObserver(refreshHeaderLayout);headerZoom.observe(document.documentElement,{attributes:true,attributeFilter:['data-zoom']});
   function refreshHeaderLayout(){
     if(!appCommands)return;
+    // Very large text needs the room a narrow window does: occasional commands move into More.
+    const large=Number(document.documentElement.dataset.zoom??100)>=175&&preview.contains(documentWorkspace)&&!standalone?.active;
     pill.insertBefore(pillSave,appCommands.button);
     // Project switching stays a direct action at every window size.
     if(!appCommands.isOpen())pill.insertBefore(pillProject,proposalsEntry);
-    const compact=!!headerMedia?.matches&&preview.contains(documentWorkspace)&&!standalone?.active;
+    const compact=large||!!headerMedia?.matches&&preview.contains(documentWorkspace)&&!standalone?.active;
+    if(!appCommands.isOpen()){if(large)appCommands.storage.append(goalButton);else pill.insertBefore(goalButton,appCommands.storage);}
     if(writingChrome&&!appCommands.isOpen()){if(compact)appCommands.storage.append(countButton,writingChrome.hideButton);else{pill.insertBefore(writingChrome.hideButton,appCommands.button);pill.insertBefore(countButton,goalButton);}}
+    if(fullScreenControl&&!appCommands.isOpen()){if(large)appCommands.storage.append(fullScreenControl.button);else pill.insertBefore(fullScreenControl.button,proposalsEntry);}
     appCommands.button.textContent=compact?'More':'More actions';
     appCommands.button.setAttribute('aria-label','More actions');
   }
@@ -861,10 +866,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
         const target=activeWriter();
         if (!target || !draftingQuestions || disposed) return;
         const available = items.filter(item => !item.stale);
-        const selected = draftingSelectionState();
-        const fresh = selected && !selectionQuestionAvailability(selected) && !available.some(item => item.from === selected.from && item.to === selected.to);
         const markers = available.map(item => ({...item, open: () => draftingQuestions?.activatePassage(item.id)}));
-        if (fresh && selected) markers.push({id: 'new-selection', from: selected.from, to: selected.to, label: 'Get help from Heinlein', active: false, stale: false, open: () => openHelp()});
         const signature = JSON.stringify(markers.map(({id, from, to, label, active}) => [id, from, to, label, active]));
         if (signature !== questionMarkerSignature) {questionMarkerSignature = signature; target.setPassages(markers);}
         const asking = draftingQuestions.activity() === 'Asking…'; const suggestions = items.filter(item => /suggestion/.test(item.label)).length;
@@ -981,7 +983,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     showSourceView(); noteHint?.dismiss(); writer.view.focus();
     status.textContent = writer.view.state.selection.main.empty ? 'Pencil: type to edit at the cursor.' : 'Pencil: type to replace the highlighted words.';
   }
-  /** X: ask for the highlighted words to be removed. They stay in the text, struck through. */
+  /** X: ask for the highlighted words to be removed. They stay in the text, between brackets. */
   function xOut() {
     const writer = markingWriter(); if (!writer) return;
     const view = writer.view;
@@ -1040,6 +1042,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       anchor: anchorFor(view, mark.from, mark.to),
       add: note => live() ?? editNote(view, mark, removal ? removalNote(note) : note) ?? (status.textContent = `${name} ${number} saved.`, null),
       done: () => live() ?? clearMark(view, mark) ?? (status.textContent = `${name} ${number} ${removal ? 'removed' : 'marked done'}. Your words are unchanged.`, null),
+      ...(removal ? {remove: () => live() ?? deleteMarked(view, mark) ?? (status.textContent = `Words deleted. Undo (${formatKeys('⌘Z')}) brings them back.`, null)} : {}),
       closed: () => { if ((editor ?? chapterEditor) === writer) view.focus(); },
     });
   }
@@ -1104,10 +1107,10 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     // Revise appears once an AI account is connected; Ask and notes always show.
     // Ask Heinlein is always offered, so it can't vanish when a connection lapses; without
     // one it opens Heinlein on the Claude or ChatGPT setup. Revise still waits for a connection.
-    if (options.ask) actions.push({label: 'Ask Heinlein', keys: formatKeys('⌘J'), description: 'Get advice on this passage. Nothing changes.', run: options.ask,
+    if (options.ask) actions.push({label: 'Ask Heinlein', icon: 'ask', keys: formatKeys('⌘J'), description: 'Get advice on this passage. Nothing changes.', run: options.ask,
       describe: () => aiConnected() ? 'Get advice on this passage. Nothing changes.' : 'Connect Claude or ChatGPT, then get advice. Nothing is sent yet.'});
-    if (options.revise) actions.push({label: 'Revise', keys: formatKeys('⌘⇧J'), description: 'Heinlein proposes an edit. You accept or reject it.', run: options.revise, when: aiConnected});
-    if (options.canAddress) actions.push({label: 'Fix my notes', keys: formatKeys('⌘⌥⇧M'), description: 'Heinlein changes only what your notes here ask for.', run: () => { void addressNotes(); }, shows: selected => findAuthorComments(selected).length > 0});
+    if (options.revise) actions.push({label: 'Revise', icon: 'revise', keys: formatKeys('⌘⇧J'), description: 'Heinlein proposes an edit. You accept or reject it.', run: options.revise, when: aiConnected});
+    if (options.canAddress) actions.push({label: 'Fix my notes', icon: 'fix', keys: formatKeys('⌘⌥⇧M'), description: 'Heinlein changes only what your notes here ask for.', run: () => { void addressNotes(); }, shows: selected => findAuthorComments(selected).length > 0});
     noteHint = createSelectionHint(view, {actions,
       available: () => !disposed && !readingActive() && !selecting && !operations.busy && !document.querySelector('dialog[open]')});
   }
@@ -1761,6 +1764,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
           unavailable: !ai ? 'Connect Claude or ChatGPT first. Choose Ask to set it up.' : null, run: () => {void addressNotes();}}] : []),
         {id: 'review', title: 'Review the scene or chapter', detail: 'Reviewers read the whole thing and give you a list of fixes to decide on.', run: () => {void openHeinlein('scene');}},
       ],
+      history: () => {chatRail.showList(); chatRail.show();},
     });
   }
   function askShortcut() {
@@ -2337,6 +2341,6 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   }
   const unbindPreferences=bindPreferenceStatus(root,settingsNote);
   return { showDirectory, showDocument, showManuscript, selectRepository, saveCurrent,
-    destroy: () => { wordCounts?.destroy();typingChrome.destroy();unbindPreferences();headerMedia?.removeEventListener?.('change',refreshHeaderLayout);appCommands?.destroy();fullScreenControl?.destroy();writingChrome?.destroy();documentViews.clear();navigation.destroy();markdownExport.destroy();bookPublish.destroy();reference.clear();documentTabs.destroy();projectLifecycle.cancelPosition();projectLibrary.destroy();chatRail.destroy();threadSidebar.destroy();mcpAccess.destroy();pillMenus.forEach(menu => menu.destroy());busyObserver.disconnect();repositoryHome.destroy(); standalone?.destroy(); updates.destroy(); github.destroy(); firstStory.destroy(); themeBuilder.destroy(); reviewPanel?.destroy(); chapterEditor?.destroy(); manuscriptSearch.close(); questions?.destroy(); selectionAsk?.destroy(); noteHint?.destroy(); draftingQuestions?.destroy(); proposals.destroy(); drafting.destroy(); dropUnlisten?.(); dropErrorUnlisten?.(); writing.destroy(); disposed = true; docSession.reset(); composing = false; editor?.destroy(); closeUnlisten?.(); quitRefusedUnlisten?.(); checkUpdatesUnlisten?.();menuCommandUnlisten?.(); root.inert=false; window.removeEventListener('beforeunload', unload); if (zoomKeyHandler) document.removeEventListener('keydown', zoomKeyHandler, true); document.removeEventListener('mousemove', wake); document.removeEventListener('keydown', wakeFromKeys, true); statusQuiet.disconnect(); noticeResize?.disconnect(); if (statusTimer) clearTimeout(statusTimer); palette.close(); helpLayer?.remove(); root.classList.remove('studio', 'typing'); }
+    destroy: () => { wordCounts?.destroy();typingChrome.destroy();unbindPreferences();headerMedia?.removeEventListener?.('change',refreshHeaderLayout);headerZoom.disconnect();appCommands?.destroy();fullScreenControl?.destroy();writingChrome?.destroy();documentViews.clear();navigation.destroy();markdownExport.destroy();bookPublish.destroy();reference.clear();documentTabs.destroy();projectLifecycle.cancelPosition();projectLibrary.destroy();chatRail.destroy();threadSidebar.destroy();mcpAccess.destroy();pillMenus.forEach(menu => menu.destroy());busyObserver.disconnect();repositoryHome.destroy(); standalone?.destroy(); updates.destroy(); github.destroy(); firstStory.destroy(); themeBuilder.destroy(); reviewPanel?.destroy(); chapterEditor?.destroy(); manuscriptSearch.close(); questions?.destroy(); selectionAsk?.destroy(); noteHint?.destroy(); draftingQuestions?.destroy(); proposals.destroy(); drafting.destroy(); dropUnlisten?.(); dropErrorUnlisten?.(); writing.destroy(); disposed = true; docSession.reset(); composing = false; editor?.destroy(); closeUnlisten?.(); quitRefusedUnlisten?.(); checkUpdatesUnlisten?.();menuCommandUnlisten?.(); root.inert=false; window.removeEventListener('beforeunload', unload); if (zoomKeyHandler) document.removeEventListener('keydown', zoomKeyHandler, true); document.removeEventListener('mousemove', wake); document.removeEventListener('keydown', wakeFromKeys, true); statusQuiet.disconnect(); noticeResize?.disconnect(); if (statusTimer) clearTimeout(statusTimer); palette.close(); helpLayer?.remove(); root.classList.remove('studio', 'typing'); }
   };
 }

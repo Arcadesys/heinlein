@@ -1,8 +1,9 @@
 import {test,expect,type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import {openHistory} from './heinlein';
 const shape=(page:Page)=>page.locator('.cm-content').evaluate(node=>({width:node.getBoundingClientRect().width,lines:[...node.children].map(line=>({width:line.getBoundingClientRect().width,height:line.getBoundingClientRect().height}))}));
 const showNav=async(page:Page)=>{const toggle=page.locator('.navigation-toggle');if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();};
-const showChats=async(page:Page)=>{const nav=page.locator('.navigation-modal[open]');if(await nav.count())await nav.getByRole('button',{name:'Return to writing'}).click();await page.locator('.conversation-rail-toggle').click();};
+const showChats=async(page:Page)=>{const nav=page.locator('.navigation-modal[open]');if(await nav.count())await nav.getByRole('button',{name:'Return to writing'}).click();await openHistory(page);};
 for(const zoom of [100,200])test(`right rail aggregates chapter threads and keeps scene navigation separate at ${zoom}%`,async({page},info)=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
  await page.goto('/tests/browser/threads.html');await expect(page).toHaveTitle('Conversations fixture');await expect(page).toHaveURL(/threads\.html$/);
@@ -45,7 +46,7 @@ test('wide screens dock editors on the right without moving or rewrapping the ma
  // No explicit user choice was made, so initial automatic placement must adapt.
  await page.setViewportSize({width:2048,height:1000});await expect(dock).toBeVisible();await expect(page.locator('.navigation-drawer')).toBeVisible();await page.getByRole('button',{name:'Chapter 9',exact:true}).click();await expect(page.locator('.assembled-editor .cm-content')).toBeVisible();await expect(page.getByRole('region',{name:'Conversations'})).toContainText('Chapter 9');
  const before=await shape(page);const rectangle=await page.locator('.cm-content').boundingBox();const rail=await dock.boundingBox();expect(rectangle!.x+rectangle!.width).toBeLessThanOrEqual(rail!.x);
- await page.locator('button[aria-label="Close Heinlein"]:visible').click();expect(await shape(page)).toEqual(before);await page.locator('.conversation-rail-toggle').click();expect(await shape(page)).toEqual(before);
+ await page.locator('button[aria-label="Close Heinlein"]:visible').click();expect(await shape(page)).toEqual(before);await openHistory(page);expect(await shape(page)).toEqual(before);
  expect((await new AxeBuilder({page}).include('.conversation-rail').analyze()).violations).toEqual([]);await page.screenshot({path:'/tmp/heinlein-separated-rails-wide.png'});
 });
 
@@ -61,7 +62,7 @@ for(const zoom of [100,200])for(const custom of [false,true])test(`one Review ch
  await page.keyboard.press('Enter');
  await expect.poll(()=>page.evaluate(()=>(window as any).automaticChapterFixture.continuations.length)).toBe(1);
  await expect(page.locator('.heinlein-review-panel')).toBeHidden();
- await expect(page.locator('.conversation-rail-toggle')).toHaveAttribute('aria-expanded','false');
+ await expect(page.locator('.conversation-rail-root')).toHaveAttribute('data-open','false');
  await expect(page.locator('.assembled-editor .cm-content')).toBeFocused();
  expect(await shape(page)).toEqual(before);
  await showChats(page);

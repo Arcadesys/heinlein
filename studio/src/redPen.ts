@@ -9,8 +9,9 @@ import {findMarks, NOTE_CLOSE, NOTE_OPEN, PASSAGE_CLOSE, removalReason, type Red
  *
  * When there is no room in the margin, or the author asks to see note markup,
  * notes stay inline in red ink instead. Every mark has a shape (underline,
- * numbered circle, margin bar), never color alone. Words marked with X are
- * struck through, and their number sits in a square with a cross.
+ * numbered circle, margin bar), never color alone. Words marked with X
+ * stay clear to read between thick brackets, and their number sits in a square
+ * with a cross.
  */
 
 /** Opens a note to edit or clear it. Provided by the host; marks are read-only without one. */
@@ -75,7 +76,10 @@ function open(view: EditorView, from: number) {
 }
 
 const passage = Decoration.mark({class: 'cm-redpen-passage'});
-const struck = Decoration.mark({class: 'cm-redpen-passage cm-redpen-struck'});
+const removal = Decoration.mark({class: 'cm-redpen-passage cm-redpen-removal'});
+// Brackets hang off the first and last letters as paint, so they add no width and no line breaks.
+const bracketOpen = Decoration.mark({class: 'cm-redpen-bracket-open'});
+const bracketClose = Decoration.mark({class: 'cm-redpen-bracket-close'});
 const ink = Decoration.mark({class: 'cm-author-comment', attributes: {title: 'Note for Heinlein. Not published.'}});
 const delimiter = Decoration.mark({class: 'cm-redpen-delimiter'});
 const hide = Decoration.replace({});
@@ -90,7 +94,15 @@ function build(state: EditorState): {decorations: DecorationSet; atomic: Decorat
       const opening = {from: mark.from, to: mark.passage.from}, close = {from: mark.passage.to, to: mark.passage.to + PASSAGE_CLOSE.length};
       if (fold) { ranges.push(hide.range(opening.from, opening.to), hide.range(close.from, close.to)); atomic.push(hide.range(opening.from, opening.to), hide.range(close.from, close.to)); }
       else ranges.push(delimiter.range(opening.from, opening.to), delimiter.range(close.from, close.to));
-      if (mark.passage.to > mark.passage.from) ranges.push((removalReason(mark) !== null ? struck : passage).range(mark.passage.from, mark.passage.to));
+      const {from, to} = mark.passage;
+      if (to > from) {
+        const x = removalReason(mark) !== null;
+        ranges.push((x ? removal : passage).range(from, to));
+        if (x) {
+          const first = [...text.slice(from, from + 2)][0].length, last = [...text.slice(Math.max(from, to - 2), to)].pop()!.length;
+          ranges.push(bracketOpen.range(from, from + first), bracketClose.range(to - last, to));
+        }
+      }
     }
     if (mark.note) {
       if (fold) {

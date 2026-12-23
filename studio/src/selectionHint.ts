@@ -1,6 +1,6 @@
 import {StateEffect} from '@codemirror/state';
 import {EditorView} from '@codemirror/view';
-import {toolIcon, type AnnotationToolId} from './annotationTools';
+import {toolIcon, type HintIconId} from './annotationTools';
 
 /** Selecting a jump target is navigation, not a request for the editing toolbar. */
 export const reviewJump = StateEffect.define<null>();
@@ -12,8 +12,7 @@ export interface SelectionHintAction {
   /** One plain line saying what the action does. */
   description: string;
   run(): void;
-  /** Draws the action as one of the three tool tiles on the top row. */
-  icon?: AnnotationToolId;
+  icon?: HintIconId;
   /** Show this action only for some highlights (for example, ones holding a note). */
   shows?(selected: string): boolean;
   /** Show this action only while this holds (for example, once an AI account is connected). */
@@ -28,10 +27,13 @@ export interface SelectionHintHooks {
 }
 
 /**
- * A large, high-contrast box beside highlighted text that teaches what you can
- * do with it: each action shows its name, its shortcut and one plain line of
- * explanation. It edits nothing itself and never takes focus from the editor.
+ * A small, high-contrast box beside highlighted text: an icon and a name for
+ * each thing you can do with it. "Explain" adds each shortcut and one plain
+ * line of explanation, and is remembered. It edits nothing itself and never
+ * takes focus from the editor.
  */
+const EXPLAIN_PREFERENCE = 'heinlein-highlight-explain';
+function storedExplain() { try { return localStorage.getItem(EXPLAIN_PREFERENCE) === 'on'; } catch { return false; } }
 export function createSelectionHint(view: EditorView, hooks: SelectionHintHooks) {
   const element = document.createElement('div'); element.className = 'selection-hint'; element.hidden = true;
   element.setAttribute('role', 'toolbar'); element.setAttribute('aria-label', 'Actions for the highlighted text');
@@ -41,12 +43,25 @@ export function createSelectionHint(view: EditorView, hooks: SelectionHintHooks)
     const label = document.createElement('span'); label.className = 'selection-hint-label'; label.textContent = action.label;
     const kbd = document.createElement('kbd'); kbd.textContent = action.keys;
     const line = document.createElement('span'); line.className = 'selection-hint-line'; line.textContent = action.description;
-    if (action.icon) { node.className = 'selection-hint-tool'; node.dataset.tool = action.icon; label.prepend(toolIcon(action.icon)); }
+    if (action.icon) { node.dataset.tool = action.icon; label.prepend(toolIcon(action.icon)); }
+    node.title = `${action.description} (${action.keys})`;
     head.append(label, kbd); node.append(head, line);
     node.setAttribute('aria-keyshortcuts', action.keys); node.setAttribute('aria-label', `${action.label}. ${action.description}`);
     node.addEventListener('click', () => { hide(); action.run(); });
     element.append(node); return {node, action};
   });
+  const explain = document.createElement('button'); explain.type = 'button'; explain.className = 'selection-hint-explain';
+  function setExplain(on: boolean) {
+    element.classList.toggle('explained', on); explain.setAttribute('aria-pressed', String(on));
+    explain.textContent = on ? 'Hide help' : '? Help'; explain.title = on ? 'Show only the names' : 'Show what each one does, and its shortcut';
+  }
+  setExplain(storedExplain());
+  explain.addEventListener('click', () => {
+    const on = !element.classList.contains('explained'); setExplain(on);
+    try { localStorage.setItem(EXPLAIN_PREFERENCE, on ? 'on' : 'off'); } catch { /* private mode: this session only */ }
+    refresh();
+  });
+  element.append(explain);
   // Clicking the box must not move the editor selection or focus.
   for (const type of ['pointerdown', 'mousedown'] as const) element.addEventListener(type, event => { if ((event as MouseEvent).button === 0) event.preventDefault(); });
   document.body.append(element);
@@ -67,7 +82,7 @@ export function createSelectionHint(view: EditorView, hooks: SelectionHintHooks)
       node.hidden = Boolean((action.shows && !action.shows(selected)) || (action.when && !action.when()));
       if (!node.hidden && action.describe) {
         const text = action.describe(); const line = node.querySelector('.selection-hint-line')!;
-        if (line.textContent !== text) { line.textContent = text; node.setAttribute('aria-label', `${action.label}. ${text}`); }
+        if (line.textContent !== text) { line.textContent = text; node.title = `${text} (${action.keys})`; node.setAttribute('aria-label', `${action.label}. ${text}`); }
       }
     }
     if (rows.every(({node}) => node.hidden)) { hide(); return; }

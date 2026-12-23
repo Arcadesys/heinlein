@@ -135,7 +135,7 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await expect(editor(page)).toHaveText('A white flash over the harbor.');
  });
 
- test('highlight box: shows each action with its shortcut and hides on Escape',async({page})=>{
+ test('highlight box: shows icons and names, explains on request, and hides on Escape',async({page})=>{
   await openProject(page);await openScene(page,'Arrival');
   const box=page.getByRole('toolbar',{name:'Actions for the highlighted text'});
   await expect(box).toBeHidden();
@@ -143,6 +143,10 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await expect(box).toBeVisible();
   const rows=box.locator('button:visible');
   await expect(rows.locator('.selection-hint-label')).toHaveText(['Pencil','Sticky','X out','Ask Heinlein','Revise']);
+  await expect(box.locator('kbd:visible, .selection-hint-line:visible')).toHaveCount(0);
+  for(const row of await rows.all())expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await box.getByRole('button',{name:'? Help'}).click();
+  await expect(box.locator('.selection-hint-line:visible')).toHaveCount(5);
   await expect(rows.locator('kbd')).toHaveText([/^(⌘⌥P|Ctrl\+Alt\+P)$/,/^(⌘⌥M|Ctrl\+Alt\+M)$/,/^(⌘⌥X|Ctrl\+Alt\+X)$/,/^(⌘J|Ctrl\+J)$/,/^(⌘⇧J|Ctrl\+Shift\+J)$/]);
   for(const row of await rows.all())expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.keyboard.press('Escape');
@@ -237,7 +241,7 @@ test.describe('core regression',{tag:'@regression'},()=>{
   expect(await stored(page)).toBe('The ferry came in late, as it always did.\n\nMarlo counted the {==crates==}{>>which crates<<} twice.\n');
  });
 
- test('three tools: Pencil, Sticky and X are always in the toolbar; X strikes words through and never deletes them',async({page})=>{
+ test('three tools: Pencil, Sticky and X are always in the toolbar; X brackets words, and only its Delete button removes them',async({page})=>{
   await page.goto('/tests/browser/regression.html?no-ai');
   await openProject(page);await openScene(page,'Arrival');
   await page.getByRole('button',{name:'Close navigation'}).click();
@@ -255,7 +259,10 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await expect(box.locator('.note-dialog-quote')).toHaveText('On “as it always did”');
   await page.keyboard.press('Enter');
   await expect(box).toBeHidden();await expect(editor(page)).toBeFocused();
-  await expect(page.locator('.cm-redpen-struck')).toHaveText('as it always did');
+  await expect(page.locator('.cm-redpen-removal')).toHaveText('as it always did');
+  // The letters stay clear: no line through them, and a bracket at each end.
+  expect(await page.locator('.cm-redpen-removal').evaluate(n=>getComputedStyle(n).textDecorationLine)).toBe('none');
+  await expect(page.locator('.cm-redpen-bracket-open')).toHaveText('a');await expect(page.locator('.cm-redpen-bracket-close')).toHaveText('d');
   await expect(page.locator('.cm-redpen-chip')).toHaveText('✕ 1');
   await select(page,'crates');await page.keyboard.press('ControlOrMeta+Alt+KeyX');
   await box.getByRole('textbox').fill('too many crates');await page.keyboard.press('Enter');
@@ -278,10 +285,21 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await page.getByRole('button',{name:'Show tabs and tools'}).click();
   // From Reading, a tool returns to Source rather than marking an unseen highlight.
   await page.getByRole('button',{name:'Reading',exact:true}).click();
+  const reading=page.getByRole('region',{name:'Reading view'});
+  await expect(reading.locator('.md-redpen-tag')).toHaveText('✕ 1');await expect(reading.locator('.md-author-comment')).toBeHidden();
+  await reading.getByRole('button',{name:'Hide 1 mark'}).click();await expect(reading.locator('.md-redpen-tag')).toHaveCount(0);
+  await reading.getByRole('button',{name:'Show 1 mark'}).click();
   await tools.getByRole('button',{name:'X out'}).click();
   await expect(editor(page)).toBeFocused();await expect(page.locator('dialog.note-dialog')).toHaveCount(0);
   await save(page);
   expect(await stored(page)).toBe('The ferry came in late, {==as it always did==}{>>Removal requested<<}.\n\nMarlo counted the crates again.\n');
+  // Delete these words finishes the X in one step, and one Undo brings it back.
+  await page.locator('.cm-redpen-chip-x').click();
+  await page.getByRole('dialog',{name:'Edit X 1'}).getByRole('button',{name:'Delete these words'}).click();
+  await save(page);
+  expect(await stored(page)).toBe('The ferry came in late,.\n\nMarlo counted the crates again.\n');
+  await editor(page).focus();await page.keyboard.press('ControlOrMeta+KeyZ');await save(page);
+  expect(await stored(page)).toContain('{==as it always did==}{>>Removal requested<<}');
   expect(await providerCalls(page)).toEqual([]);
  });
 

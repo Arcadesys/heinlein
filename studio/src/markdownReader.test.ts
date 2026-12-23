@@ -170,7 +170,41 @@ describe('shared frontmatter boundary', () => {
     const {content} = render(text);
     const notes = [...content.querySelectorAll('.md-author-comment')];
     expect(notes.map(node => node.textContent).join('')).toBe('{>>wait, what<<}');
+    const tag = content.querySelector('.md-redpen-tag')!;
+    expect(content.querySelectorAll('.md-redpen-tag')).toHaveLength(1);
+    expect(tag.textContent).toBe('1'); expect(tag.getAttribute('aria-label')).toBe('Note 1: wait, *what*');
+    content.querySelector('.md-redpen-tag-wrap')!.remove();
     expect(content.textContent).toContain('The world was new {>>wait, what<<} here.');
+  });
+  it('brackets X marks and numbers them with the same tags as Source', () => {
+    const {content} = render('Rain {>>why<<} fell. {==She *waited*.==}{>>Removal requested: slow<<}\n');
+    expect([...content.querySelectorAll('.md-redpen-tag')].map(node => node.textContent)).toEqual(['1', '✕ 2']);
+    expect(content.querySelectorAll('.md-redpen-bracket-open')).toHaveLength(1);
+    expect(content.querySelectorAll('.md-redpen-bracket-close')).toHaveLength(1);
+    expect([...content.querySelectorAll('.md-redpen-removal')].map(node => node.textContent).join('')).toBe('She waited.');
+  });
+  it('shows a note’s words from its tag, and one switch hides every mark and is remembered', () => {
+    localStorage.clear();
+    const text = 'Rain. {==She waited.==}{>>colder<<} Bells.\n\n{>>whole scene is slow<<}\n';
+    const reader = createMarkdownReader({label: 'Reading view', content: () => ({text, ranges: [{from: 0, to: text.length}]}), showSource() {}});
+    reader.update(); document.body.append(reader.element);
+    const tag = reader.element.querySelector<HTMLButtonElement>('.md-redpen-tag')!, bubble = tag.nextElementSibling as HTMLElement;
+    expect(bubble.hidden).toBe(true); tag.click();
+    expect(bubble.hidden).toBe(false); expect(bubble.textContent).toBe('colder'); expect(tag.getAttribute('aria-expanded')).toBe('true');
+    tag.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true})); expect(bubble.hidden).toBe(true);
+    const toggle = reader.element.querySelector<HTMLButtonElement>('.md-marks-switch')!;
+    expect(toggle.textContent).toBe('Hide 2 marks'); toggle.click();
+    expect(toggle.textContent).toBe('Show 2 marks');
+    expect(reader.element.querySelector('.md-redpen-tag, .md-redpen-passage')).toBeNull();
+    expect([...reader.element.querySelectorAll('p')].filter(p => p.closest('.markdown-reader-content')).map(p => p.hidden)).toEqual([false, true]);
+    const again = createMarkdownReader({label: 'Reading view', content: () => ({text, ranges: [{from: 0, to: text.length}]}), showSource() {}});
+    again.update(); expect(again.element.querySelector('.md-redpen-tag')).toBeNull();
+    localStorage.clear(); reader.element.remove();
+  });
+  it('keeps a suggestion on hidden note markup reachable', () => {
+    const text = 'Rain. {==She waited.==}{>>colder<<} Bells.\n', from = text.indexOf('{>>');
+    const {content} = renderMarkdown(text, [{from: 0, to: text.length}], [{id: 'n', from, to: text.indexOf(' Bells'), kind: 'delete'} as never]);
+    expect(content.querySelector('.md-markup-suggestion')).toBeTruthy();
   });
   it('underlines red-pen marked words and hides their delimiters', () => {
     const {content} = render('Rain. {==She waited.==}{>>colder<<} Bells.\n');

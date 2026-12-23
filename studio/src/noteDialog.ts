@@ -15,6 +15,8 @@ export interface NoteDialogHooks {
   number?: number;
   /** Editing: remove the note and its marks, keeping the words. */
   done?(): string | null;
+  /** Editing an X: delete the words along with it. */
+  remove?(): string | null;
   /** Viewport rectangle of the marked text; the box opens just below it (or above, near the bottom). */
   anchor?: {left: number; top: number; bottom: number} | null;
 }
@@ -51,6 +53,12 @@ export function openNoteDialog(root: HTMLElement, hooks: NoteDialogHooks) {
     done.title = removal ? 'Remove the X. Your words stay exactly as they are.' : 'Remove this note and its underline. Your words stay exactly as they are.';
     done.addEventListener('click', () => { const refused = hooks.done!(); if (refused) show(refused); else close(); });
     actions.append(done);
+  }
+  if (hooks.remove) {
+    const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'note-delete'; remove.textContent = 'Delete these words';
+    remove.title = 'Delete the words and the X. Undo brings them back.';
+    remove.addEventListener('click', () => { const refused = hooks.remove!(); if (refused) show(refused); else close(); });
+    actions.append(remove);
   }
   actions.append(cancel, add);
   dialog.append(title, quote, label, help, error, actions);

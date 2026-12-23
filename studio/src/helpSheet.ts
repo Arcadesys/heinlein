@@ -20,6 +20,8 @@ export interface HelpSheetOptions {
   choices: HelpChoice[];
   /** Called after the sheet closes without a choice, to put the writer back in the text. */
   cancel(): void;
+  /** Open past conversations and reviews instead of starting something new. */
+  history?(): void;
 }
 
 export function openHelpSheet(root: HTMLElement, options: HelpSheetOptions): HTMLDialogElement {
@@ -41,8 +43,11 @@ export function openHelpSheet(root: HTMLElement, options: HelpSheetOptions): HTM
     card.addEventListener('click', () => {if (card.disabled) return; chosen = true; close(); choice.run();});
     grid.append(card); return card;
   });
+  const history = document.createElement('button'); history.type = 'button'; history.className = 'heinlein-door-history'; history.textContent = 'Past conversations';
+  history.hidden = !options.history;
+  history.addEventListener('click', () => {chosen = true; close(); options.history?.();});
   const foot = document.createElement('p'); foot.className = 'heinlein-door-foot'; foot.textContent = 'Arrow keys to choose · Enter to start · Esc to go back to writing. Nothing is sent until you press Send.';
-  sheet.append(title, using, grid, foot);
+  sheet.append(title, using, grid, history, foot);
   // Arrow keys move between the choices in reading order.
   sheet.addEventListener('keydown', event => {
     const enabled = buttons.filter(b => !b.disabled); const index = enabled.indexOf(document.activeElement as HTMLButtonElement);
