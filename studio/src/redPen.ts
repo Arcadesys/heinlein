@@ -1,6 +1,6 @@
 import {Facet, StateEffect, StateField, type EditorState, type Range} from '@codemirror/state';
 import {Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate} from '@codemirror/view';
-import {findMarks, NOTE_CLOSE, NOTE_OPEN, PASSAGE_CLOSE, type RedPenMark} from './authorComments';
+import {findMarks, NOTE_CLOSE, NOTE_OPEN, PASSAGE_CLOSE, removalReason, type RedPenMark} from './authorComments';
 
 /**
  * Red-pen notes, drawn like marks on a printed page: the marked words are
@@ -9,7 +9,8 @@ import {findMarks, NOTE_CLOSE, NOTE_OPEN, PASSAGE_CLOSE, type RedPenMark} from '
  *
  * When there is no room in the margin, or the author asks to see note markup,
  * notes stay inline in red ink instead. Every mark has a shape (underline,
- * numbered circle, margin bar), never color alone.
+ * numbered circle, margin bar), never color alone. Words marked with X are
+ * struck through, and their number sits in a square with a cross.
  */
 
 /** Opens a note to edit or clear it. Provided by the host; marks are read-only without one. */
@@ -46,6 +47,8 @@ export function toggleMarginNotes(view: EditorView, expanded = !notesExpanded(vi
 }
 
 function label(mark: RedPenMark, number: number) {
+  const reason = removalReason(mark);
+  if (reason !== null) return `X ${number}, removal requested${reason ? `: ${reason}` : ''}`;
   return mark.note ? `Note ${number}: ${mark.note.text.trim()}` : `Mark ${number}, no note`;
 }
 
@@ -54,7 +57,8 @@ class Chip extends WidgetType {
   eq(other: Chip) { return other.number === this.number && other.mark.note?.text === this.mark.note?.text; }
   toDOM(view: EditorView) {
     const chip = document.createElement('span'); chip.className = 'cm-redpen-chip'; chip.textContent = String(this.number);
-    chip.setAttribute('role', 'button'); chip.setAttribute('aria-label', `${label(this.mark, this.number)}. Click to edit or mark done.`);
+    if (removalReason(this.mark) !== null) { chip.classList.add('cm-redpen-chip-x'); chip.textContent = `✕ ${this.number}`; }
+    chip.setAttribute('role', 'button'); chip.setAttribute('aria-label', `${label(this.mark, this.number)}. Click to edit or clear.`);
     chip.title = this.mark.note?.text.trim() ?? '';
     chip.addEventListener('mousedown', event => event.preventDefault());
     chip.addEventListener('click', event => { event.preventDefault(); open(view, this.mark.from); });
@@ -71,6 +75,7 @@ function open(view: EditorView, from: number) {
 }
 
 const passage = Decoration.mark({class: 'cm-redpen-passage'});
+const struck = Decoration.mark({class: 'cm-redpen-passage cm-redpen-struck'});
 const ink = Decoration.mark({class: 'cm-author-comment', attributes: {title: 'Note for Heinlein. Not published.'}});
 const delimiter = Decoration.mark({class: 'cm-redpen-delimiter'});
 const hide = Decoration.replace({});
@@ -85,7 +90,7 @@ function build(state: EditorState): {decorations: DecorationSet; atomic: Decorat
       const opening = {from: mark.from, to: mark.passage.from}, close = {from: mark.passage.to, to: mark.passage.to + PASSAGE_CLOSE.length};
       if (fold) { ranges.push(hide.range(opening.from, opening.to), hide.range(close.from, close.to)); atomic.push(hide.range(opening.from, opening.to), hide.range(close.from, close.to)); }
       else ranges.push(delimiter.range(opening.from, opening.to), delimiter.range(close.from, close.to));
-      if (mark.passage.to > mark.passage.from) ranges.push(passage.range(mark.passage.from, mark.passage.to));
+      if (mark.passage.to > mark.passage.from) ranges.push((removalReason(mark) !== null ? struck : passage).range(mark.passage.from, mark.passage.to));
     }
     if (mark.note) {
       if (fold) {
@@ -169,10 +174,12 @@ const margin = ViewPlugin.fromClass(class {
       this.dom.replaceChildren(toggle, ...marks.map((mark, index) => {
         const item = document.createElement('button'); item.type = 'button'; item.className = 'cm-redpen-note'; item.setAttribute('role', 'listitem');
         const number = document.createElement('span'); number.className = 'cm-redpen-number'; number.textContent = String(index + 1); number.setAttribute('aria-hidden', 'true');
-        const words = document.createElement('span'); words.className = 'cm-redpen-words'; words.textContent = mark.note ? mark.note.text.trim() : 'No note';
+        const reason = removalReason(mark);
+        const words = document.createElement('span'); words.className = 'cm-redpen-words'; words.textContent = reason !== null ? `X out${reason ? `: ${reason}` : ''}` : mark.note ? mark.note.text.trim() : 'No note';
+        if (reason !== null) { item.classList.add('cm-redpen-note-x'); number.textContent = `✕ ${index + 1}`; }
         if (!mark.note) words.classList.add('muted');
         item.append(number); if (expanded) item.append(words); else item.title = words.textContent ?? '';
-        item.setAttribute('aria-label', `${label(mark, index + 1)}. Edit or mark done.`);
+        item.setAttribute('aria-label', `${label(mark, index + 1)}. Edit or clear.`);
         item.addEventListener('mousedown', event => event.preventDefault());
         item.addEventListener('click', () => open(view, mark.from));
         return item;

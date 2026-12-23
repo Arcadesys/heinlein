@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import {expect,it,vi} from 'vitest';
+import {describe,expect,it,vi} from 'vitest';
 import {makeAnchor} from './anchor';
 import {emptyQueue,addItems} from './model';
+import {itemsFromFindings} from './ingestSwarm';
 import {createEditQueuePanel} from './panel';
 
 for (const kind of ['swarm','claude'] as const) {
@@ -30,3 +31,17 @@ for (const kind of ['swarm','claude'] as const) {
     });
   }
 }
+
+describe('edit queue redraws', () => {
+  it('keeps keyboard focus on the same action when typing in the chapter redraws the card', () => {
+    const state = emptyQueue(); let text = 'Rain fell. She waited.';
+    addItems(state, itemsFromFindings({file: 'ms/a.md', chapter: 'A', text}, [{evidence: 'She waited.', issue: 'Why?', editor: 'Contextual'}], 'run'));
+    const panel = createEditQueuePanel({state, apply: vi.fn(), save: vi.fn(), textOf: () => text});
+    document.body.append(panel.element);
+    const skip = () => panel.element.querySelector<HTMLButtonElement>('button[data-key="s"]')!;
+    const before = skip(); before.focus();
+    text = `Then. ${text}`; panel.refresh();
+    expect(skip()).not.toBe(before);
+    expect(document.activeElement).toBe(skip());
+  });
+});

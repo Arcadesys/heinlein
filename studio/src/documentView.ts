@@ -157,7 +157,7 @@ export function createDocumentView(core: LocalCore, hooks: ViewHooks) {
     group.append(source, reading);
     toolbar.prepend(group);
     const secondary = [...toolbar.children].filter(
-      (node) => node !== group && node !== hooks.questionButton() && !node.classList.contains('review-chapter-action'),
+      (node) => node !== group && node !== hooks.questionButton() && !node.classList.contains('annotation-tools') && !node.classList.contains('review-chapter-action'),
     ) as HTMLElement[];
     const metadata = host.closest('.page')?.querySelector<HTMLElement>('.metadata');
     if (metadata) secondary.push(metadata);

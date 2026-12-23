@@ -228,6 +228,9 @@ export function createEditQueuePanel(host: EditQueueHost) {
             const first = list().work[0];
             if (first?.item.id === id && first.status === 'pending' && host.textOf(first.item.file) === renderedText) return;
         }
+        // Redrawing replaces the buttons. Keep keyboard focus, so the next key still acts, but only on the same edit.
+        const key = root.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.key : undefined;
         render();
+        if (key && root.querySelector<HTMLElement>('.eq-card')?.dataset.item === id) root.querySelector<HTMLElement>(`.eq-card button[data-key="${key}"]`)?.focus();
     }};
 }

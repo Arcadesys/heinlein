@@ -47,6 +47,20 @@ export function findMarks(text: string): RedPenMark[] {
   return marks.sort((a, b) => a.from - b.from);
 }
 
+/**
+ * X: a mark that asks for its words to be removed. It is an ordinary note with a
+ * fixed opening, `{==words==}{>>Removal requested: reason<<}`, so the words stay
+ * in the manuscript and in every export until the author revises them.
+ */
+const REMOVAL = 'Removal requested';
+export function removalNote(reason: string): string { const why = reason.trim(); return why ? `${REMOVAL}: ${why}` : REMOVAL; }
+/** The reason on an X mark ('' when none was given), or null for any other mark. */
+export function removalReason(mark: RedPenMark): string | null {
+  if (!mark.passage || !mark.note) return null;
+  const match = /^Removal requested(?:$|:([\s\S]*)$)/.exec(mark.note.text.trim());
+  return match ? (match[1] ?? '').trim() : null;
+}
+
 /** Manuscript text with every mark removed: notes go, marked words stay. */
 export function withoutMarks(text: string): string {
   let out = '', cursor = 0;
@@ -116,6 +130,45 @@ export function markablePassage(doc: string, from: number, to: number): {from: n
   return {from: start, to: end};
 }
 
+/**
+ * The words an X covers: one range per paragraph of the highlight, because a
+ * mark never crosses a blank line. Heading, quote and list signs and scene
+ * breaks stay outside the marks. A string is a plain-language refusal.
+ */
+export function removalPassages(doc: string, from: number, to: number): {from: number; to: number}[] | string {
+  if (!doc.slice(from, to).trim()) return 'Highlight the words you want to X out first.';
+  const start = bodyStart(doc);
+  if (start < 0 || from < start) return 'X works on the manuscript text, not on the details at the top of the file.';
+  if (findMarks(doc).some(m => from < m.to && to > m.from)) return 'Some of these words are already marked. Mark that note done first, or highlight other words.';
+  const out: {from: number; to: number}[] = [];
+  for (const block of paragraphs(doc, start)) {
+    let a = Math.max(from, block.from); const b = Math.min(to, block.to);
+    if (a >= b) continue;
+    if (a === block.from) a += /^[ \t]*(?:#{1,6}[ \t]+|>[ \t]?|[-*+][ \t]+|\d+[.)][ \t]+)?/.exec(doc.slice(a, b))![0].length;
+    const words = doc.slice(a, b);
+    if (!words.trim() || /^\s*(?:(?:[-*_][ \t]*){3,}|:{3,}[^\n]*|#)\s*$/.test(doc.slice(block.from, block.to))) continue;
+    const range = markablePassage(doc, a, b);
+    if (!range) return 'These words hold unfinished note marks. Fix those first, or highlight other words.';
+    out.push(range);
+  }
+  return out.length ? out : 'There are no words to X out here, only a scene break.';
+}
+
+/** Ask for the captured words to be removed. The words themselves never change. Returns a refusal, or null. */
+export function insertRemoval(view: EditorView, target: NoteTarget, reason: string): string | null {
+  const note = removalNote(reason).replace(/\r\n?/g, '\n');
+  const problem = noteProblem(note); if (problem) return problem;
+  if (view.state.readOnly) return 'This document is read-only.';
+  const now = view.state.selection.main;
+  if (view.state.doc !== target.doc || now.from !== target.from || now.to !== target.to) return 'The text or selection changed. Cancel, highlight the words again, and choose X out.';
+  const ranges = removalPassages(view.state.doc.toString(), target.from, target.to);
+  if (typeof ranges === 'string') return ranges;
+  const changes = view.state.changes(ranges.flatMap(r => [{from: r.from, insert: PASSAGE_OPEN}, {from: r.to, insert: `${PASSAGE_CLOSE}${NOTE_OPEN}${note}${NOTE_CLOSE}`}]));
+  view.dispatch({changes, selection: {anchor: changes.mapPos(ranges[ranges.length - 1].to, 1)}, userEvent: 'input.note', scrollIntoView: true});
+  // An assembled chapter can refuse an edit at a protected scene boundary.
+  return view.state.doc === target.doc ? 'These words could not be marked here. Nothing changed.' : null;
+}
+
 /** Change a mark's note words. Returns a refusal, or null. */
 export function editNote(view: EditorView, mark: RedPenMark, note: string): string | null {
   const problem = noteProblem(note); if (problem) return problem;
@@ -155,7 +208,7 @@ export function gotoMark(view: EditorView, direction: 1 | -1): boolean {
  * The fixed request for "Have Heinlein address notes". Sent with `notesOnly`,
  * so the native host also rejects any edit outside the annotated paragraphs.
  */
-export const ADDRESS_NOTES_QUESTION = 'Address my notes in this passage. Change only what each note asks for, and nothing else. Delete each note you address, together with the {== and ==} marks around the words it is about; leave any note you cannot address.';
+export const ADDRESS_NOTES_QUESTION = 'Address my notes in this passage. Change only what each note asks for, and nothing else. Delete each note you address, together with the {== and ==} marks around the words it is about; leave any note you cannot address. A note that begins "Removal requested" asks you to delete the marked words themselves, along with the note and its marks.';
 
 /** Offset after a leading `---` frontmatter block (0 when none, -1 when unclosed). */
 function bodyStart(text: string): number {

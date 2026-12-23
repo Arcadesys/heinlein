@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createEditor} from './editor';
-import {ADDRESS_NOTES_QUESTION, clearMark, editNote, findAuthorComments, findMarks, gotoMark, insertNote, withoutMarks, noteInsertion, noteProblem, noteScope, noteTarget, notesRemaining, paragraphs} from './authorComments';
+import {ADDRESS_NOTES_QUESTION, clearMark, editNote, findAuthorComments, findMarks, gotoMark, insertNote, withoutMarks, noteInsertion, noteProblem, noteScope, noteTarget, notesRemaining, paragraphs, insertRemoval, removalReason} from './authorComments';
 import {openNoteDialog} from './noteDialog';
 
 let editor: ReturnType<typeof createEditor> | undefined;
@@ -48,7 +48,7 @@ describe('author notes in the editor', () => {
     const view = start('Rain. {==She waited.==}{>>colder<<} Bells {>>later<<}.').view;
     view.dispatch({effects: setMarginRoom.of(true)});
     expect([...view.contentDOM.querySelectorAll('.cm-redpen-chip')].map(node => [node.textContent, node.getAttribute('aria-label')]))
-      .toEqual([['1', 'Note 1: colder. Click to edit or mark done.'], ['2', 'Note 2: later. Click to edit or mark done.']]);
+      .toEqual([['1', 'Note 1: colder. Click to edit or clear.'], ['2', 'Note 2: later. Click to edit or clear.']]);
     expect(view.contentDOM.textContent).toBe('Rain. She waited.1 Bells 2.');
     expect(editor!.text()).toBe('Rain. {==She waited.==}{>>colder<<} Bells {>>later<<}.');
   });
@@ -106,7 +106,7 @@ describe('Add note dialog', () => {
   it('shows the passage and adds the typed note', () => {
     const {dialog, input, add, closed, button} = open();
     expect(dialog.element.querySelector('.note-dialog-quote')!.textContent).toBe('On “world was new”');
-    expect(dialog.element.querySelector('label')!.textContent).toContain('Note for Heinlein');
+    expect(dialog.element.querySelector('label')!.textContent).toContain('Your note');
     input.value = 'wait, what'; button('Add note').click();
     expect(add).toHaveBeenCalledWith('wait, what'); expect(closed).toHaveBeenCalledOnce(); expect(dialog.element.isConnected).toBe(false);
   });
@@ -138,6 +138,54 @@ describe('Add note dialog', () => {
     expect(first.add).not.toHaveBeenCalled(); expect(first.closed).toHaveBeenCalledOnce();
     const second = open(); second.dialog.element.dispatchEvent(new Event('cancel', {cancelable: true}));
     expect(second.add).not.toHaveBeenCalled(); expect(second.closed).toHaveBeenCalledOnce();
+  });
+});
+
+describe('X out: ask for words to be removed', () => {
+  const x = (source: string, words: string, reason = '') => {
+    const host = document.createElement('div'); document.body.append(host);
+    editor = createEditor(host, source, () => {}, () => {});
+    const from = source.indexOf(words); editor.view.dispatch({selection: {anchor: from, head: from + words.length}});
+    return {view: editor.view, refused: insertRemoval(editor.view, noteTarget(editor.view), reason)};
+  };
+  it('marks the words with the reason, keeps them in the manuscript, and undoes in one step', () => {
+    const source = 'Rain fell. She waited.\n';
+    const {view, refused} = x(source, 'She waited.', ' slow ');
+    expect(refused).toBeNull();
+    expect(editor!.text()).toBe('Rain fell. {==She waited.==}{>>Removal requested: slow<<}\n');
+    expect(withoutMarks(editor!.text())).toBe(source);
+    const [mark] = findMarks(editor!.text()); expect(removalReason(mark)).toBe('slow');
+    expect(clearMark(view, mark)).toBeNull(); expect(editor!.text()).toBe(source);
+    editor!.undo(); editor!.undo(); expect(editor!.text()).toBe(source);
+  });
+  it('needs no reason, and tells an X apart from an ordinary note', () => {
+    x('She waited.', 'She waited.');
+    expect(editor!.text()).toBe('{==She waited.==}{>>Removal requested<<}');
+    expect(removalReason(findMarks(editor!.text())[0])).toBe('');
+    expect(removalReason(findMarks('{==She==}{>>Removal requested by Ann?<<}')[0])).toBeNull();
+    expect(removalReason(findMarks('She {>>Removal requested: x<<}')[0])).toBeNull();
+  });
+  it('marks each paragraph of a longer highlight, leaving heading signs and scene breaks alone', () => {
+    const source = '# Storm\n\nRain fell.\n\n***\n\nShe waited.\n';
+    x(source, source.trimEnd(), 'later');
+    expect(editor!.text()).toBe('# {==Storm==}{>>Removal requested: later<<}\n\n{==Rain fell.==}{>>Removal requested: later<<}\n\n***\n\n{==She waited.==}{>>Removal requested: later<<}\n');
+    expect(withoutMarks(editor!.text())).toBe(source);
+  });
+  it('refuses safely, changing nothing', () => {
+    for (const [source, words, why] of [
+      ['Rain fell.', '', 'Highlight the words'], ['a {==b==}{>>n<<} c', '{==b==}', 'already marked'],
+      ['---\ntitle: Rain\n---\nRain fell.', 'title: Rain', 'top of the file'], ['A\n\n***\n\nB', '***', 'only a scene break'],
+    ]) { expect(x(source, words).refused).toContain(why); expect(editor!.text()).toBe(source); editor!.destroy(); }
+    const {view} = x('Rain fell. She waited.', 'Rain fell.', 'bad <<} reason'); expect(editor!.text()).toBe('Rain fell. She waited.');
+    const stale = noteTarget(view); view.dispatch({changes: {from: 0, insert: 'Then. '}});
+    expect(insertRemoval(view, stale, '')).toContain('changed'); expect(editor!.text()).toBe('Then. Rain fell. She waited.');
+  });
+  it('offers an optional reason and keeps the words on request', () => {
+    const add = vi.fn((_: string): string | null => null);
+    const dialog = openNoteDialog(document.body, {quote: 'She waited.', removal: true, add});
+    expect(dialog.element.querySelector('h2')!.textContent).toBe('X out these words');
+    [...dialog.element.querySelectorAll('button')].find(b => b.textContent === 'X out')!.click();
+    expect(add).toHaveBeenCalledWith(''); expect(dialog.element.isConnected).toBe(false);
   });
 });
 

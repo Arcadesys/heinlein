@@ -1,3 +1,4 @@
+import type {AnnotationToolId} from './annotationTools';
 import {StateEffect, type Extension} from '@codemirror/state';
 import {EditorView, keymap} from '@codemirror/view';
 import {createEditor, type EditorChangeOrigin} from './editor';
@@ -214,7 +215,12 @@ export function createChapterEditor(
   return {reader, writer, toolbar, host, explanation, revise, save, badge};
 }
 
-export function installNoteKeys(target: EditorView, add: () => void, address: () => void, revise: () => void) {
+export function installNoteKeys(
+  target: EditorView,
+  tools: Record<AnnotationToolId, () => void>,
+  address: () => void,
+  revise: () => void,
+) {
   const command = (key: string, action: () => void) => ({
     key,
     run: () => {
@@ -224,7 +230,13 @@ export function installNoteKeys(target: EditorView, add: () => void, address: ()
   });
   target.dispatch({
     effects: StateEffect.appendConfig.of(
-      keymap.of([command('Mod-Alt-m', add), command('Mod-Alt-Shift-m', address), command('Mod-Shift-j', revise)]),
+      keymap.of([
+        command('Mod-Alt-p', tools.pencil),
+        command('Mod-Alt-m', tools.sticky),
+        command('Mod-Alt-x', tools.x),
+        command('Mod-Alt-Shift-m', address),
+        command('Mod-Shift-j', revise),
+      ]),
     ),
   });
 }
