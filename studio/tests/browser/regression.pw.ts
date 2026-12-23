@@ -244,15 +244,17 @@ test.describe('core regression',{tag:'@regression'},()=>{
 
  test('navigation: Escape on the page never closes it, the bar and scene list return together, and the project and Jump sit at its top',async({page})=>{
   test.skip(test.info().project.name==='narrow','A narrow window shows Navigation as a full-screen dialog.');
-  await openProject(page);await openScene(page,'Arrival');
+  // Wide enough for the scene list to fit in the margin beside the text column; below that it takes its own column.
+  await page.setViewportSize({width:1440,height:900});await openProject(page);await openScene(page,'Arrival');
   const toggle=page.locator('.navigation-toggle'),list=page.locator('#navigation-drawer');
   await expect(toggle).toHaveAttribute('aria-expanded','true');
   await expect(page.locator('.nav-top button:visible')).toHaveText([/^Novel A/,/^Jump to…/]);
   const line=()=>page.locator('.cm-line').first().evaluate(el=>{const r=el.getBoundingClientRect();return [r.x,r.width];});
   await editor(page).focus();await page.keyboard.press('ControlOrMeta+End');const before=await line();
   // Typing hides the bar and the scene list together; one Escape brings both back.
-  await page.keyboard.type('More words');await expect(page.locator('.status-pill')).toBeHidden();await expect(list).toBeHidden();
-  await page.keyboard.press('Escape');await expect(page.locator('.status-pill')).toBeVisible();await expect(list).toBeVisible();
+  const faded=()=>page.locator('.navigator').evaluate(el=>Number(getComputedStyle(el).opacity)<.2);
+  await page.mouse.move(900,500);await page.keyboard.type('More words');await expect(page.locator('.status-pill')).toBeHidden();await expect.poll(faded).toBe(true);
+  await page.keyboard.press('Escape');await expect(page.locator('.status-pill')).toBeVisible();await expect.poll(faded).toBe(false);
   // More Escapes change nothing: Navigation stays, the keyboard stays in the words, the text holds still.
   await page.keyboard.press('Escape');await page.keyboard.press('Escape');
   await expect(toggle).toHaveAttribute('aria-expanded','true');await expect(list).toBeVisible();await expect(editor(page)).toBeFocused();expect(await line()).toEqual(before);
