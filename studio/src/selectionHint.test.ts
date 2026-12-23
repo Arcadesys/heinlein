@@ -21,7 +21,7 @@ function start() {
   editor.view.focus();
 }
 const buttons = () => [...hint!.element.querySelectorAll('button')];
-const visible = () => buttons().filter(b => !b.hidden).map(b => b.querySelector('.selection-hint-label')!.textContent);
+const visible = () => buttons().filter(b => !b.hidden).map(b => b.querySelector('.selection-hint-label')?.textContent).filter(Boolean);
 beforeEach(() => {
   document.body.replaceChildren(); [ask, revise, note, address].forEach(f => f.mockReset()); available = true; aiReady = true;
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList; Range.prototype.getBoundingClientRect = () => new DOMRect();
@@ -37,6 +37,14 @@ describe('action box on highlighted text', () => {
     expect(buttons()[1].getAttribute('aria-label')).toBe('Revise. Heinlein proposes an edit. You accept or reject it.');
     expect(editor!.text()).toBe(source); expect(ask).not.toHaveBeenCalled(); expect(revise).not.toHaveBeenCalled();
     buttons()[0].click(); expect(ask).toHaveBeenCalledOnce(); expect(hint!.element.hidden).toBe(true);
+  });
+  it('shows names only until Help is pressed, then remembers it', async () => {
+    localStorage.clear(); start(); editor!.view.dispatch({selection: {anchor: source.indexOf('She'), head: source.length}});
+    await vi.waitFor(() => expect(hint!.element.hidden).toBe(false));
+    const help = buttons().at(-1)!; expect(help.textContent).toBe('? Help'); expect(hint!.element.classList.contains('explained')).toBe(false);
+    help.click(); expect(hint!.element.classList.contains('explained')).toBe(true); expect(hint!.element.hidden).toBe(false);
+    expect(help.getAttribute('aria-pressed')).toBe('true'); expect(localStorage.getItem('heinlein-highlight-explain')).toBe('on');
+    help.click(); expect(hint!.element.classList.contains('explained')).toBe(false); localStorage.clear();
   });
   it('offers only the note actions until an AI account is connected', async () => {
     aiReady = false; start(); editor!.view.dispatch({selection: {anchor: source.indexOf('She'), head: source.length}});

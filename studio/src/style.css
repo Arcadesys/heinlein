@@ -1214,6 +1214,10 @@ body:has(.question-panel-integrated) .selection-ask-action, body:has(.question-p
 
 /* Activity/count text must not wrap the editor toolbar and move the manuscript. */
 .document-command-bar button[aria-controls="drafting-questions"] {flex:0 0 12ch;inline-size:12ch;max-inline-size:12ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+/* Very large text: one row of tools wherever it fits, so most of the window stays writing. */
+:root:is([data-zoom="175"],[data-zoom="200"],[data-zoom="250"],[data-zoom="300"]) .document-workspace .document-command-bar button { padding-inline:.25em; }
+:root:is([data-zoom="175"],[data-zoom="200"],[data-zoom="250"],[data-zoom="300"]) .document-workspace .document-command-bar button[aria-controls="drafting-questions"] { flex-basis:6.5em; inline-size:6.5em; max-inline-size:6.5em; }
+:root:is([data-zoom="175"],[data-zoom="200"],[data-zoom="250"],[data-zoom="300"]) .document-workspace .document-command-bar .annotation-tools button { gap:.25em; padding-inline:.25em; }
 
 /* A fixed update notice preserves manuscript width, line wraps and focus. */
 .update-notice { position:fixed; right:.75rem; bottom:.75rem; z-index:12; max-width:calc(100vw - 1.5rem); }
@@ -1373,17 +1377,31 @@ body:has(.question-panel-integrated) .selection-ask-action, body:has(.question-p
 /* Red-pen notes. Inline ink and underlines only change colour and decoration, so
    the prose never reflows; every mark also has a shape (underline, numbered
    circle, margin bar), never colour alone. Ink is --redpen (6:1 or better). */
-.cm-author-comment, .md-author-comment { color: var(--redpen, var(--fg-muted)); background: color-mix(in srgb, var(--redpen, var(--accent)) 12%, transparent); font-weight: 600; }
+.cm-author-comment { color: var(--redpen, var(--fg-muted)); background: color-mix(in srgb, var(--redpen, var(--accent)) 12%, transparent); font-weight: 600; }
 .cm-redpen-delimiter { color: var(--fg-muted); font-weight: 400; }
 .cm-redpen-passage, .md-redpen-passage { text-decoration: underline 3px var(--redpen); text-decoration-skip-ink: none; text-underline-offset: .22em; }
-.cm-redpen-struck, .md-redpen-struck { text-decoration-line: line-through; text-decoration-thickness: 2px; background: color-mix(in srgb, var(--redpen) 14%, transparent); }
-.md-redpen-delimiter { display: none; }
+.cm-redpen-removal, .md-redpen-removal { text-decoration: none; background: color-mix(in srgb, var(--redpen) 14%, transparent); }
+/* X: thick brackets around words that stay clear to read. Painted outside the letters, so nothing reflows. */
+:is(.cm-redpen-bracket-open, .cm-redpen-bracket-close, .md-redpen-bracket-open, .md-redpen-bracket-close) { position: relative; }
+:is(.cm-redpen-bracket-open, .md-redpen-bracket-open)::before, :is(.cm-redpen-bracket-close, .md-redpen-bracket-close)::after { content: ""; position: absolute; top: -.08em; bottom: -.08em; width: .3em; box-sizing: border-box; border: .17em solid var(--redpen); pointer-events: none; }
+:is(.cm-redpen-bracket-open, .md-redpen-bracket-open)::before { left: -.3em; border-right: 0; }
+:is(.cm-redpen-bracket-close, .md-redpen-bracket-close)::after { right: -.3em; border-left: 0; }
+.md-redpen-delimiter, .md-author-comment { display: none; }
 .cm-redpen-bars { position: absolute; top: 0; left: -1.25rem; width: 5px; pointer-events: none; }
 .cm-redpen-bars > span { position: absolute; left: 0; width: 5px; background: var(--redpen); border-radius: 1px; }
 .writing-controls-hidden .cm-redpen-bars { visibility: hidden; }
 .cm-redpen-chip { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 1.55em; height: 1.55em; margin: 0 .15em; vertical-align: .12em; border: 2px solid var(--redpen); border-radius: 50%; color: var(--redpen); font: 700 .72em/1 var(--font-ui, Inter, system-ui, sans-serif); cursor: pointer; }
-.cm-redpen-chip-x { width: auto; padding: 0 .35em; border-radius: 3px; white-space: nowrap; }
+.cm-redpen-chip-x { width: auto; margin-left: .5em; padding: 0 .35em; border-radius: 3px; white-space: nowrap; }
 .cm-redpen-note-x .cm-redpen-number { width: auto; min-width: 1.6rem; padding: 0 .3rem; border-radius: 3px; white-space: nowrap; }
+/* The same tags in Reading. Pressing one shows the note's words over the page. */
+.md-redpen-tag-wrap { position: relative; display: inline-block; user-select: none; text-indent: 0; }
+.markdown-reader .md-redpen-tag { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 1.55em; min-height: 1.55em; height: 1.55em; margin: 0 .15em; padding: 0 .2em; vertical-align: .12em; border: 2px solid var(--redpen); border-radius: 1em; background: transparent; box-shadow: none; color: var(--redpen); font: 700 .72em/1 var(--font-ui, Inter, system-ui, sans-serif); white-space: nowrap; }
+.markdown-reader .md-redpen-tag-x { margin-left: .5em; padding: 0 .35em; border-radius: 3px; }
+.markdown-reader .md-redpen-tag:is(:hover, [aria-expanded="true"]) { background: var(--redpen); color: var(--bg); }
+.markdown-reader .md-redpen-tag:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
+.md-redpen-bubble { position: absolute; top: calc(100% + .3em); left: 0; z-index: 3; width: max-content; max-width: min(22rem, 70vw); padding: .5rem .75rem; border: 3px solid var(--redpen); border-radius: 4px; background: var(--surface); color: var(--fg); font: 600 1.125rem/1.4 var(--font-ui, var(--ui-fallback)); text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; }
+.md-redpen-bubble[hidden], .md-marks-bar[hidden], .markdown-reader-content p[hidden] { display: none; }
+.md-marks-bar { margin-bottom: .75rem; }
 .cm-redpen-chip:hover { background: var(--redpen); color: var(--bg); }
 .cm-redpen-margin { position: absolute; top: 0; z-index: 2; border-left: 2px dashed color-mix(in srgb, var(--redpen) 55%, transparent); padding-left: .9rem; min-height: 100%; box-sizing: border-box; }
 .cm-redpen-margin[hidden] { display: none; }
@@ -1400,15 +1418,16 @@ body:has(.question-panel-integrated) .selection-ask-action, body:has(.question-p
 .writing-controls-hidden .cm-redpen-margin { visibility: hidden; }
 
 /* The quick red-pen box: opens beside the marked line, not as a page-blocking dialog. */
-.note-dialog { position: fixed; margin: 0; inset: auto; width: min(34rem, calc(100vw - 2rem)); padding: .9rem 1rem 1rem; background: var(--surface); color: var(--fg); border: 3px solid var(--redpen); border-radius: 4px; box-shadow: 0 12px 40px rgba(0,0,0,.45); z-index: 50; }
+.note-dialog { position: fixed; margin: 0; inset: auto; width: min(40rem, calc(100vw - 2rem)); padding: .9rem 1rem 1rem; background: var(--surface); color: var(--fg); border: 3px solid var(--redpen); border-radius: 4px; box-shadow: 0 12px 40px rgba(0,0,0,.45); z-index: 50; }
 .note-dialog h2 { margin: 0 0 .5rem; font-size: 1.05rem; color: var(--redpen); }
 .note-dialog h2 { display: flex; align-items: center; gap: .5rem; }
 .note-dialog-quote { margin: 0 0 .55rem; font-size: .95rem; overflow-wrap: anywhere; }
 .note-dialog-label { display: grid; gap: .35rem; font-weight: 600; }
 .note-dialog-input { width: 100%; font: inherit; font-size: 1.2rem; font-weight: 400; resize: vertical; border: 2px solid var(--fg-muted); border-radius: 4px; padding: .5rem .6rem; background: var(--bg); color: var(--fg); box-sizing: border-box; }
 .note-dialog-help { margin: .45rem 0 0; color: var(--fg-muted); font-size: .95rem; }
-.note-dialog .dialog-actions { display: flex; gap: .5rem; justify-content: flex-end; margin-top: .75rem; }
-.note-dialog .dialog-actions .note-done { margin-right: auto; }
+.note-dialog .dialog-actions { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; margin-top: .75rem; }
+.note-dialog .dialog-actions :is(.note-done:not(:has(+ .note-delete)), .note-delete) { margin-right: auto; }
+.note-dialog .dialog-actions .note-delete { border-color: var(--redpen); color: var(--redpen); }
 
 /* Pencil, Sticky, X: one group, always shown beside Source / Reading. Each has a
    shape and a word, so none depends on colour. */
@@ -1419,13 +1438,15 @@ body:has(.question-panel-integrated) .selection-ask-action, body:has(.question-p
 
 /* Action box beside highlighted text. Large, high-contrast text; each shortcut
    is printed, never shown by colour alone. Fixed-position, so text never reflows. */
-.selection-hint { position: fixed; z-index: 101; box-sizing: border-box; overflow: auto; overscroll-behavior: contain; grid-auto-rows: max-content; display: grid; grid-template-columns: repeat(6, minmax(0, 5.5rem)); max-width: calc(100vw - 16px); background: var(--surface); border: 2px solid var(--fg); border-radius: var(--radius-sm); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); }
-.selection-hint button { grid-column: span 3; }
-.selection-hint .selection-hint-tool { grid-column: span 2; }
-.selection-hint-tool .selection-hint-label { display: flex; align-items: center; gap: .5rem; }
-@media (max-width: 560px) { .selection-hint { grid-template-columns: minmax(0, 1fr); } .selection-hint button, .selection-hint .selection-hint-tool { grid-column: auto; } }
+.selection-hint { position: fixed; z-index: 101; box-sizing: border-box; overflow: auto; overscroll-behavior: contain; display: flex; flex-wrap: wrap; width: max-content; max-width: min(64rem, calc(100vw - 16px)); background: var(--surface); border: 2px solid var(--fg); border-radius: var(--radius-sm); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); }
+.selection-hint button { flex: 1 0 auto; }
+.selection-hint-label { display: flex; align-items: center; gap: .5rem; white-space: nowrap; }
+.selection-hint:not(.explained) :is(kbd, .selection-hint-line) { display: none; }
+.selection-hint.explained { max-width: min(36rem, calc(100vw - 16px)); }
+.selection-hint.explained button { flex: 1 1 15rem; }
+.selection-hint .selection-hint-explain { justify-content: center; font: 600 1rem/1.3 var(--font-ui, var(--ui-fallback)); }
 .selection-hint[hidden], .selection-hint button[hidden] { display: none; }
-.selection-hint button { display: flex; flex-direction: column; align-items: stretch; gap: .25rem; min-height: 64px; padding: .6rem .9rem; border: 0; border-radius: 0; background: transparent; color: var(--fg); text-align: left; outline-offset: -3px; box-shadow: inset 0 0 0 1px var(--fg); }
+.selection-hint button { display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: .25rem; min-height: 52px; padding: .4rem .8rem; border: 0; border-radius: 0; background: transparent; color: var(--fg); text-align: left; outline-offset: -3px; box-shadow: inset 0 0 0 1px var(--fg); }
 .selection-hint-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; }
 .selection-hint-label { font: 700 1.125rem/1.3 var(--font-ui, var(--ui-fallback)); }
 .selection-hint-line { font: 400 1rem/1.35 var(--font-ui, var(--ui-fallback)); color: var(--fg); }
@@ -1458,12 +1479,12 @@ button:hover { background: var(--surface-hover); }
    scene list out to the left and clears the top bar down to the project name, save state and
    goal. Moving the pointer, Tab, Escape or a command shortcut brings everything back (a resting pointer does not hold menus open). The prose never
    moves: the space stays reserved. */
-.studio > .status-pill > *, .studio .navigator, .conversation-rail-toggle, .corner-actions { transition: opacity .2s ease, transform .2s ease, visibility 0s; }
+.studio > .status-pill > *, .studio .navigator, .corner-actions { transition: opacity .2s ease, transform .2s ease, visibility 0s; }
 :root[data-fade-chrome] .studio.typing > .status-pill.chrome:not(:focus-within) > :not(.project-switcher):not(.pill-save):not(.pill-goal):not(.word-count-entry) { opacity: 0; transform: translateY(-.75rem); }
 :root[data-fade-chrome] .studio.typing .navigator:not(:focus-within) { opacity: 0; transform: translateX(-1.5rem); visibility: hidden; transition: opacity .2s ease, transform .2s ease, visibility 0s .2s; }
-:root[data-fade-chrome] .studio.typing :is(.conversation-rail-toggle, .corner-actions):not(:focus-within) { opacity: 0; transform: translateY(.75rem); }
+:root[data-fade-chrome] .studio.typing .corner-actions:not(:focus-within) { opacity: 0; transform: translateY(.75rem); }
 @media (prefers-reduced-motion: reduce) {
-  .studio > .status-pill > *, .studio .navigator, .conversation-rail-toggle, .corner-actions { transition: none !important; transform: none !important; }
+  .studio > .status-pill > *, .studio .navigator, .corner-actions { transition: none !important; transform: none !important; }
 }
 
 /* Books in a series: the top level of the Library and navigator. Large, high contrast, labeled in words. */

@@ -13,13 +13,18 @@ export const ANNOTATION_TOOLS: readonly AnnotationTool[] = [
   {id: 'x', label: 'X out', keys: '⌘⌥X', description: 'Ask to remove. Nothing is deleted.'},
 ];
 
-const SHAPES: Record<AnnotationToolId, string[]> = {
+/** Heinlein's own actions in the box beside highlighted text. */
+export type HintIconId = AnnotationToolId | 'ask' | 'revise' | 'fix';
+const SHAPES: Record<HintIconId, string[]> = {
   pencil: ['M4 20l1.2-4.8L16.4 4a2 2 0 0 1 2.8 0l.8.8a2 2 0 0 1 0 2.8L8.8 18.8z', 'M14 6.4l3.6 3.6'],
   sticky: ['M4 4h16v10l-6 6H4z', 'M20 14h-6v6', 'M8 9h8'],
   x: ['M5 5l14 14', 'M19 5L5 19'],
+  ask: ['M4 4h16v12H9l-5 4z'],
+  revise: ['M4 9h13l-4-4', 'M20 15H7l4 4'],
+  fix: ['M4 12l5 5L20 6'],
 };
 /** A decorative line icon. The button's text always names the tool too. */
-export function toolIcon(id: AnnotationToolId): SVGSVGElement {
+export function toolIcon(id: HintIconId): SVGSVGElement {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('focusable', 'false');

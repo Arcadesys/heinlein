@@ -194,6 +194,27 @@ export function clearMark(view: EditorView, mark: RedPenMark): string | null {
   return null;
 }
 
+/**
+ * Finish an X: delete its words, its note and its marks as one undoable edit.
+ * Only the author's own button calls this. One leftover space goes too, and a
+ * paragraph that is now empty takes its blank line with it.
+ */
+export function deleteMarked(view: EditorView, mark: RedPenMark): string | null {
+  if (view.state.readOnly) return 'This document is read-only.';
+  const before = view.state.doc, doc = before.toString();
+  const current = findMarks(doc).find(m => m.from === mark.from && m.to === mark.to);
+  if (!current) return 'The text changed. Cancel and open the X again.';
+  if (removalReason(current) === null) return 'Only words marked with an X can be deleted here.';
+  let {from, to} = current;
+  const left = doc.slice(0, from), right = doc.slice(to);
+  if (/(?:^|\n)$/.test(left) && /^\n\n(?![ \t]*(?:[-*_]|\n|$))/.test(right)) to += 2;
+  else if (/(?:^|\n)$/.test(left) && right.startsWith(' ')) to += 1;
+  else if (left.endsWith(' ') && /^(?:[ \n.,;:!?]|$)/.test(right)) from -= 1;
+  view.dispatch({changes: {from, to}, selection: {anchor: from}, userEvent: 'delete.note', scrollIntoView: true});
+  // An assembled chapter can refuse an edit at a protected scene boundary.
+  return view.state.doc === before ? 'These words could not be deleted here. Nothing changed.' : null;
+}
+
 /** Move to the next (1) or previous (-1) mark, wrapping around. False when there are none. */
 export function gotoMark(view: EditorView, direction: 1 | -1): boolean {
   const marks = findMarks(view.state.doc.toString()); if (!marks.length) return false;

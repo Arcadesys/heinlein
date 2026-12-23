@@ -1,5 +1,5 @@
 /* Floating review feedback never changes the manuscript's available width. */
-.review-background { position:fixed; top:4.5rem; right:.75rem; z-index:19; display:grid; grid-template-columns:minmax(0,1fr); justify-items:end; gap:.75rem; width:min(28rem, calc(100vw - 1.5rem)); max-width:calc(100vw - 1.5rem); max-height:calc(100dvh - 5.25rem); overflow:auto; pointer-events:none; color:var(--fg); font:1rem/1.5 var(--font-ui, var(--ui-fallback)); }
+.review-background { position:fixed; bottom:4.5rem; right:.75rem; z-index:19; display:grid; grid-template-columns:minmax(0,1fr); justify-items:end; gap:.75rem; width:min(28rem, calc(100vw - 1.5rem)); max-width:calc(100vw - 1.5rem); max-height:calc(100dvh - 16rem); overflow:auto; pointer-events:none; color:var(--fg); font:1rem/1.5 var(--font-ui, var(--ui-fallback)); }
 .review-background[hidden], .review-background [hidden] { display:none !important; }
 .review-activity-button, .review-completion-toast { pointer-events:auto; box-sizing:border-box; max-width:100%; background:var(--bg); color:var(--fg); border:2px solid var(--fg); border-radius:var(--radius); box-shadow:var(--shadow); }
 .review-activity-button { display:flex; align-items:center; gap:.75rem; min-height:52px; padding:.65rem .85rem; font:inherit; text-align:left; cursor:pointer; }

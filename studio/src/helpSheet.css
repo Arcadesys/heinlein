@@ -13,4 +13,5 @@ dialog.heinlein-door button.heinlein-door-choice:disabled { opacity: .7; border-
 .heinlein-door-choice-head strong { font-size: 1.375rem; }
 .heinlein-door-choice-head kbd { font: .9375rem var(--font-mono, monospace); padding: .1rem .45rem; border: 1px solid var(--fg-muted); border-radius: 4px; white-space: nowrap; }
 .heinlein-door-choice-detail { font-size: 1.0625rem; line-height: 1.45; color: var(--fg); opacity: .9; }
+.heinlein-door-history { margin-top: 1rem; min-height: 48px; padding: .5rem 1rem; font-size: 1rem; }
 .heinlein-door-foot { margin: 1.25rem 0 0; font-size: 1rem; color: var(--fg-muted); }

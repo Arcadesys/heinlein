@@ -118,7 +118,7 @@ Native builds require Rust 1.89 or newer for OS-backed file locking.
 
 ## 1.10 release packaging
 
-Heinlein Studio is version **1.18.0**. The independent Python
+Heinlein Studio is version **1.19.0**. The independent Python
 publisher remains at **0.1.0**.
 
 On an Apple Silicon Mac, build the version-pinned app with:
@@ -669,9 +669,9 @@ native WebKit persistence, screen-reader acceptance or resolution of issue #22.
 ## Notes and "Have Heinlein address notes"
 
 **Highlight to see what you can do.** In a scene or an assembled chapter,
-highlighting a passage shows a large box beside it. Each action shows its
-shortcut and one line on what it does. The three editing tools come first, and
-AI help follows: **Ask Heinlein ⌘J** (advice, nothing changes), **Revise ⌘⇧J**
+highlighting a passage shows a small box beside it, with an icon and a name for
+each action. **? Help** adds each shortcut and one line on what it does, and is
+remembered. The three editing tools come first, and AI help follows: **Ask Heinlein ⌘J** (advice, nothing changes), **Revise ⌘⇧J**
 (a proposed edit you accept or reject), and **Fix my notes ⌘⌥⇧M** when the
 highlight holds a note. Escape hides the box.
 
@@ -681,10 +681,11 @@ account.
 
 - **Pencil ⌘⌥P** returns you to the text with your highlight kept. Type to replace it.
 - **Sticky ⌘⌥M** leaves a note on the highlighted words, or at the cursor.
-- **X out ⌘⌥X** asks for the highlighted words to be removed. They are struck
-  through but never deleted: Studio stores
+- **X out ⌘⌥X** asks for the highlighted words to be removed. They stay clear
+  to read, between thick red brackets: Studio stores
   `{==words==}{>>Removal requested: reason<<}`, and exports keep the words. The
-  reason is optional. Open the X and choose **Keep these words** to clear it.
+  reason is optional. Open the X and choose **Keep these words** to clear it, or
+  **Delete these words** to finish it. One Undo brings deleted words back.
   A highlight across paragraphs gets one X per paragraph.
 
 **Annotate fast.** Highlight a passage and press **Cmd/Ctrl+Option+M** (or
@@ -692,6 +693,13 @@ click **Sticky**). Type the note and press **Return**. Studio marks the passage
 and stores the note after it, as `{==passage==}{>>note<<}`. With nothing highlighted, the note goes at
 the cursor. A note on a line of its own, as its own paragraph, speaks to the
 whole scene. Notes stay in your source and are left out of every export.
+
+**Notes in Reading.** Reading shows the same numbered tags as Source. Press a
+tag to read its note. **Hide marks** at the top gives a clean page, without
+notes, X marks or suggestions, and is remembered.
+
+**One Heinlein button.** It is in the toolbar of every scene, chapter and draft.
+**Past conversations** in its window opens earlier chats and reviews.
 
 **Have Heinlein address notes.** Save the scene, then choose **Address notes**
 (the button shows how many notes the scene has), the command palette entry, or

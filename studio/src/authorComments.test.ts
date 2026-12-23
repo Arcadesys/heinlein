@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createEditor} from './editor';
-import {ADDRESS_NOTES_QUESTION, clearMark, editNote, findAuthorComments, findMarks, gotoMark, insertNote, withoutMarks, noteInsertion, noteProblem, noteScope, noteTarget, notesRemaining, paragraphs, insertRemoval, removalReason} from './authorComments';
+import {ADDRESS_NOTES_QUESTION, clearMark, deleteMarked, editNote, findAuthorComments, findMarks, gotoMark, insertNote, withoutMarks, noteInsertion, noteProblem, noteScope, noteTarget, notesRemaining, paragraphs, insertRemoval, removalReason} from './authorComments';
 import {openNoteDialog} from './noteDialog';
 
 let editor: ReturnType<typeof createEditor> | undefined;
@@ -179,6 +179,21 @@ describe('X out: ask for words to be removed', () => {
     const {view} = x('Rain fell. She waited.', 'Rain fell.', 'bad <<} reason'); expect(editor!.text()).toBe('Rain fell. She waited.');
     const stale = noteTarget(view); view.dispatch({changes: {from: 0, insert: 'Then. '}});
     expect(insertRemoval(view, stale, '')).toContain('changed'); expect(editor!.text()).toBe('Then. Rain fell. She waited.');
+  });
+  it('deletes the words, their note and one leftover space as a single undoable edit', () => {
+    const start = (source: string) => { const host = document.createElement('div'); document.body.append(host); editor = createEditor(host, source, () => {}, () => {}); return editor.view; };
+    const X = (words: string) => `{==${words}==}{>>Removal requested: slow<<}`;
+    for (const [source, after] of [
+      [`Rain ${X('softly')} fell.`, 'Rain fell.'], [`${X('Then')} rain fell.`, 'rain fell.'], [`Rain fell ${X('again')}.\n`, 'Rain fell.\n'],
+      [`One.\n\n${X('Two.')}\n\nThree.`, 'One.\n\nThree.'], [`One.\n\n${X('Two.')}\n\n---\n\nThree.`, 'One.\n\n\n\n---\n\nThree.'],
+    ]) {
+      const view = start(source); expect(deleteMarked(view, findMarks(source)[0])).toBeNull();
+      expect(editor!.text()).toBe(after); editor!.undo(); expect(editor!.text()).toBe(source); editor!.destroy();
+    }
+    const view = start('She {==waited==}{>>colder<<}.'); const [note] = findMarks(editor!.text());
+    expect(deleteMarked(view, note)).toContain('Only words marked with an X');
+    view.dispatch({changes: {from: 0, insert: 'So '}}); expect(deleteMarked(view, note)).toContain('text changed');
+    expect(editor!.text()).toBe('So She {==waited==}{>>colder<<}.');
   });
   it('offers an optional reason and keeps the words on request', () => {
     const add = vi.fn((_: string): string | null => null);

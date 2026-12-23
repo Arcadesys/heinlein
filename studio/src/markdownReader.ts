@@ -2,7 +2,7 @@
 // allowlist of elements and text nodes, so nothing in the source can add markup, attributes, requests or scripts.
 // Every text node is a verbatim slice of the LF source with a known range, which is what lets review marks land exactly.
 import { markdownLanguage } from '@codemirror/lang-markdown';
-import {findMarks, removalReason} from './authorComments';
+import {findMarks, removalReason, type RedPenMark} from './authorComments';
 import {imageLinks} from './illustrationLinks';
 import type { ReviewMark } from './reviewMarks';
 import { formatKeys, isMac } from './shortcuts';
@@ -23,26 +23,32 @@ export function linkIsUnsafe(url: string) {
   return Boolean(scheme) && !['http', 'https', 'mailto'].includes(scheme![1].toLowerCase());
 }
 
-interface TextEntry { node: Text; from: number; to: number }
+interface TextEntry { node: Text; from: number; to: number; hidden: boolean }
 interface Rendered { content: HTMLElement; marked: Map<string, HTMLElement> }
 
-export function renderMarkdown(doc: string, ranges: readonly ReaderRange[], marks: readonly ReviewMark[] = [], image?:ImageLoader): Rendered {
+export function renderMarkdown(doc: string, ranges: readonly ReaderRange[], marks: readonly ReviewMark[] = [], image?:ImageLoader, showNotes = true): Rendered {
   const content = document.createElement('div');
   content.className = 'markdown-reader-content';
   let texts: TextEntry[] = [];
   const tops: {element: HTMLElement; from: number; to: number}[] = [];
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, parent: HTMLElement, className = '') => { const node = document.createElement(tag); if (className) node.className = className; parent.append(node); return node; };
-  // Red-pen marks: notes read as notes, marked words are underlined, and the {== ==} delimiters are hidden.
-  const notes: {from: number; to: number; className: string; title?: string}[] = [];
-  for (const mark of findMarks(doc)) {
-    if (mark.passage) notes.push({from: mark.from, to: mark.passage.from, className: 'md-redpen-delimiter'},
-      {from: mark.passage.from, to: mark.passage.to, className: removalReason(mark) !== null ? 'md-redpen-passage md-redpen-struck' : 'md-redpen-passage'}, {from: mark.passage.to, to: mark.passage.to + 3, className: 'md-redpen-delimiter'});
-    if (mark.note) notes.push({from: mark.note.from, to: mark.note.to, className: 'md-author-comment', title: 'Note for Heinlein. Not published.'});
+  // Red-pen marks read as they do in Source: marked words are underlined or bracketed, and each note is a
+  // numbered tag. The markup itself stays in the page, hidden, so text offsets remain exact.
+  const notes: {from: number; to: number; className: string; hidden?: boolean; tag?: () => HTMLElement; open?: boolean; close?: boolean}[] = [];
+  if (showNotes) for (const [index, mark] of findMarks(doc).entries()) {
+    const x = removalReason(mark) !== null;
+    if (mark.passage) notes.push({from: mark.from, to: mark.passage.from, className: 'md-redpen-delimiter', hidden: true},
+      {from: mark.passage.from, to: mark.passage.to, className: x ? 'md-redpen-passage md-redpen-removal' : 'md-redpen-passage', open: x, close: x}, {from: mark.passage.to, to: mark.passage.to + 3, className: 'md-redpen-delimiter', hidden: true});
+    if (mark.note) notes.push({from: mark.note.from, to: mark.note.to, className: 'md-author-comment', hidden: true, tag: () => noteTag(mark, index + 1)});
   }
-  const piece = (parent: HTMLElement, from: number, to: number) => {
+  else for (const mark of findMarks(doc)) {
+    if (mark.passage) notes.push({from: mark.from, to: mark.passage.from, className: 'md-redpen-delimiter', hidden: true}, {from: mark.passage.to, to: mark.passage.to + 3, className: 'md-redpen-delimiter', hidden: true});
+    if (mark.note) notes.push({from: mark.note.from, to: mark.note.to, className: 'md-author-comment', hidden: true});
+  }
+  const piece = (parent: HTMLElement, from: number, to: number, hidden = false) => {
     const node = document.createTextNode(doc.slice(from, to));
     parent.append(node);
-    texts.push({node, from, to});
+    texts.push({node, from, to, hidden});
   };
   // Split only at mark edges so offsets stay exact.
   const text = (parent: HTMLElement, from: number, to: number) => {
@@ -53,8 +59,13 @@ export function renderMarkdown(doc: string, ranges: readonly ReaderRange[], mark
       if (note.from >= to) break;
       if (note.from > cursor) piece(parent, cursor, note.from);
       const end = Math.min(to, note.to);
-      const span = make('span', parent, note.className); if (note.title) span.title = note.title;
-      piece(span, Math.max(cursor, note.from), end); cursor = end;
+      const start = Math.max(cursor, note.from);
+      const span = make('span', parent, note.className);
+      if (note.open) { note.open = false; make('span', span, 'md-redpen-bracket-open'); }
+      piece(span, start, end, note.hidden);
+      if (note.close && end === note.to) { note.close = false; make('span', span, 'md-redpen-bracket-close'); }
+      if (note.tag) { parent.append(note.tag()); note.tag = undefined; }
+      cursor = end;
     }
     if (cursor < to) piece(parent, cursor, to);
   };
@@ -187,7 +198,7 @@ export function renderMarkdown(doc: string, ranges: readonly ReaderRange[], mark
     if (index < 0) return;
     const entry = texts[index];
     const after = entry.node.splitText(position - entry.from);
-    texts.splice(index, 1, {node: entry.node, from: entry.from, to: position}, {node: after, from: position, to: entry.to});
+    texts.splice(index, 1, {...entry, to: position}, {...entry, node: after, from: position});
   }
   const marked = new Map<string, HTMLElement>();
   const className = (mark: ReviewMark) => `cm-review-mark cm-review-${mark.group ? 'overlap' : mark.kind}`;
@@ -207,7 +218,7 @@ export function renderMarkdown(doc: string, ranges: readonly ReaderRange[], mark
     splitAt(mark.from);
     splitAt(mark.to);
     if (mark.from === mark.to) {
-      const entry = texts.find(item => item.from === mark.from) ?? texts.find(item => item.to === mark.from);
+      const entry = texts.find(item => !item.hidden && item.from === mark.from) ?? texts.find(item => !item.hidden && item.to === mark.from);
       if (!entry) { marked.set(mark.id, hiddenMarkup(mark)); continue; }
       const point = document.createElement('span');
       point.className = 'cm-review-point';
@@ -221,7 +232,7 @@ export function renderMarkdown(doc: string, ranges: readonly ReaderRange[], mark
       marked.set(mark.id, point);
       continue;
     }
-    const covered = texts.filter(entry => entry.from >= mark.from && entry.to <= mark.to);
+    const covered = texts.filter(entry => !entry.hidden && entry.from >= mark.from && entry.to <= mark.to);
     // Markers, line breaks and spacing have nothing visible to underline, so they get an honest control instead.
     if (!covered.some(entry => /\S/.test(entry.node.data))) { marked.set(mark.id, hiddenMarkup(mark)); continue; }
     for (const entry of covered) {
@@ -246,9 +257,30 @@ export function renderMarkdown(doc: string, ranges: readonly ReaderRange[], mark
       node.removeAttribute('role');node.removeAttribute('tabindex');node.removeAttribute('aria-haspopup');
     }
   }
+  // A note that is a paragraph of its own leaves nothing to read once its markup is hidden.
+  if (!showNotes) {
+    const shown = new Set(texts.filter(entry => !entry.hidden && /\S/.test(entry.node.data)).map(entry => entry.node.parentElement?.closest('p')));
+    for (const paragraph of content.querySelectorAll('p')) if (paragraph.querySelector('.md-author-comment') && !shown.has(paragraph)) paragraph.hidden = true;
+  }
   texts = [];
   return {content, marked};
 }
+
+/** A note's numbered tag. Pressing it shows the note's words beside it; pressing again puts them away. */
+function noteTag(mark: RedPenMark, number: number): HTMLElement {
+  const reason = removalReason(mark), words = reason !== null ? `X out${reason ? `: ${reason}` : ''}` : mark.note!.text.trim();
+  const wrap = document.createElement('span'); wrap.className = 'md-redpen-tag-wrap';
+  const tag = document.createElement('button'); tag.type = 'button'; tag.className = 'md-redpen-tag'; tag.title = words;
+  tag.textContent = reason !== null ? `✕ ${number}` : String(number); if (reason !== null) tag.classList.add('md-redpen-tag-x');
+  tag.setAttribute('aria-label', reason !== null ? `X ${number}, removal requested${reason ? `: ${reason}` : ''}` : `Note ${number}: ${words}`);
+  tag.setAttribute('aria-expanded', 'false');
+  const bubble = document.createElement('span'); bubble.className = 'md-redpen-bubble'; bubble.textContent = words; bubble.hidden = true;
+  wrap.append(tag, bubble);
+  return wrap;
+}
+
+const MARKS_PREFERENCE = 'heinlein-reading-marks';
+function marksShown() { try { return localStorage.getItem(MARKS_PREFERENCE) !== 'hidden'; } catch { return true; } }
 
 export function createMarkdownReader(hooks: {label: string; image?: ImageLoader; content(): ReaderContent; open?(id: string): void; showSource(): void}) {
   const element = document.createElement('section');
@@ -260,7 +292,17 @@ export function createMarkdownReader(hooks: {label: string; image?: ImageLoader;
   announcer.className = 'sr-only';
   if (hooks.open) announcer.setAttribute('role', 'status');
   const body = document.createElement('div');
-  element.append(announcer, body);
+  // One switch for a clean page: notes, X marks and suggestions all go, and nothing in the source changes.
+  const marksBar = document.createElement('div'); marksBar.className = 'md-marks-bar'; marksBar.hidden = true;
+  const marksSwitch = document.createElement('button'); marksSwitch.type = 'button'; marksSwitch.className = 'md-marks-switch';
+  let showMarks = marksShown();
+  marksSwitch.addEventListener('click', () => {
+    showMarks = !showMarks;
+    try { localStorage.setItem(MARKS_PREFERENCE, showMarks ? 'shown' : 'hidden'); } catch { /* private mode: this session only */ }
+    update();
+  });
+  marksBar.append(marksSwitch);
+  element.append(announcer, marksBar, body);
   let marks: readonly ReviewMark[] = [];
   let marked = new Map<string, HTMLElement>();
   let current = -1;
@@ -276,7 +318,9 @@ export function createMarkdownReader(hooks: {label: string; image?: ImageLoader;
     const source = hooks.content();
     body.replaceChildren();
     marked = new Map();
-    marks = source.marks ?? [];
+    const all = source.marks ?? [];
+    marks = showMarks ? all : [];
+    marksBar.hidden = true;
     if (new TextEncoder().encode(source.text).length > READING_LIMIT_BYTES) {
       marks = [];
       current = -1;
@@ -296,13 +340,30 @@ export function createMarkdownReader(hooks: {label: string; image?: ImageLoader;
       note.textContent = source.note;
       body.append(note);
     }
-    const rendered = renderMarkdown(source.text, source.ranges, marks,hooks.image);
+    const count = all.length + findMarks(source.text).filter(mark => source.ranges.some(range => mark.from >= range.from && mark.to <= range.to)).length;
+    marksBar.hidden = !count;
+    marksSwitch.textContent = `${showMarks ? 'Hide' : 'Show'} ${count === 1 ? '1 mark' : `${count} marks`}`;
+    const rendered = renderMarkdown(source.text, source.ranges, marks, hooks.image, showMarks);
     marked = rendered.marked;
     body.append(rendered.content);
     current = before ? marks.findIndex(mark => mark.id === before) : -1;
     showCurrent();
   }
+  function closeBubble(except?: Element | null) {
+    const open = element.querySelector<HTMLElement>('.md-redpen-tag[aria-expanded="true"]');
+    if (!open || open === except) return false;
+    open.setAttribute('aria-expanded', 'false'); (open.nextElementSibling as HTMLElement).hidden = true; return true;
+  }
   element.addEventListener('click', event => {
+    const tag = (event.target as HTMLElement).closest?.<HTMLElement>('.md-redpen-tag');
+    closeBubble(tag);
+    if (tag) {
+      const bubble = tag.nextElementSibling as HTMLElement; bubble.hidden = !bubble.hidden; tag.setAttribute('aria-expanded', String(!bubble.hidden));
+      // Keep the words inside the page when the tag sits near its right edge.
+      bubble.style.left = '0px';
+      if (!bubble.hidden) bubble.style.left = `${Math.min(0, element.getBoundingClientRect().right - bubble.getBoundingClientRect().right - 8)}px`;
+      return;
+    }
     if (!hooks.open || event.button !== 0 || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return;
     const node = (event.target as HTMLElement).closest?.<HTMLElement>('[data-review-id]');
     if (!node?.dataset.reviewId) return;
@@ -312,6 +373,7 @@ export function createMarkdownReader(hooks: {label: string; image?: ImageLoader;
     hooks.open(node.dataset.reviewId);
   });
   element.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && closeBubble()) { event.preventDefault(); event.stopPropagation(); return; }
     const chip = (event.target as HTMLElement).closest?.<HTMLElement>('[data-review-id]');
     if (hooks.open && chip?.dataset.reviewId && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); hooks.open(chip.dataset.reviewId); return; }
     if (!hooks.open || !marks.length || !event.altKey || event.shiftKey || !(isMac() ? event.metaKey : event.ctrlKey)) return;
@@ -327,5 +389,5 @@ export function createMarkdownReader(hooks: {label: string; image?: ImageLoader;
       else announcer.textContent = `No suggestion selected. ${keys.next} moves to the next one.`;
     }
   });
-  return {element, update, focus() { element.focus({preventScroll: true}); }, clear() { body.replaceChildren(); marks = []; marked = new Map(); current = -1; announcer.textContent = ''; }};
+  return {element, update, focus() { element.focus({preventScroll: true}); }, clear() { body.replaceChildren(); marksBar.hidden = true; marks = []; marked = new Map(); current = -1; announcer.textContent = ''; }};
 }
