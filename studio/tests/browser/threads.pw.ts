@@ -1,6 +1,6 @@
 import {test,expect,type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import {openHistory} from './heinlein';
+import {openHistory,openMore} from './heinlein';
 const shape=(page:Page)=>page.locator('.cm-content').evaluate(node=>({width:node.getBoundingClientRect().width,lines:[...node.children].map(line=>({width:line.getBoundingClientRect().width,height:line.getBoundingClientRect().height}))}));
 const showNav=async(page:Page)=>{const toggle=page.locator('.navigation-toggle');if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();};
 const showChats=async(page:Page)=>{const nav=page.locator('.navigation-modal[open]');if(await nav.count())await nav.getByRole('button',{name:'Return to writing'}).click();await openHistory(page);};
@@ -56,7 +56,7 @@ for(const zoom of [100,200])for(const custom of [false,true])test(`one Review ch
  await page.evaluate(async zoom=>{await (window as any).threadsFixture.ready;document.documentElement.dataset.zoom=String(zoom);await document.fonts.ready;},zoom);
  await showNav(page);await page.getByRole('button',{name:'Chapter 9',exact:true}).click();
  const before=await shape(page);const disk=await page.evaluate(()=>JSON.stringify((window as any).threadsFixture.source().disk));
- const action=page.locator('.assembled-toolbar').getByRole('button',{name:'Review chapter',exact:true});await expect(action).toBeVisible();
+ await openMore(page);const action=page.getByRole('dialog',{name:'More actions',exact:true}).getByRole('button',{name:'Review chapter',exact:true});await expect(action).toBeVisible();
  await action.focus();await action.scrollIntoViewIfNeeded();expect((await action.boundingBox())!.height).toBeGreaterThanOrEqual(44);
  await page.screenshot({path:`/tmp/heinlein-one-click-entry-${info.project.name}-${zoom}${custom?"-custom":""}.png`});
  await page.keyboard.press('Enter');

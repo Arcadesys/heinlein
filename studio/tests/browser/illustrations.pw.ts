@@ -1,3 +1,4 @@
+import {openMore} from './heinlein';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
@@ -13,8 +14,8 @@ test('insert, describe and read an illustration without replacing selected prose
   const text = () => page.evaluate(() => (window as any).documentFixture.view().state.doc.toString());
   const before = await text();
   async function open() {
-    await page.getByRole('button', { name: 'Document actions', exact: true }).click();
-    await page.getByRole('button', { name: 'Editing actions', exact: true }).click();
+    await openMore(page);
+    
     await page.getByRole('button', { name: 'Insert image…' }).click();
     return page.getByRole('dialog', { name: 'Insert illustration' });
   }
@@ -50,8 +51,8 @@ test('AI stays optional and stale insertion keeps the draft', async ({ page }) =
   await page.goto('/tests/browser/document-tabs.html?titled&illustrations');
   await page.waitForFunction(() => document.documentElement.dataset.tabsReady === 'true');
   async function open() {
-    await page.getByRole('button', { name: 'Document actions', exact: true }).click();
-    await page.getByRole('button', { name: 'Editing actions', exact: true }).click();
+    await openMore(page);
+    
     await page.getByRole('button', { name: 'Insert image…' }).click();
   }
   await open();
@@ -100,8 +101,8 @@ test('historical illustration shows its proposed relocated link before a restore
     f.fixture.core.readSceneVersion = async () =>
       'Opening.\r\n![Map](../../assets/images/river.png)\r\nAn unchanged bridge.\nA newer ending.';
   });
-  await page.getByRole('button', { name: 'Document actions', exact: true }).click();
-  await page.getByRole('button', { name: 'Editing actions', exact: true }).click();
+  await openMore(page);
+  
   await page.getByRole('button', { name: 'Scene history…' }).click();
   await page.getByRole('button', { name: 'Restore this passage' }).click();
   const review = page.getByRole('dialog', { name: 'Review insertion' });

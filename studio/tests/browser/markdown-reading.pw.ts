@@ -1,3 +1,4 @@
+import {openMore,showControls} from './heinlein';
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 // Invented text and a simulated backend, through the production panel, reader and writer.
@@ -31,14 +32,14 @@ test('Reading is explicit, formats safely, makes no requests and leaves source b
   await start(page);
   await closeReview(page);
   const group = page.getByRole('group', { name: 'Document view' });
-  await expect(group.getByRole('button', { name: 'Source', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(group.getByRole('button', { name: 'Reading', exact: true })).toBeVisible();
   await expect(reader(page)).toBeHidden();
   const before = await source(page);
   await group.getByRole('button', { name: 'Reading', exact: true }).click();
   await expect(reader(page)).toBeVisible();
-  await expect(group.getByRole('button', { name: 'Reading', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(group.getByRole('button', { name: 'Source', exact: true })).toBeVisible();
   // Entering Reading keeps the focused toggle in view. The Studio root may only move where it is the real scroller, as on narrow windows.
-  await expect(group.getByRole('button', { name: 'Reading', exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(group.getByRole('button', { name: 'Source', exact: true })).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => { const studio = document.querySelector('.studio')!; return [getComputedStyle(studio).overflowY === 'hidden' ? studio.scrollTop : 0, document.documentElement.scrollTop, document.body.scrollTop]; })).toEqual([0, 0, 0]);
   const view = reader(page);
   await expect(view.locator('h3')).toHaveText('The Salt Ledger');
@@ -171,7 +172,7 @@ test('Toggling keeps one writer: unsaved text shows in Reading, caret and bytes 
   await editor.click();
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
   await page.keyboard.type('Unsaved 🦊 line.');
-  await page.getByRole('button', { name: 'Show tabs and tools', exact: true }).click();
+  await showControls(page);
   await group.getByRole('button', { name: 'Reading', exact: true }).click();
   await expect(reader(page)).toContainText('Unsaved 🦊 line.');
   await expect(reader(page).locator('[data-review-id]')).toHaveCount(0);
@@ -213,7 +214,7 @@ test('Approving from Reading stays in Reading and removes only resolved marks, w
 test('A saved reference reads as formatted text with no marks, and stays exact in Source', async ({ page }) => {
   await start(page);
   await closeReview(page);
-  const documents=page.getByRole('button',{name:'Document actions',exact:true});if(await documents.isVisible())await documents.click();
+  const documents=page.getByRole('button',{name:'More actions',exact:true});if(await documents.isVisible())await documents.click();
   await page.getByRole('button',{name:'Read beside…',exact:true}).click();await page.getByRole('button', { name: 'Read beside active document: opening.md', exact: true }).click();
   const pane = page.getByRole('region', { name: 'Saved source reference', exact: true });
   const raw = await baseline(page);
@@ -247,7 +248,7 @@ test('An assembled chapter reads part by part, and each mark opens the card for 
   await closeReview(page);
   await page.getByRole('group', { name: 'Document view' }).getByRole('button', { name: 'Source', exact: true }).click();
   await expect(hint).toContainText('Edit this chapter as one manuscript.');
-  if(!await page.getByRole('button',{name:/^(Editing|Reading|Assembled).* actions$/}).isVisible())await page.getByRole('button',{name:'Document actions',exact:true}).click();await page.getByRole('button',{name:/^(Editing|Reading|Assembled).* actions$/}).click(); await expect(revise).toBeVisible();
+  await openMore(page); await expect(revise).toBeVisible();
 });
 test('The role label follows the view, and the preview entry opens ready in Reading', async ({ page }) => {
   await start(page, `${url}?view=reading`);
@@ -295,7 +296,7 @@ test('scene navigation reveals Source and focuses the exact passage with keyboar
   await page.keyboard.insertText('\n\n---\n\nSynthetic breadcrumb passage.\n');
   await expect.poll(() => source(page)).toContain('Synthetic breadcrumb passage.');
   const before = await source(page);
-  await page.getByRole('button', { name: 'Show tabs and tools', exact: true }).click();
+  await showControls(page);
   await page.getByRole('group', { name: 'Document view' }).getByRole('button', { name: 'Reading', exact: true }).click();
   await expect(reader(page)).toBeVisible();
   // Passages of the open document are listed in the ⌘K palette after the scenes.
@@ -305,7 +306,7 @@ test('scene navigation reveals Source and focuses the exact passage with keyboar
   const passage = page.getByRole('option').filter({hasText: 'Synthetic breadcrumb passage.'}).filter({hasText: 'Passage 1'});
   await expect(passage).toBeVisible(); await expect(passage).toHaveAttribute('aria-selected', 'true'); await page.keyboard.press('Enter');
   await expect(reader(page)).toBeHidden();
-  await expect(page.getByRole('group', { name: 'Document view' }).getByRole('button', { name: 'Source', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('group', { name: 'Document view' }).getByRole('button', { name: 'Reading', exact: true })).toBeVisible();
   await expect(editor).toBeVisible();
   await expect(editor).toBeFocused();
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('Synthetic breadcrumb passage.');

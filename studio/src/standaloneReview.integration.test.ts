@@ -47,7 +47,7 @@ describe('standalone draft review identity',()=>{
   const second=core.requestReview.mock.calls[1][0];expect(second.repositoryId).not.toBe(first.repositoryId);expect(second.snapshots[0].source).toBe('Second independent draft');
  });
  it('opens Revisions for the draft rather than the previous project without dispatching a provider',async()=>{
-  const {draft,core}=await start(undefined,true);button('Changes to decide').click();await vi.waitFor(()=>expect(core.listProposals).toHaveBeenCalled());
+  const {draft,core}=await start(undefined,true);document.querySelector<HTMLButtonElement>('.revisions-entry')!.click();await vi.waitFor(()=>expect(document.querySelector('.revisions-dialog')).not.toBeNull());
   expect(core.listProposals.mock.calls.at(-1)).toEqual([`draft-review:${[...draft.records.values()][0].id}`]);expect(core.askQuestion).not.toHaveBeenCalled();expect(core.requestReview).not.toHaveBeenCalled();expect(core.suggestQuestionRevision).not.toHaveBeenCalled();
  });
  it('sends a selected draft revision only after explicit Send to OpenAI',async()=>{
@@ -87,7 +87,7 @@ describe('standalone draft review identity',()=>{
    return {receipt:{id:'receipt',kind:'apply',status:'completed',proposalId:proposal.proposalId,path:proposal.path,baseHash:proposal.baseHash,replacementHash:proposal.replacementHash,diffHash:proposal.diffHash,origin,parentReceiptId:null,message:null,createdAtMs:1,revertAvailable:true},warning:null};
   });
   const read=vi.spyOn(core,'readDocument'),save=vi.spyOn(core,'saveDocument');
-  button('Changes to decide').click();await vi.waitFor(()=>expect(button('Accept')).toBeDefined());expect(core.applyProposalReview).not.toHaveBeenCalled();button('Accept').click();await vi.waitFor(()=>expect(view().state.doc.toString()).toBe(replacement));
+  document.querySelector<HTMLButtonElement>('.revisions-entry')!.click();await vi.waitFor(()=>expect(button('Accept')).toBeDefined());expect(core.applyProposalReview).not.toHaveBeenCalled();button('Accept').click();await vi.waitFor(()=>expect(view().state.doc.toString()).toBe(replacement));
   expect(core.applyProposalReview).toHaveBeenCalledOnce();expect(draft.calls.filter(c=>c.kind==='refresh')).toHaveLength(1);expect(save).not.toHaveBeenCalled();expect(read).not.toHaveBeenCalled();expect(core.requestReview).not.toHaveBeenCalled();
  });
 

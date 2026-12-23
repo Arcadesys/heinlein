@@ -1,11 +1,12 @@
+import {openMore} from './heinlein';
 import {test,expect,type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 const panel=(page:Page)=>page.getByRole('dialog',{name:'Word counts',exact:true});
 const entry=(page:Page)=>page.getByRole('button',{name:'Word counts',exact:true});
-async function revealEntry(page:Page){if(!await entry(page).isVisible())await page.getByRole('button',{name:'More actions'}).click();await entry(page).scrollIntoViewIfNeeded();}
+async function revealEntry(page:Page){if(!await entry(page).isVisible())await openMore(page);await entry(page).scrollIntoViewIfNeeded();}
 async function openCounts(page:Page){await revealEntry(page);await entry(page).click();}
 const writer=(page:Page)=>page.locator('.active-document-pane .cm-content');
-async function expectCountReturn(page:Page){await expect(page.viewportSize()!.width<=760?page.getByRole('button',{name:'More actions'}):writer(page)).toBeFocused();}
+async function expectCountReturn(page:Page){await expect(page.getByRole('button',{name:'More actions'})).toBeFocused();}
 async function start(page:Page){await page.goto('/tests/browser/word-counts.html');await page.waitForFunction(()=>document.documentElement.dataset.wordCountsReady==='true');await page.evaluate(async()=>{await document.fonts.ready;});}
 const sample=(page:Page)=>page.evaluate(()=>{const f=(window as any).wordCountFixture,v=f.view();return{text:v.state.doc.toString(),selection:v.state.selection.toJSON(),width:v.contentDOM.getBoundingClientRect().width,save:f.calls.save};});
 
@@ -20,11 +21,11 @@ test('@smoke scene, nested group and manuscript counts are readable without savi
  await revealEntry(page);await entry(page).focus();await page.keyboard.press('Enter');await expect(panel(page)).toBeVisible();await page.keyboard.press('Escape');await expect(await entry(page).isVisible()?entry(page):page.getByRole('button',{name:'More actions'})).toBeFocused();expect(await sample(page)).toEqual(before);
 });
 
-test('the word-count entry stays available while typing tools collapse and returns to the same caret',async({page})=>{
- await start(page);await writer(page).focus();await page.keyboard.press('ControlOrMeta+End');await page.keyboard.type(' more words');await expect(page.locator('.typing-chrome')).toHaveClass(/is-typing/);await page.waitForTimeout(220);
+test('the word-count entry comes back after typing and leaves the caret where it was',async({page})=>{
+ await start(page);await writer(page).focus();await page.keyboard.press('ControlOrMeta+End');await page.keyboard.type(' more words');await expect(page.locator('.studio')).toHaveClass(/writing-only/);await page.waitForTimeout(220);
  await revealEntry(page);await expect(entry(page)).toBeVisible();const entryGeometry=await entry(page).evaluate(node=>{const r=node.getBoundingClientRect();return {height:r.height,left:r.left,right:r.right,width:innerWidth,opacity:getComputedStyle(node).opacity,hit:node.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};});expect(entryGeometry).toMatchObject({opacity:'1',hit:true});expect(entryGeometry.height).toBeGreaterThanOrEqual(48);expect(entryGeometry.left).toBeGreaterThanOrEqual(0);expect(entryGeometry.right).toBeLessThanOrEqual(entryGeometry.width);
  const before=await sample(page);const expected=await page.evaluate(()=>{const f=(window as any).wordCountFixture;return f.wordCount(f.view().state.doc.toString())+f.wordCount(f.files.get('ms/second.md'));});await openCounts(page);await expect(panel(page).locator('dd').nth(1)).toHaveText(`${expected} words`);await expect(panel(page)).toContainText('unsaved text');await page.keyboard.press('Escape');await expectCountReturn(page);const after=await sample(page);expect(after.text).toBe(before.text);expect(after.selection).toEqual(before.selection);expect(after.width).toBe(before.width);
- await writer(page).focus();await page.keyboard.type(' another');await expect(page.locator('.typing-chrome')).toHaveClass(/is-typing/);
+ await writer(page).focus();await page.keyboard.type(' another');await expect(page.locator('.studio')).toHaveClass(/writing-only/);
 });
 
 for(const zoom of [100,200,300])test(`high contrast word counts work at ${zoom}% without horizontal overflow`,async({page},info)=>{

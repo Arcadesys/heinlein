@@ -1,3 +1,4 @@
+import {openMore} from './heinlein';
 import {test,expect,type Locator,type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 /** Source files open from the project ⋯ menu (keyboard: Enter, arrows, Enter) unless the drawer already shows them. */
@@ -52,7 +53,7 @@ test('GitHub entry CTA has measured solid text contrast in default and high-cont
  await page.goto('/tests/browser/github.html?repo-first');
  const ratio=(a:number[],b:number[])=>{const L=(c:number[])=>c.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);return(Math.max(L(a),L(b))+.05)/(Math.min(L(a),L(b))+.05);};
  for(const high of [false,true]){
-   if(high){if(await page.getByRole('dialog',{name:'Navigation'}).isVisible())await page.keyboard.press('Escape');await page.getByRole('button',{name:'More actions'}).click();await page.getByRole('button',{name:'Appearance',exact:false}).click();await page.getByRole('button',{name:'High contrast',exact:true}).click();await page.keyboard.press('Escape');}
+   if(high){if(await page.getByRole('dialog',{name:'Navigation'}).isVisible())await page.keyboard.press('Escape');await openMore(page);await page.getByRole('button',{name:'Appearance',exact:false}).click();await page.getByRole('button',{name:'High contrast',exact:true}).click();await page.keyboard.press('Escape');}
    const cta=page.getByRole('button',{name:'Choose a GitHub repository…',exact:true});
    const colors=await cta.evaluate(el=>{const s=getComputedStyle(el);return{fg:s.color.match(/[\d.]+/g)!.slice(0,3).map(Number),bg:s.backgroundColor.match(/[\d.]+/g)!.slice(0,3).map(Number),image:s.backgroundImage};});
    expect(colors.image).toBe('none');expect(ratio(colors.fg,colors.bg)).toBeGreaterThanOrEqual(4.5);
@@ -65,7 +66,7 @@ test('routine project notices have AA contrast when focused and settle before qu
  const notice=page.locator('.status');await expect(notice).toContainText('Novel B');
  if(await page.getByRole('dialog',{name:'Navigation'}).isVisible())await page.keyboard.press('Escape');
  for(const high of [false,true]){
-  if(high){await page.getByRole('button',{name:'More actions'}).click();await page.getByRole('button',{name:'Appearance',exact:false}).click();await page.getByRole('button',{name:'High contrast',exact:true}).click();await page.keyboard.press('Escape');}
+  if(high){await openMore(page);await page.getByRole('button',{name:'Appearance',exact:false}).click();await page.getByRole('button',{name:'High contrast',exact:true}).click();await page.keyboard.press('Escape');}
   await notice.focus();await expect(notice).toHaveCSS('opacity','1');
   expect((await new AxeBuilder({page}).include('.notice-slot').withTags(['wcag2a','wcag2aa']).analyze()).violations).toEqual([]);
   await page.getByRole('button',{name:'More actions',exact:true}).focus();

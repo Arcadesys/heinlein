@@ -1,3 +1,4 @@
+import {openMore,showControls} from './heinlein';
 import {test,expect,type Page} from '@playwright/test';
 /**
  * Core-flow regression suite (@regression). One synthetic project ("Novel A") with
@@ -28,7 +29,7 @@ async function openProject(page:Page){
 }
 async function openScene(page:Page,title:string){
  await drawer(page).getByText(title,{exact:true}).click();
- await expect(page.getByRole('button',{name:`Close scene ${title}`,exact:true})).toBeVisible();
+ await expect(page.locator('.pill-title')).toHaveText(title);
  await expect(editor(page)).toBeVisible();
 }
 async function typeAtEnd(page:Page,text:string){
@@ -121,7 +122,7 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await drawer(page).getByRole('button',{name:'New scene',exact:true}).first().click();
   await page.locator(':focus').fill('Lightning');
   await page.getByRole('button',{name:'Create scene',exact:true}).click();
-  await expect(page.getByRole('button',{name:'Close scene Lightning',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Navigation'})).toBeVisible();
   await typeAtEnd(page,'A white flash over the harbor.');
   await save(page);
   const manuscript=await page.evaluate(()=>(window as any).regression.fixture.manuscripts['local-a']);
@@ -142,12 +143,12 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await select(page,'Marlo counted the crates twice.');
   await expect(box).toBeVisible();
   const rows=box.locator('button:visible');
-  await expect(rows.locator('.selection-hint-label')).toHaveText(['Pencil','Sticky','X out','Ask Heinlein','Revise']);
+  await expect(rows.locator('.selection-hint-label')).toHaveText(['Sticky','X out','Ask Heinlein','Revise']);
   await expect(box.locator('kbd:visible, .selection-hint-line:visible')).toHaveCount(0);
   for(const row of await rows.all())expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await box.getByRole('button',{name:'? Help'}).click();
-  await expect(box.locator('.selection-hint-line:visible')).toHaveCount(5);
-  await expect(rows.locator('kbd')).toHaveText([/^(⌘⌥P|Ctrl\+Alt\+P)$/,/^(⌘⌥M|Ctrl\+Alt\+M)$/,/^(⌘⌥X|Ctrl\+Alt\+X)$/,/^(⌘J|Ctrl\+J)$/,/^(⌘⇧J|Ctrl\+Shift\+J)$/]);
+  await expect(box.locator('.selection-hint-line:visible')).toHaveCount(4);
+  await expect(rows.locator('kbd')).toHaveText([/^(⌘⌥M|Ctrl\+Alt\+M)$/,/^(⌘⌥X|Ctrl\+Alt\+X)$/,/^(⌘J|Ctrl\+J)$/,/^(⌘⇧J|Ctrl\+Shift\+J)$/]);
   for(const row of await rows.all())expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await page.keyboard.press('Escape');
   await expect(box).toBeHidden();
@@ -171,7 +172,7 @@ test.describe('core regression',{tag:'@regression'},()=>{
   expect(await stored(page)).toContain('{==Marlo counted the crates twice.==}{>>make this tenser<<}');
   // A highlight that holds a note offers Fix my notes in the highlight box.
   await select(page,'{==Marlo counted the crates twice.==}{>>make this tenser<<}');
-  await expect(page.getByRole('toolbar',{name:'Actions for the highlighted text'}).locator('.selection-hint-label:visible')).toHaveText(['Pencil','Sticky','X out','Ask Heinlein','Revise','Fix my notes']);
+  await expect(page.getByRole('toolbar',{name:'Actions for the highlighted text'}).locator('.selection-hint-label:visible')).toHaveText(['Sticky','X out','Ask Heinlein','Revise','Fix my notes']);
   await page.keyboard.press('Escape');
   await page.keyboard.press('ControlOrMeta+Alt+Shift+KeyM');
   // Fixing notes is a checkbox on the request, already checked; the message box stays empty and optional.
@@ -241,20 +242,41 @@ test.describe('core regression',{tag:'@regression'},()=>{
   expect(await stored(page)).toBe('The ferry came in late, as it always did.\n\nMarlo counted the {==crates==}{>>which crates<<} twice.\n');
  });
 
- test('three tools: Pencil, Sticky and X are always in the toolbar; X brackets words, and only its Delete button removes them',async({page})=>{
+ test('calm layout: four buttons at rest, only words while typing, one sorted menu, and tabs only for a second document',async({page})=>{
+  await openProject(page);await openScene(page,'Arrival');
+  await page.getByRole('button',{name:'Close navigation'}).click();
+  const shown=()=>page.locator('.studio button:visible').allTextContents();
+  await expect.poll(shown).toEqual(['Navigation','Reading','Heinlein','More']);
+  await expect(page.locator('.pill-title')).toHaveText('Arrival');await expect(page.locator('.document-tabs')).toBeHidden();
+  const line=()=>page.locator('.cm-line').first().evaluate(el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height];});
+  await editor(page).focus();await page.keyboard.press('ControlOrMeta+End');const before=await line();
+  await page.keyboard.type('More words');
+  await expect.poll(shown).toEqual([]);expect(await line()).toEqual(before);
+  await page.keyboard.press('Escape');await expect(page.locator('.status-pill')).toBeVisible();await expect(editor(page)).toBeFocused();expect(await line()).toEqual(before);
+  await page.keyboard.type('.');await expect(page.locator('.status-pill')).toBeHidden();await showControls(page);
+  await page.getByRole('button',{name:'More actions',exact:true}).click();
+  const more=page.getByRole('dialog',{name:'More actions'});
+  await expect(more.getByRole('region',{name:'This scene'}).locator('.more-group-main > button:visible')).toHaveText(['Find','Fix my notes','↓ Next note','Split scene at cursor','Read beside…','Details']);
+  await expect(more.getByRole('region',{name:'This book'}).locator('button:visible').first()).toHaveText('Novel A');
+  await expect(more.getByRole('region',{name:'The app'}).getByRole('button',{name:/^Appearance/})).toBeVisible();
+  await page.keyboard.press('Escape');await openMore(page);await expect(more.getByRole('button',{name:'Undo',exact:true})).toBeVisible();await page.keyboard.press('Escape');
+  await save(page);await page.getByRole('button',{name:'Navigation'}).click();await openScene(page,'Bridge');
+  await expect(page.locator('.document-tabs').getByRole('tab')).toHaveCount(2);await expect(page.locator('.document-tabs')).toBeVisible();
+ });
+
+ test('marks: Sticky and X appear only beside a highlight; X brackets words, and only its Delete button removes them',async({page})=>{
   await page.goto('/tests/browser/regression.html?no-ai');
   await openProject(page);await openScene(page,'Arrival');
   await page.getByRole('button',{name:'Close navigation'}).click();
-  const tools=page.getByRole('group',{name:'Editing marks'});
-  await expect(tools.getByRole('button')).toHaveText(['Pencil','Sticky','X out']);
-  for(const tool of await tools.getByRole('button').all())expect((await tool.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  // X needs words, and says so.
+  const hint=page.getByRole('toolbar',{name:'Actions for the highlighted text'});
+  const xOut=hint.getByRole('button',{name:/^X out\./});
+  // Nothing to mark, so no marking tools anywhere. The shortcut says what it needs.
   await editor(page).focus();await page.keyboard.press('ControlOrMeta+Home');
-  await tools.getByRole('button',{name:'X out'}).click();
+  await expect(hint).toBeHidden();await expect(page.getByRole('button',{name:/Sticky|X out|Pencil/})).toHaveCount(0);
+  await page.keyboard.press('ControlOrMeta+Alt+KeyX');
   await expect(page.locator('.status').filter({hasText:'Highlight the words you want to X out first.'})).toBeVisible();
-  // The toolbar keeps the highlight; Return without a reason is enough.
   await select(page,'as it always did');
-  await tools.getByRole('button',{name:'X out'}).click();
+  await xOut.click();
   const box=page.getByRole('dialog',{name:'X out these words'});
   await expect(box.locator('.note-dialog-quote')).toHaveText('On “as it always did”');
   await page.keyboard.press('Enter');
@@ -275,21 +297,18 @@ test.describe('core regression',{tag:'@regression'},()=>{
   const edit=page.getByRole('dialog',{name:'Edit X 2'});
   await expect(edit.getByRole('textbox')).toHaveValue('too many crates');
   await edit.getByRole('button',{name:'Keep these words'}).click();
-  // Pencil puts the action box away and types over the highlight.
-  await select(page,'twice');
-  const hint=page.getByRole('toolbar',{name:'Actions for the highlighted text'});
-  await expect(hint).toBeVisible();
-  await hint.getByRole('button',{name:/^Pencil\./}).click();
-  await expect(hint).toBeHidden();await expect(editor(page)).toBeFocused();
-  await page.keyboard.insertText('again');
-  await page.getByRole('button',{name:'Show tabs and tools'}).click();
-  // From Reading, a tool returns to Source rather than marking an unseen highlight.
+  // Typing over a highlight is the edit; it needs no tool.
+  await select(page,'twice');await expect(hint).toBeVisible();
+  await page.keyboard.insertText('again');await expect(hint).toBeHidden();
+  await showControls(page);
+  // Reading offers no marking tools, because it has no highlight to mark.
   await page.getByRole('button',{name:'Reading',exact:true}).click();
   const reading=page.getByRole('region',{name:'Reading view'});
   await expect(reading.locator('.md-redpen-tag')).toHaveText('✕ 1');await expect(reading.locator('.md-author-comment')).toBeHidden();
   await reading.getByRole('button',{name:'Hide 1 mark'}).click();await expect(reading.locator('.md-redpen-tag')).toHaveCount(0);
   await reading.getByRole('button',{name:'Show 1 mark'}).click();
-  await tools.getByRole('button',{name:'X out'}).click();
+  await expect(page.getByRole('button',{name:/Sticky|X out/})).toHaveCount(0);
+  await page.getByRole('button',{name:'Source',exact:true}).click();
   await expect(editor(page)).toBeFocused();await expect(page.locator('dialog.note-dialog')).toHaveCount(0);
   await save(page);
   expect(await stored(page)).toBe('The ferry came in late, {==as it always did==}{>>Removal requested<<}.\n\nMarlo counted the crates again.\n');
@@ -409,7 +428,8 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await expect(page.getByRole('tab',{name:'Chat: Is the opening slow?'})).toHaveAttribute('aria-selected','true');
   await page.getByRole('button',{name:'Close chat Is the opening slow?'}).click();
   await expect(page.getByRole('tab',{name:/^Chat:/})).toHaveCount(0);
-  await expect(page.getByRole('tab',{name:'Arrival',exact:true})).toHaveAttribute('aria-selected','true');
+  // One document left, so no tabs: its name is in the bar.
+  await expect(page.locator('.document-tabs')).toBeHidden();await expect(page.locator('.pill-title')).toHaveText('Arrival');
   await expect(editor(page)).toBeVisible();
   expect((await providerCalls(page)).map(c=>c.kind)).toEqual(['ask']);
  });
@@ -474,7 +494,7 @@ test.describe('core regression',{tag:'@regression'},()=>{
   for(const name of ['Save now','Undo / redo','Ask Heinlein about selection','Revise selection','Sticky: add a note','X out: ask to remove words','Fix my notes'])await expect(sheet).toContainText(name);
   const search=sheet.getByRole('searchbox',{name:'Find a shortcut'});
   await search.fill('note');
-  await expect(sheet.locator('.shortcut-row:visible dt')).toHaveText(['Pencil: edit the words','Sticky: add a note','X out: ask to remove words','Next note','Previous note','Fix my notes']);
+  await expect(sheet.locator('.shortcut-row:visible dt')).toHaveText(['Sticky: add a note','X out: ask to remove words','Next note','Previous note','Fix my notes']);
   await search.fill('zzzz');
   await expect(sheet.locator('.shortcut-row:visible')).toHaveCount(0);
   await expect(sheet.getByText(/^No shortcut matches\./)).toBeVisible();
@@ -491,7 +511,7 @@ test.describe('core regression',{tag:'@regression'},()=>{
   const box=page.getByRole('toolbar',{name:'Actions for the highlighted text'});
   await expect(box).toBeVisible();
   // Ask Heinlein never disappears; without a connection it says to connect Claude or ChatGPT. Revise waits.
-  await expect(box.locator('.selection-hint-label:visible')).toHaveText(['Pencil','Sticky','X out','Ask Heinlein']);
+  await expect(box.locator('.selection-hint-label:visible')).toHaveText(['Sticky','X out','Ask Heinlein']);
   await expect(box.getByRole('button',{name:/^Ask Heinlein\. Connect Claude or ChatGPT/})).toBeVisible();
   await box.getByRole('button',{name:/^Sticky\./}).click();
   const dialog=page.getByRole('dialog',{name:'Sticky note'});

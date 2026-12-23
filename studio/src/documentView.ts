@@ -1,6 +1,5 @@
 import {StateEffect} from '@codemirror/state';
 import {EditorView} from '@codemirror/view';
-import {actionMenu} from './actionMenu';
 import {button, el} from './studioControls';
 import {createMarkdownReader, type ReaderContent} from './markdownReader';
 import {reviewMarksIn} from './reviewMarks';
@@ -23,6 +22,8 @@ interface ViewHooks {
   mountedTab(): DocumentTab | undefined;
   standalone(): ReturnType<typeof createStandaloneDrafts> | null;
   questionButton(): HTMLElement | null;
+  /** Everything about the open document that is not Reading or Heinlein goes in the More menu. */
+  setSceneActions(nodes: HTMLElement[]): void;
   openSuggestion(id: string): void;
   resetChrome(): void;
   schedulePosition(): void;
@@ -50,7 +51,6 @@ export function createDocumentView(core: LocalCore, hooks: ViewHooks) {
     modeChanged?: (mode: 'source' | 'reading') => void;
   } | null = null;
   let readerSourceScroll = 0;
-  let editorCommands: ReturnType<typeof actionMenu> | null = null;
   const readingDocuments = new Set<string>();
   const readingActive = () =>
     hooks.standalone()?.active
@@ -118,6 +118,12 @@ export function createDocumentView(core: LocalCore, hooks: ViewHooks) {
     view.modeChanged?.(mode);
     view.source.setAttribute('aria-pressed', String(mode === 'source'));
     view.reading.setAttribute('aria-pressed', String(mode === 'reading'));
+    // One button names where it goes, in the same place, so focus stays on it.
+    const [shown, gone] = mode === 'reading' ? [view.source, view.reading] : [view.reading, view.source];
+    const focused = document.activeElement === gone;
+    shown.hidden = false;
+    if (focused) shown.focus({preventScroll: true});
+    gone.hidden = true;
     hooks.schedulePosition();
   }
   function mountDocumentView(
@@ -154,28 +160,20 @@ export function createDocumentView(core: LocalCore, hooks: ViewHooks) {
       reading = button('Reading', () => setDocumentView('reading'));
     source.setAttribute('aria-pressed', 'true');
     reading.setAttribute('aria-pressed', 'false');
+    source.title = 'Back to writing';
+    source.hidden = true;
     group.append(source, reading);
     toolbar.prepend(group);
     const secondary = [...toolbar.children].filter(
-      (node) => node !== group && node !== hooks.questionButton() && !node.classList.contains('heinlein-launch') && !node.classList.contains('annotation-tools') && !node.classList.contains('review-chapter-action'),
+      (node) => node !== group && node !== hooks.questionButton() && !node.classList.contains('heinlein-launch'),
     ) as HTMLElement[];
     const metadata = host.closest('.page')?.querySelector<HTMLElement>('.metadata');
     if (metadata) secondary.push(metadata);
     const badge = host.closest('.page')?.querySelector<HTMLElement>('.page-meta .badge');
     if (badge) secondary.push(badge);
-    editorCommands?.destroy();
-    const commands = actionMenu('Editor actions', secondary, root);
-    editorCommands = commands;
     const role = host.closest('.page')?.querySelector<HTMLElement>('.document-role');
-    if (role) {
-      commands.button.replaceChildren(role, document.createTextNode(' actions'));
-      commands.button.setAttribute('aria-description', 'Editor actions for this document');
-    }
-    if (documentTabs.items().length) {
-      commands.button.dataset.tabFocus = 'editor-actions';
-      documentTabs.setEditorActions(commands.button);
-      toolbar.append(commands.storage);
-    } else toolbar.append(commands.button, commands.storage);
+    if (role) secondary.push(role);
+    hooks.setSceneActions(secondary);
     documentCommandBar.replaceChildren(toolbar);
     documentReader = reader;
     documentView = {host, toolbar, source, reading, editor: target, modeChanged};
@@ -290,8 +288,7 @@ export function createDocumentView(core: LocalCore, hooks: ViewHooks) {
     if (pending && readingActive()) setDocumentView('source');
   }
   function clear() {
-    editorCommands?.destroy();
-    editorCommands = null;
+    hooks.setSceneActions([]);
     documentCommandBar.replaceChildren();
     documentReader = null;
     documentView = null;

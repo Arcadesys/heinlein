@@ -39,5 +39,5 @@
 .chat-tab-pane :is(p,li,textarea,label) { font-size:1.1rem; line-height:1.65; }
 .chat-tab-active .conversation-rail-root { display:none; }
 .document-workspace.chat-tab-showing > .document-reading-panes,
-.document-workspace.chat-tab-showing .document-command-bar,
+.chat-tab-active > .status-pill .document-command-bar,
 .document-workspace.chat-tab-showing .split-reading-offer { display:none; }

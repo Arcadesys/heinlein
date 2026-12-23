@@ -1,3 +1,4 @@
+import {openMore} from './heinlein';
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 test('kept typewriter choices preview, persist and preserve prose layout', async ({page}, info) => {
@@ -5,7 +6,7 @@ test('kept typewriter choices preview, persist and preserve prose layout', async
   await page.goto('/tests/browser/fixture.html');
   const editor=page.locator('.cm-content'); await expect(editor).toContainText('Synthetic prose');
   const before=await editor.evaluate(el=>({text:el.textContent,width:el.getBoundingClientRect().width}));
-  const open=async()=>{await page.getByRole('button',{name:'More actions'}).click();await page.getByRole('button',{name:'Appearance',exact:false}).click();await page.getByRole('button',{name:'Editor',exact:true}).click();};
+  const open=async()=>{await openMore(page);await page.getByRole('button',{name:'Appearance',exact:false}).click();await page.getByRole('button',{name:'Editor',exact:true}).click();};
   await open();
   const select=page.getByRole('combobox',{name:'Typewriter sound',exact:true});
   await expect(select.locator('option')).toHaveText(['Classic mechanical','Wooden Thock','Analog Blip','Paper & Plastic','8-bit Triangle Wave']);

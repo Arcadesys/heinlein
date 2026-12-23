@@ -1,8 +1,9 @@
+import {openMore} from './heinlein';
 import { test, expect, type Locator } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 test('guided draft pull request sends selected changes and returns to the steps', async ({ page }) => {
     await page.goto('/tests/browser/github.html?repo-first&writing');
-    await page.getByRole('button', { name: 'More actions' }).click();
+    await openMore(page);
     await page.getByRole('button', { name: 'GitHub actions…', exact: true }).click();
     const dialog = page.locator('dialog.github-panel:not(.project-library):not(.mcp-access-panel)');
     await dialog.getByRole('button', { name: 'Create or update a draft pull request…' }).click();
@@ -118,7 +119,7 @@ for(const kind of ['incoming','version','metadata'] as const)test(`selected ${ki
 for(const mode of ['empty','error'] as const)test(`repository picker ${mode} state has accessible refresh and URL fallback at 200 percent`,async({page})=>{
     await page.goto(`/tests/browser/github.html?repository-list=${mode}`);
     for(let i=0;i<5;i++)await page.keyboard.press(process.platform==='darwin'?'Meta+=':'Control+=');
-    await page.getByRole('button',{name:'More actions'}).click(); await page.getByRole('button',{name:'GitHub actions…',exact:true}).click();
+    await openMore(page); await page.getByRole('button',{name:'GitHub actions…',exact:true}).click();
     const dialog=page.getByRole('dialog',{name:'GitHub projects',exact:true});
     for(const name of ['Connect GitHub…','Check sign-in','Use this GitHub account…'])await dialog.getByRole('button',{name,exact:true}).click();
     const load=dialog.getByRole('button',{name:'Load repositories',exact:true});

@@ -16,7 +16,7 @@ function fixture() {
   view.focus();
   cleanup.push(() => {view.destroy();chrome.destroy();});
   const type = (event = 'input.type') => view.dispatch({changes:{from:0,insert:'x'},annotations:Transaction.userEvent.of(event)});
-  const collapsed = () => chrome.element.classList.contains('is-typing');
+  const collapsed = () => root.classList.contains('writing-only');
   return {root,pane,controls,tab,chrome,view,type,collapsed,canHide};
 }
 describe('writing input classification', () => {
@@ -37,10 +37,10 @@ describe('writing input classification', () => {
   });
 });
 describe('typing chrome lifecycle', () => {
-  it('preserves the writer and selection through repeated conceal/reveal and makes controls inert', () => {
+  it('preserves the writer and selection through repeated conceal/reveal without touching the page', () => {
     const f=fixture();
     for(let n=0;n<3;n++){
-      f.type();expect(f.collapsed()).toBe(true);expect(f.controls.parentElement!.inert).toBe(true);
+      f.type();expect(f.collapsed()).toBe(true);
       const selection=f.view.state.selection,text=f.view.state.doc.toString();
       f.view.contentDOM.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
       expect(f.collapsed()).toBe(false);expect(f.view.state.selection).toBe(selection);expect(f.view.state.doc.toString()).toBe(text);expect(f.view.hasFocus).toBe(true);
@@ -62,17 +62,18 @@ describe('typing chrome lifecycle', () => {
     f.view.contentDOM.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,isComposing:true}));expect(f.collapsed()).toBe(true);
     f.chrome.reveal();f.view.contentDOM.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));f.type('input.type.compose');expect(f.collapsed()).toBe(false);
   });
-  it('reveals on keyboard traversal, outside focus, explicit restore, and reset', () => {
+  it('reveals on keyboard traversal, outside focus, a moving pointer, and reset', () => {
     const f=fixture();f.type();f.view.contentDOM.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',shiftKey:true,bubbles:true}));expect(f.collapsed()).toBe(false);
     f.type();const chat=document.createElement('textarea');f.root.append(chat);chat.focus();expect(f.collapsed()).toBe(false);
-    f.view.focus();f.type();const restore=f.chrome.element.querySelector<HTMLButtonElement>('.typing-chrome-reveal')!;restore.focus();restore.click();expect(f.collapsed()).toBe(false);expect(document.activeElement).toBe(f.tab);
+    const at=(x:number)=>document.dispatchEvent(new MouseEvent('mousemove',{screenX:x,screenY:5}));
+    f.view.focus();f.type();at(10);at(10);expect(f.collapsed()).toBe(true);at(11);expect(f.collapsed()).toBe(false);
     f.view.focus();f.type();f.chrome.reveal();expect(f.collapsed()).toBe(false);
   });
   it('clears an interrupted composition when a document is remounted', () => {
     const f=fixture();f.view.contentDOM.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));f.type('input.type.compose');expect(f.collapsed()).toBe(false);
     f.chrome.reveal();f.type();expect(f.collapsed()).toBe(true);
   });
-  it('disposes listeners without leaving controls inert', () => {
-    const f=fixture();f.type();f.chrome.destroy();expect(f.controls.parentElement!.inert).toBe(false);f.type();expect(f.collapsed()).toBe(false);
+  it('disposes listeners without leaving controls hidden', () => {
+    const f=fixture();f.type();f.chrome.destroy();expect(f.collapsed()).toBe(false);f.type();expect(f.collapsed()).toBe(false);
   });
 });

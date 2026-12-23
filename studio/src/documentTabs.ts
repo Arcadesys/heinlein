@@ -1,15 +1,10 @@
-import {actionMenu} from './actionMenu';
 import type {Chapter} from './localCore';
 /** Session-only navigation identities. Inactive tabs never contain writing buffers. */
 /** kind 'thread' is a Heinlein chat or review shown full screen; its path is `thread:<id>` and never a file. */
 export interface DocumentTab {id:string;path:string;kind:'source'|'assembled'|'thread';title?:string;threadId?:string;threadKind?:'conversation'|'review';sceneId?:string;chapter?:Chapter;unavailable?:boolean;position?:{hash:string;anchor:number;head:number;scrollTop:number;readingScrollTop?:number}}
 export type TabTarget=Omit<DocumentTab,'id'>;
 let nextId=0;
-export function createDocumentTabs(hooks:{open(tab:DocumentTab):Promise<unknown>;close(tab:DocumentTab):Promise<unknown>;read(tab:DocumentTab):void}){
- let editorActions:HTMLElement|null=null;
- let currentActions:ReturnType<typeof actionMenu>|null=null;
- const compactMedia=window.matchMedia?.('(max-width:760px), (max-height:600px)');
- const resize=()=>render();compactMedia?.addEventListener?.('change',resize);
+export function createDocumentTabs(hooks:{open(tab:DocumentTab):Promise<unknown>;close(tab:DocumentTab):Promise<unknown>;read(tab:DocumentTab):void;/** Where Details and Read beside live, for their dialogs and for focus afterwards. */menu?:()=>{root:HTMLElement;button:HTMLElement}|undefined;/** Focus target while a single document shows no tabs. */focusWriting?():void}){
  let dismissPopup:(()=>void)|null=null;
  let entries:DocumentTab[]=[];let activeId:string|undefined;let blocked=false;
  const element=document.createElement('nav');element.className='document-tabs';element.setAttribute('aria-label','Open documents');
@@ -42,12 +37,15 @@ export function createDocumentTabs(hooks:{open(tab:DocumentTab):Promise<unknown>
  function popup(title:string,opener:HTMLButtonElement,fill:(body:HTMLElement,close:()=>void)=>void){
   const dialog=document.createElement('dialog');dialog.className='appearance-dialog workspace-actions-dialog';dialog.setAttribute('aria-label',title);const heading=document.createElement('h2');heading.textContent=title;
   const done=document.createElement('button');done.type='button';done.textContent='Return to writing';const body=document.createElement('div');body.className='workspace-action-controls';
-  const close=()=>{dismissPopup=null;if(dialog.open&&typeof dialog.close==='function')dialog.close();dialog.remove();const target=opener.closest('[hidden]')?currentActions?.button:opener;if(target?.isConnected)target.focus({preventScroll:true});};dismissPopup=close;done.addEventListener('click',close);dialog.addEventListener('cancel',event=>{event.preventDefault();close();});fill(body,close);dialog.append(heading,done,body);element.append(dialog);if(dialog.showModal)dialog.showModal();else dialog.setAttribute('open','');done.focus();
+  const close=()=>{dismissPopup=null;if(dialog.open&&typeof dialog.close==='function')dialog.close();dialog.remove();const target=opener.closest('[hidden]')?hooks.menu?.()?.button:opener;if(target?.isConnected)target.focus({preventScroll:true});};dismissPopup=close;done.addEventListener('click',close);dialog.addEventListener('cancel',event=>{event.preventDefault();close();});fill(body,close);dialog.append(heading,done,body);(hooks.menu?.()?.root??document.body).append(dialog);if(dialog.showModal)dialog.showModal();else dialog.setAttribute('open','');done.focus();
  }
+ const details=document.createElement('button');details.type='button';details.textContent='Details';details.setAttribute('aria-label','Document details');details.addEventListener('click',()=>popup('Document details',details,(body,done)=>{for(const tab of entries){const entry=document.createElement('details'),summary=document.createElement('summary'),path=document.createElement('p');summary.textContent=label(tab);path.textContent=tab.path;path.className='document-full-path';entry.append(summary,path);if(tab.unavailable){const reason=document.createElement('p');reason.textContent='Unavailable. Close this document to remove its navigation identity.';entry.append(reason);}const remove=document.createElement('button');remove.type='button';remove.textContent='Close this document';remove.setAttribute('aria-label',`Close document ${accessibleLabel(tab)}`);remove.addEventListener('click',()=>{done();void hooks.close(tab);});entry.append(remove);body.append(entry);}}));
+ const read=document.createElement('button');read.type='button';read.textContent='Read beside…';read.setAttribute('aria-label','Read beside…');read.addEventListener('click',()=>popup('Read beside',read,(body,done)=>{for(const tab of entries){const choice=document.createElement('button');choice.type='button';choice.textContent=label(tab);choice.setAttribute('aria-label',`${tab.kind==='assembled'?'Assembled: ':'Read beside active document: '}${tab.title?.trim() || tab.chapter?.title?.trim() ? label(tab) : tab.path}`);choice.disabled=tab.kind!=='source'||!!tab.unavailable;choice.addEventListener('click',()=>{done();hooks.read(tab);});body.append(choice);if(choice.disabled){const p=document.createElement('p');p.textContent=tab.kind==='thread'?'Heinlein threads cannot be read beside a scene.':tab.kind==='assembled'?'Assembled documents cannot be a saved-source reference. Choose a source file.':'This source is unavailable.';body.append(p);}}}));
  function render(){
-  dismissPopup?.();currentActions?.destroy();
+  dismissPopup?.();
   const focused=(document.activeElement as HTMLElement|null)?.dataset.tabFocus;const oldScroll=element.querySelector('.document-tab-area')?.scrollLeft??0;
-  element.replaceChildren();element.hidden=!entries.length;
+  element.replaceChildren();// One open document needs no tab: its title is already in the top bar.
+  element.hidden=entries.length<2;
   const area=document.createElement('div');area.className='document-tab-area';
   // Share grid columns so each close button sits beside its tab, outside the tablist.
   const strip=document.createElement('div');strip.className='document-tab-strip';strip.style.setProperty('--tab-count',String(entries.length));
@@ -66,17 +64,13 @@ export function createDocumentTabs(hooks:{open(tab:DocumentTab):Promise<unknown>
     if(entries.includes(tab)&&document.activeElement===document.body)[...closes.querySelectorAll<HTMLButtonElement>('button')].find(control=>control.dataset.tabFocus===`close-${tab.id}`)?.focus({preventScroll:true});
    });closes.append(close);
   }
-  strip.append(list,closes);area.append(strip);const actions=document.createElement('div');actions.className='document-tab-actions';actions.setAttribute('role','group');actions.setAttribute('aria-label','Document actions');
-  const details=document.createElement('button');details.type='button';details.textContent='Details';details.setAttribute('aria-label','Document details');details.dataset.tabFocus='details';details.disabled=blocked;details.addEventListener('click',()=>popup('Document details',details,(body,done)=>{for(const tab of entries){const entry=document.createElement('details'),summary=document.createElement('summary'),path=document.createElement('p');summary.textContent=label(tab);path.textContent=tab.path;path.className='document-full-path';entry.append(summary,path);if(tab.unavailable){const reason=document.createElement('p');reason.textContent='Unavailable. Close this document to remove its navigation identity.';entry.append(reason);}const remove=document.createElement('button');remove.type='button';remove.textContent='Close this document';remove.setAttribute('aria-label',`Close document ${accessibleLabel(tab)}`);remove.addEventListener('click',()=>{done();void hooks.close(tab);});entry.append(remove);body.append(entry);}}));
-  const read=document.createElement('button');read.type='button';read.textContent='Read beside…';read.setAttribute('aria-label','Read beside…');read.dataset.tabFocus='read-beside';read.disabled=blocked;read.addEventListener('click',()=>popup('Read beside',read,(body,done)=>{for(const tab of entries){const choice=document.createElement('button');choice.type='button';choice.textContent=label(tab);choice.setAttribute('aria-label',`${tab.kind==='assembled'?'Assembled: ':'Read beside active document: '}${tab.title?.trim() || tab.chapter?.title?.trim() ? label(tab) : tab.path}`);choice.disabled=tab.kind!=='source'||!!tab.unavailable;choice.addEventListener('click',()=>{done();hooks.read(tab);});body.append(choice);if(choice.disabled){const p=document.createElement('p');p.textContent=tab.kind==='thread'?'Heinlein threads cannot be read beside a scene.':tab.kind==='assembled'?'Assembled documents cannot be a saved-source reference. Choose a source file.':'This source is unavailable.';body.append(p);}}}));
-  const secondary=[details,read,...(editorActions?[editorActions]:[])];
-  currentActions=actionMenu('Document actions',secondary,element);currentActions.button.textContent=compactMedia?.matches?'Actions':'Document actions';currentActions.button.setAttribute('aria-label','Document actions');currentActions.button.dataset.tabFocus='documents';currentActions.button.disabled=blocked;
-  element.classList.toggle('tabs-compact',!!compactMedia?.matches);actions.append(currentActions.button);element.append(area,actions,currentActions.storage);area.scrollLeft=oldScroll;
-  if(focused){const target=[...element.querySelectorAll<HTMLElement>('[data-tab-focus]')].find(e=>e.dataset.tabFocus===focused);(target?.closest('[hidden]')?currentActions.button:target)?.focus({preventScroll:true});}
+  strip.append(list,closes);area.append(strip);
+  element.append(area);area.scrollLeft=oldScroll;details.disabled=read.disabled=blocked||!entries.length;
+  if(focused){const target=[...element.querySelectorAll<HTMLElement>('[data-tab-focus]')].find(e=>e.dataset.tabFocus===focused);target?.focus({preventScroll:true});}
  }
  function ensure(target:TabTarget){let tab=entries.find(t=>same(t,target));if(!tab){tab={...target,id:`document-tab-${++nextId}`};entries.push(tab);}else Object.assign(tab,target,{unavailable:false});return tab;}
  async function activate(tab:DocumentTab){if(!blocked&&!tab.unavailable&&entries.includes(tab))await hooks.open(tab);}
- return {element,setEditorActions(button:HTMLElement|null){editorActions=button;render();},destroy(){compactMedia?.removeEventListener?.('change',resize);dismissPopup?.();currentActions?.destroy();entries=[];element.replaceChildren();},items:()=>entries.slice(),active:()=>entries.find(t=>t.id===activeId),activate,
+ return {element,/** Shown in the More menu, under This scene. */actions:{details,read},destroy(){dismissPopup?.();entries=[];element.replaceChildren();},items:()=>entries.slice(),active:()=>entries.find(t=>t.id===activeId),activate,
   register(target:TabTarget){const tab=ensure(target);render();return tab;},
   mount(target:TabTarget){const tab=ensure(target);activeId=tab.id;render();return tab;},
   remove(tab:DocumentTab){entries=entries.filter(t=>t!==tab);if(activeId===tab.id)activeId=undefined;render();},
@@ -88,7 +82,7 @@ export function createDocumentTabs(hooks:{open(tab:DocumentTab):Promise<unknown>
   /** A new chat gets its saved thread id and title once its first message is kept. */
   updateThread(tab:DocumentTab,threadId:string,title:string){if(!entries.includes(tab))return;tab.threadId=threadId;tab.path=`thread:${threadId}`;tab.title=title;render();},
   threadIds:()=>new Set(entries.filter(t=>t.kind==='thread'&&t.threadId).map(t=>t.threadId!)),
-  focus(){element.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus({preventScroll:true});},
+  focus(){if(element.hidden&&hooks.focusWriting){hooks.focusWriting();return;}element.querySelector<HTMLButtonElement>('[aria-selected=true]')?.focus({preventScroll:true});},
   reconcile(scenes:readonly {id:string;path:string;title?:string}[]){for(const tab of entries){if(tab.kind==='assembled'&&tab.chapter){tab.unavailable=true;tab.position=undefined;continue;}if(!tab.sceneId)continue;const found=scenes.find(s=>s.id===tab.sceneId);if(found){if(tab.path!==found.path)tab.position=undefined;tab.path=found.path;tab.title=found.title;tab.unavailable=false;}else{tab.unavailable=true;tab.position=undefined;}}render();},
   setBlocked(value:boolean){blocked=value;render();},
   clear(){entries=[];activeId=undefined;blocked=false;render();}

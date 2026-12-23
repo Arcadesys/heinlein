@@ -1,4 +1,4 @@
-import {openHeinleinReview} from './heinlein';
+import {openHeinleinReview,openMore} from './heinlein';
 import {test,expect,type Page} from '@playwright/test'; import AxeBuilder from '@axe-core/playwright';
 async function openDrawer(page:Page){const toggle=page.getByRole('button',{name:'Navigation',exact:true}); if(await toggle.isVisible()) await toggle.click(); await expect(page.locator('.tree-project')).toBeVisible(); await expect(page.locator('#navigation-drawer')).toHaveAttribute('aria-hidden','false');}
 async function projectAction(page:Page,name:string){await page.locator('summary[aria-label="Project actions"]').click(); await page.getByRole('group',{name:'Project actions'}).getByRole('button',{name,exact:true}).click();}
@@ -27,7 +27,7 @@ test('full app navigates the project tree and editor',{tag:'@smoke'},async({page
  await page.getByRole('button',{name:'First scene',exact:true}).click();
  await expect(page.getByRole('textbox',{name:'Markdown editor'})).toBeVisible();
  await expect(page.locator('.preview .path')).toBeHidden();
- if((await page.viewportSize())!.width<=1000){await page.getByRole('button',{name:'Document actions',exact:true}).click();await page.getByRole('button',{name:'Editing actions',exact:true}).click();await page.getByRole('button',{name:'Back to scenes'}).click(); await expect(page.getByRole('button',{name:'First scene',exact:true})).toBeVisible();}
+ if((await page.viewportSize())!.width<=1000){await openMore(page);await page.getByRole('button',{name:'Back to scenes'}).click(); await expect(page.getByRole('button',{name:'First scene',exact:true})).toBeVisible();}
  await expect(page.getByRole('button',{name:'First scene',exact:true})).toHaveAttribute('aria-current','true');
  expect((await new AxeBuilder({page}).include('.workspace').analyze()).violations).toEqual([]);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);
@@ -77,7 +77,7 @@ test('library review picker separates context and target without sending',async(
 });
 test('library reflows with enlarged text and retains a visible focus indicator',async({page})=>{
  await page.goto('/tests/browser/library-app.html');
- await page.getByRole('button',{name:'More actions'}).click(); await page.getByRole('button',{name:/^Appearance/}).click(); await page.getByRole('button',{name:'High contrast',exact:true}).click(); await page.keyboard.press('Escape');
+ await openMore(page); await page.getByRole('button',{name:/^Appearance/}).click(); await page.getByRole('button',{name:'High contrast',exact:true}).click(); await page.keyboard.press('Escape');
  await expect(page.locator('html')).toHaveAttribute('data-theme','contrast'); await page.evaluate(()=>{document.documentElement.style.fontSize='200%';});
  await openDrawer(page);
  const group=page.getByRole('button',{name:'Group',exact:true}); await group.focus();

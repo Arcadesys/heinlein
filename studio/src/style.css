@@ -1005,17 +1005,15 @@ dialog { color: var(--fg); }
 .document-workspace .document-tabs [role=tablist],.document-tab-closes { display:grid; grid-template-columns:subgrid; grid-column:1 / -1; grid-row:1; gap:0; width:auto; max-width:none; pointer-events:none; }
 .document-workspace .document-tabs [role=tab] { display:block; width:auto; white-space:nowrap; min-block-size:48px; font-size:1rem; padding:4px 12px; border-start-end-radius:0; border-end-end-radius:0; pointer-events:auto; }
 .document-workspace .document-tab-close { min-inline-size:48px; min-block-size:48px; margin-inline-end:6px; padding:0; font-size:1.5rem; line-height:1; text-align:center; border-start-start-radius:0; border-end-start-radius:0; pointer-events:auto; }
-.document-tab-actions { display:flex; flex:0 0 auto; flex-wrap:wrap; gap:4px; max-inline-size:100%; }
-.document-workspace .document-tab-actions button { min-block-size:48px; font-size:1rem; padding:4px 12px; }
 .document-workspace .document-reading-panes { flex:1; min-block-size:0; display:grid; grid-template-rows:minmax(0,1fr); align-items:stretch; overflow:hidden; }
 .document-workspace .active-document-pane,.document-workspace .reference-pane { height:100%; min-block-size:0; max-block-size:none !important; overflow:auto; scroll-padding:4px; padding:8px; }
 .document-workspace .active-document-pane .page { max-width:var(--measure); margin:auto; padding:0 !important; }
 .document-workspace .page > :is(.eyebrow,.page-title,.page-meta) { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
-.document-workspace .editor-toolbar { margin:0 0 6px; gap:4px; align-items:center; }
-.document-workspace .editor-toolbar > button,.document-workspace .editor-toolbar .md-view-toggle button { min-block-size:48px; font-size:1rem; padding:4px 10px; }
-.document-workspace .editor-toolbar .md-view-toggle { flex-basis:auto; margin:0; gap:4px; }
+.studio .document-command-bar .editor-toolbar { margin:0 0 6px; gap:4px; align-items:center; }
+.studio .document-command-bar .editor-toolbar > button,.studio .document-command-bar .editor-toolbar .md-view-toggle button { min-block-size:48px; font-size:1rem; padding:4px 10px; }
+.studio .document-command-bar .editor-toolbar .md-view-toggle { flex-basis:auto; margin:0; gap:4px; }
 /* Menu buttons in the toolbar keep a visible edge, like Details, Close and Read beside, so they read as controls. */
-.document-workspace .editor-toolbar > button:not([aria-controls="drafting-questions"]) { border-color:var(--border-strong); }
+.studio .document-command-bar .editor-toolbar > button:not([aria-controls="drafting-questions"]) { border-color:var(--border-strong); }
 .document-workspace .reference-source { max-block-size:none; overflow:visible; }
 .workspace-actions-dialog { box-sizing:border-box; width:min(42rem,calc(100vw - 16px)); max-width:calc(100vw - 16px); max-height:calc(100dvh - 16px); padding:clamp(12px,2vw,24px); }
 .workspace-actions-dialog :is(button,summary,input,select) { min-block-size:48px; font-size:1rem; }
@@ -1049,21 +1047,15 @@ dialog { color: var(--fg); }
 .navigation-modal :is(button,summary) { min-block-size:48px; }
 .studio:not(.standalone-writing):has(.document-workspace) > .status-pill .project-switcher { max-width:min(14rem,30vw); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .studio:not(.standalone-writing):has(.document-workspace) > .status-pill.chrome,.studio:not(.standalone-writing):has(.document-workspace) > .status-pill.chrome > * { opacity:1; }
-.document-workspace .editor-toolbar .document-role { display:inline; font:inherit; color:inherit; }
+.studio .document-command-bar .editor-toolbar .document-role { display:inline; font:inherit; color:inherit; }
 .document-command-bar { flex:none; padding:4px 8px; }
 .document-command-bar .editor-toolbar { margin:0; }
 .document-workspace .active-document-pane { padding:4px; }
 .document-workspace .page > .page-meta { position:static; width:auto; height:auto; clip-path:none; white-space:normal; margin:0; }
 .document-workspace .page-meta > .path { display:none; }
 .document-workspace .page-meta:empty { display:none; }
-.document-workspace .document-tabs.tabs-compact { flex-wrap:nowrap; align-items:center; }
-.document-workspace .tabs-compact .document-tab-area { flex:1 1 auto; }
-.document-workspace .tabs-compact .document-tab-actions { flex:none; }
-.document-workspace .tabs-compact .document-tab-actions > button { min-block-size:48px; padding:4px 10px; font-size:1rem; }
 .header-project-context { display:inline-block; max-inline-size:50vw; overflow:hidden; text-overflow:ellipsis; vertical-align:bottom; }
 @media(max-width:480px) {
- .document-workspace .document-tabs.tabs-compact { flex-wrap:wrap; }
- .document-workspace .tabs-compact .document-tab-area { flex-basis:100%; }
  .studio:not(.standalone-writing):has(.document-workspace) > .status-pill { justify-content:space-between; }
 }
 @media(max-width:1000px) {
@@ -1207,17 +1199,15 @@ body:has(.question-panel-integrated) .selection-ask-action, body:has(.question-p
 }
 /* Enlarged controls retain their own scroll area so the manuscript stays readable. */
 @media (max-width:600px) {
-  .document-workspace .document-command-bar { max-block-size:max(4rem,12vh); overflow:auto; }
-  .document-workspace:has(.reference-pane:not([hidden])):has(.active-document-pane:focus-within) .typing-chrome-content > .split-reading-offer,
-  .document-workspace:has(.reference-pane:focus-within) .typing-chrome-content > .split-reading-offer { display:none; }
+  .document-workspace:has(.reference-pane:not([hidden])):has(.active-document-pane:focus-within) .typing-chrome > .split-reading-offer,
+  .document-workspace:has(.reference-pane:focus-within) .typing-chrome > .split-reading-offer { display:none; }
 }
 
 /* Activity/count text must not wrap the editor toolbar and move the manuscript. */
 .document-command-bar button[aria-controls="drafting-questions"] {flex:0 0 12ch;inline-size:12ch;max-inline-size:12ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 /* Very large text: one row of tools wherever it fits, so most of the window stays writing. */
-:root:is([data-zoom="175"],[data-zoom="200"],[data-zoom="250"],[data-zoom="300"]) .document-workspace .document-command-bar button { padding-inline:.25em; }
-:root:is([data-zoom="175"],[data-zoom="200"],[data-zoom="250"],[data-zoom="300"]) .document-workspace .document-command-bar button[aria-controls="drafting-questions"] { flex-basis:6.5em; inline-size:6.5em; max-inline-size:6.5em; }
-:root:is([data-zoom="175"],[data-zoom="200"],[data-zoom="250"],[data-zoom="300"]) .document-workspace .document-command-bar .annotation-tools button { gap:.25em; padding-inline:.25em; }
+:root:is([data-zoom="175"],[data-zoom="200"],[data-zoom="250"],[data-zoom="300"]) .studio .document-command-bar button { padding-inline:.25em; }
+:root:is([data-zoom="175"],[data-zoom="200"],[data-zoom="250"],[data-zoom="300"]) .studio .document-command-bar button[aria-controls="drafting-questions"] { flex-basis:6.5em; inline-size:6.5em; max-inline-size:6.5em; }
 
 /* A fixed update notice preserves manuscript width, line wraps and focus. */
 .update-notice { position:fixed; right:.75rem; bottom:.75rem; z-index:12; max-width:calc(100vw - 1.5rem); }
@@ -1295,18 +1285,13 @@ body:has(.question-panel-integrated) .selection-ask-action, body:has(.question-p
 }
 .revisions-dialog > input[hidden] { display:none; }
 
-/* Only document tabs/tools retreat. The project header and save/error notices
-   stay visible; a full-size restore target never overlaps the manuscript. */
-.typing-chrome { position:relative; flex:none; display:grid; grid-template-rows:1fr; min-block-size:48px; transition:grid-template-rows 160ms ease-out; }
-.typing-chrome-clip { grid-area:1 / 1; min-block-size:0; overflow:hidden; }
-.typing-chrome-content { transform:translateY(0); opacity:1; transition:transform 160ms ease-out,opacity 120ms ease-out; }
-.typing-chrome.is-typing { grid-template-rows:0fr; }
-.typing-chrome.is-typing .typing-chrome-content { transform:translateY(-100%); opacity:0; visibility:hidden; transition:transform 160ms ease-out,opacity 120ms ease-out,visibility 0s linear 160ms; }
-.typing-chrome-reveal { grid-area:1 / 1; align-self:stretch; justify-self:start; position:relative; margin-inline:4px; max-inline-size:min(calc(100% - 8px),calc(100vw - 8px)); min-block-size:auto; padding:4px 12px; font-size:1rem; line-height:max(38px,1.55em); background:var(--bg); color:var(--fg); }
-.typing-chrome-reveal[hidden] { display:none; }
-@media(prefers-reduced-motion:reduce) {
- .typing-chrome,.typing-chrome-content,.typing-chrome.is-typing .typing-chrome-content { transition:none; }
-}
+/* While words are being typed the page is all there is. Everything keeps its space, so the
+   text never moves. A save problem still shows, because the writer has to know. */
+.typing-chrome { position:relative; flex:none; }
+.studio > .status-pill,.typing-chrome { transition:opacity .16s ease,visibility 0s; }
+.studio.writing-only > .status-pill:not(:has(> .pill-save[data-state="error"])),
+.studio.writing-only .typing-chrome { opacity:0 !important; visibility:hidden; transition:opacity .16s ease,visibility 0s .16s; }
+@media(prefers-reduced-motion:reduce) { .studio > .status-pill,.typing-chrome { transition:none !important; } }
 
 .mcp-access-panel { width:min(38rem,calc(100vw - 24px)); }
 .mcp-access-panel button, .project-connection-entry { min-height:max(48px,3rem); }
@@ -1334,16 +1319,14 @@ body:has(.question-panel-integrated) .selection-ask-action, body:has(.question-p
 .document-workspace .document-tabs [role="tab"] { border:var(--control-edge-width) solid transparent; border-radius:var(--control-radius); background:transparent; box-shadow:none; outline:none; font-weight:500; }
 .document-workspace .document-tabs [role="tab"][aria-selected="true"] { outline:none; background:var(--control-bg); font-weight:700; box-shadow:inset 0 -3px 0 var(--accent); }
 .document-workspace .document-tab-close { min-inline-size:5.5ch; padding:4px 10px; font-size:1rem; font-weight:600; border:var(--control-edge-width) solid var(--control-edge); border-radius:var(--control-radius); background:var(--control-bg); box-shadow:var(--control-lip); }
-.document-workspace .document-tab-actions > button { border:var(--control-edge-width) solid var(--control-edge); border-radius:var(--control-radius); background:var(--control-bg); box-shadow:var(--control-lip); font-weight:600; }
-.document-workspace .editor-toolbar { gap:.75rem; }
-.document-workspace .editor-toolbar .md-view-toggle { gap:2px; border:var(--control-edge-width) solid var(--control-edge); border-radius:var(--control-radius); padding:2px; background:var(--bg); }
-.document-workspace .editor-toolbar .md-view-toggle button { border:0; border-radius:calc(var(--control-radius) - 3px); background:transparent; box-shadow:none; font-weight:500; }
-.document-workspace .editor-toolbar .md-view-toggle button[aria-pressed="true"] { background:var(--control-bg); font-weight:700; box-shadow:inset 0 -3px 0 var(--accent); }
-.document-workspace .editor-toolbar button[aria-controls="drafting-questions"] { border:var(--control-edge-width) solid var(--control-edge); border-radius:var(--control-radius); background:var(--control-bg); box-shadow:var(--control-lip); color:var(--fg); min-block-size:48px; flex:0 0 18ch; inline-size:18ch; max-inline-size:18ch; font-weight:600; }
-.document-workspace :is(.document-tabs button,.editor-toolbar button):hover:not(:disabled) { background:var(--control-bg-hover); border-color:var(--accent); }
+.studio .document-command-bar .editor-toolbar { gap:.75rem; }
+.studio .document-command-bar .editor-toolbar .md-view-toggle { gap:2px; border:var(--control-edge-width) solid var(--control-edge); border-radius:var(--control-radius); padding:2px; background:var(--bg); }
+.studio .document-command-bar .editor-toolbar .md-view-toggle button { border:0; border-radius:calc(var(--control-radius) - 3px); background:transparent; box-shadow:none; font-weight:500; }
+.studio .document-command-bar .editor-toolbar .md-view-toggle button[aria-pressed="true"] { background:var(--control-bg); font-weight:700; box-shadow:inset 0 -3px 0 var(--accent); }
+.studio .document-command-bar .editor-toolbar button[aria-controls="drafting-questions"] { border:var(--control-edge-width) solid var(--control-edge); border-radius:var(--control-radius); background:var(--control-bg); box-shadow:var(--control-lip); color:var(--fg); min-block-size:48px; flex:0 0 18ch; inline-size:18ch; max-inline-size:18ch; font-weight:600; }
+.studio :is(.document-tabs button,.document-command-bar .editor-toolbar button):hover:not(:disabled) { background:var(--control-bg-hover); border-color:var(--accent); }
 .document-workspace .document-tabs [role="tab"]:hover:not([aria-selected="true"]) { border-color:transparent; }
-.document-workspace .editor-toolbar .md-view-toggle button:hover:not(:disabled) { border-color:transparent; }
-.document-workspace :is(.document-tabs button,.editor-toolbar button):focus-visible { outline:3px solid var(--fg); outline-offset:2px; }
+.studio :is(.document-tabs button,.document-command-bar .editor-toolbar button):focus-visible { outline:3px solid var(--fg); outline-offset:2px; }
 
 .document-workspace .document-tabs [role="tab"]:focus-visible { outline:3px solid var(--fg); outline-offset:-3px; }
 
@@ -1429,12 +1412,9 @@ body:has(.question-panel-integrated) .selection-ask-action, body:has(.question-p
 .note-dialog .dialog-actions :is(.note-done:not(:has(+ .note-delete)), .note-delete) { margin-right: auto; }
 .note-dialog .dialog-actions .note-delete { border-color: var(--redpen); color: var(--redpen); }
 
-/* Pencil, Sticky, X: one group, always shown beside Source / Reading. Each has a
-   shape and a word, so none depends on colour. */
+/* Sticky and X out: each has a shape and a word, so neither depends on colour. */
 .annotation-icon { flex: none; width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
 .annotation-icon-x { stroke: var(--redpen); stroke-width: 3.5; }
-.annotation-tools { display: flex; gap: 4px; }
-.document-workspace .editor-toolbar .annotation-tools button { display: inline-flex; align-items: center; gap: .5rem; min-block-size: 48px; padding: 4px 12px; font-size: 1rem; color: var(--fg); }
 
 /* Action box beside highlighted text. Large, high-contrast text; each shortcut
    is printed, never shown by colour alone. Fixed-position, so text never reflows. */
@@ -1475,12 +1455,11 @@ button:hover { background: var(--surface-hover); }
 .pill-bar { height: .375rem; }
 
 /* ---------- Slide away while typing ----------
-   With "Slide menus away while typing" on (data-fade-chrome), the first keystroke slides the
-   scene list out to the left and clears the top bar down to the project name, save state and
-   goal. Moving the pointer, Tab, Escape or a command shortcut brings everything back (a resting pointer does not hold menus open). The prose never
-   moves: the space stays reserved. */
+   With "Hide everything but the words while typing" on (data-fade-chrome), the first keystroke slides the
+   scene list out to the left. The top bar goes with it (see .writing-only). Moving the pointer,
+   Tab, Escape or a command shortcut brings everything back. The prose never moves: the space
+   stays reserved. */
 .studio > .status-pill > *, .studio .navigator, .corner-actions { transition: opacity .2s ease, transform .2s ease, visibility 0s; }
-:root[data-fade-chrome] .studio.typing > .status-pill.chrome:not(:focus-within) > :not(.project-switcher):not(.pill-save):not(.pill-goal):not(.word-count-entry) { opacity: 0; transform: translateY(-.75rem); }
 :root[data-fade-chrome] .studio.typing .navigator:not(:focus-within) { opacity: 0; transform: translateX(-1.5rem); visibility: hidden; transition: opacity .2s ease, transform .2s ease, visibility 0s .2s; }
 :root[data-fade-chrome] .studio.typing .corner-actions:not(:focus-within) { opacity: 0; transform: translateY(.75rem); }
 @media (prefers-reduced-motion: reduce) {
@@ -1554,3 +1533,46 @@ button[aria-pressed="true"] { border-color: var(--accent); color: var(--fg); box
 .segmented button:hover:not(:disabled), .zoom button:hover:not(:disabled) { background: var(--control-bg-hover); color: var(--fg); }
 .segmented button[aria-pressed="true"], .revisions-dialog .revision-filters button[aria-pressed="true"] { background: var(--control-bg); color: var(--fg); font-weight: 700; box-shadow: inset 0 -3px 0 var(--accent); }
 .zoom button + button { border-left: var(--control-edge-width) solid var(--control-edge); }
+
+/* ---------- One bar, one menu (Dec 23 2026) ----------
+   The bar holds what is needed on any page: Navigation, where you are, Reading, Heinlein, More.
+   Tabs appear with a second document; Changes to decide appears with something to decide. */
+.studio:not(.standalone-writing):has(.document-workspace) > .status-pill { gap:4px 8px; justify-content:flex-start; }
+.studio > .status-pill > .pill-title { flex:1 1 0; min-inline-size:5ch; margin-inline-start:auto; text-align:end; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:1rem; font-weight:700; color:var(--fg); }
+.studio > .status-pill > .pill-title[hidden] { display:none; }
+.studio:not(.standalone-writing):has(.document-workspace) > .status-pill > .pill-title + .pill-save { flex:1 1 0; inline-size:auto; min-inline-size:8ch; margin-inline-end:auto; font-weight:500; }
+.studio > .status-pill > .more-actions { margin-inline-start:auto; }
+.studio > .status-pill > .pill-title:not([hidden]) ~ .more-actions { margin-inline-start:0; }
+.studio > .status-pill > .document-command-bar { padding:0; }
+.studio > .status-pill > .document-command-bar:empty { display:none; }
+.studio .document-command-bar .editor-toolbar { flex-wrap:nowrap; gap:8px; margin:0; }
+.studio .document-command-bar .editor-toolbar .md-view-toggle { padding:0; border:0; background:transparent; }
+.studio .document-command-bar .editor-toolbar .md-view-toggle button { min-inline-size:6em; justify-content:center; text-align:center; border:var(--control-edge-width) solid var(--control-edge); border-radius:var(--control-radius); background:var(--control-bg); box-shadow:var(--control-lip); font-weight:600; }
+.studio .document-command-bar .editor-toolbar .md-view-toggle button[hidden] { display:none; }
+
+.studio .document-command-bar .editor-toolbar > .heinlein-launch { flex:0 0 auto !important; inline-size:8.5em !important; min-inline-size:0; max-inline-size:none !important; padding-inline:4px !important; white-space:nowrap; text-align:center; }
+.studio > .status-pill > .document-command-bar button,.studio > .status-pill > .more-actions,.studio > .status-pill > .navigation-toggle { min-block-size:48px; padding:4px 12px !important; font-size:1rem; line-height:1.5; margin:0; }
+/* A calm margin between the bar and the first line, as wide as the bar is tall. */
+@media (min-height:601px) { .document-workspace .document-reading-panes > .active-document-pane { padding-block-start:2rem; } }
+
+.workspace-actions-dialog:has(.more-group) { inline-size:min(64rem,calc(100vw - 16px)); margin-block-start:calc(3rem + 16px); margin-inline-end:8px; max-block-size:calc(100dvh - 3rem - 24px); border:3px solid var(--fg); padding:.75rem; }
+.workspace-actions-dialog[open]:has(.more-group) { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; align-content:start; }
+.workspace-actions-dialog:has(.more-group) > :is(h2,button) { margin:0 !important; padding-block:0; align-self:center; justify-self:start; font-size:1.125rem; }
+.workspace-actions-dialog:has(.more-group) > button { justify-self:end; font-size:1rem; }
+.workspace-actions-dialog:has(.more-group) > .workspace-action-controls { grid-column:1 / -1; }
+.workspace-action-controls:has(> .more-group) { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:.75rem; margin-top:4px; align-items:start; }
+.more-group[hidden],.more-group-rest[hidden] { display:none; }
+.more-group > h3 { margin:0 0 .5rem; font:700 1.125rem/1.3 var(--font-ui,var(--ui-fallback)); color:var(--fg); }
+.more-group-main { display:flex; flex-direction:column; gap:8px; }
+.more-group-main > button { inline-size:100%; max-inline-size:none; justify-content:flex-start; text-align:start; white-space:normal; padding:.4rem .8rem; }
+.more-group-main > button[hidden] { display:none; }
+.more-group-rest { margin-block-start:8px; }
+.more-group-rest > summary { display:list-item; padding:.6rem .4rem; font-weight:600; cursor:pointer; }
+.more-group-main > .project-switcher { display:block; margin:0; padding:.4rem .8rem !important; font-size:1rem; }
+.more-group-main > .project-switcher::after { display:none; }
+.more-group-main > .project-switcher::before { content:'Switch project: '; white-space:pre; }
+.more-group-main > .pill-goal::before { content:'Daily goal: '; white-space:pre; }
+.workspace-actions-dialog .more-group-main > button:not(:disabled) { border-color:var(--control-edge) !important; }
+.more-group-main > .pill-goal { border-color:var(--control-edge); font-size:1rem; font-weight:600; }
+.more-group-main > .pill-goal .pill-bar { display:none; }
+.more-group-main > .pill-goal .pill-mono { font:inherit; color:var(--fg); }

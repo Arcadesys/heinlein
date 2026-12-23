@@ -34,7 +34,7 @@ for(const reading of [false,true])test(`relaunch restores ${reading?'Reading':'S
   await page.reload();
   await expect(page).toHaveTitle('Heinlein project-first — synthetic local preview');
   await expect(page.locator('.pill-project')).toHaveText('Novel A');
-  await expect(page.getByRole('button',{name:reading?'Reading':'Source',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByRole('button',{name:reading?'Source':'Reading',exact:true})).toBeVisible();
   await expect.poll(()=>pane.evaluate(el=>Math.round(el.scrollTop))).toBe(reading?1700:900);
   await expect(page.locator(reading?'.active-document-pane .markdown-reader':'.markdown-editor .cm-content')).toBeFocused();
   expect(await page.evaluate(()=>(window as any).projectFixture.documents['local-a']['scene.md'])).toBe(bytes);

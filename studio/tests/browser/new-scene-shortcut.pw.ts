@@ -1,3 +1,4 @@
+import {openMore} from './heinlein';
 import {test, expect, type Page, type Locator} from '@playwright/test';
 const activate = async (target: Locator) => { await target.focus(); await target.page().keyboard.press('Enter'); };
 const editor = (page: Page) => page.getByRole('textbox', {name: 'Markdown editor', exact: true});
@@ -13,7 +14,7 @@ async function openScene(page: Page) {
 }
 for (const high of [false, true]) test(`explicit project New scene preserves writing and creates a sheet, contrast=${high}`, async ({page}) => {
   await openScene(page);
-  if(high){await page.getByRole('button',{name:'More actions'}).click();await page.getByRole('button',{name:/^Appearance/}).click();await page.getByRole('button',{name:'High contrast'}).click();await page.keyboard.press('Escape');await editor(page).focus();}
+  if(high){await openMore(page);await page.getByRole('button',{name:/^Appearance/}).click();await page.getByRole('button',{name:'High contrast'}).click();await page.keyboard.press('Escape');await editor(page).focus();}
   const before=await state(page),original=before.documents['local-a']['ms/arrival.md'];
   for(const chord of ['Control+n','Meta+n']){await newScene(page);const form=page.getByRole('dialog',{name:'New scene'});await expect(form).toBeVisible();await expect(form.getByLabel('Scene title')).toBeFocused();await page.keyboard.press(chord);expect(await page.evaluate(()=>{const e=new KeyboardEvent('keydown',{key:'n',ctrlKey:true,repeat:true,bubbles:true,cancelable:true});document.activeElement!.dispatchEvent(e);return e.defaultPrevented;})).toBe(true);await expect(page.getByRole('dialog',{name:'New scene'})).toHaveCount(1);expect(content(await state(page))).toBe(content(before));await activate(form.getByRole('button',{name:'Cancel'}));await expect(editor(page)).toBeFocused();}
   await page.evaluate(()=>(window as any).projectFixture.setFailSave(true));await page.keyboard.insertText('Kept — ');await newScene(page);let form=page.getByRole('dialog',{name:'New scene'});await activate(form.getByRole('button',{name:'Create scene'}));await expect(editor(page)).toContainText('Kept — ');expect(content(await state(page))).toBe(content(before));
