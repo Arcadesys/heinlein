@@ -251,3 +251,9 @@
 .heinlein-scope-text strong { font-size: 1.0625rem; }
 .heinlein-scope-detail { font-size: .9375rem; color: var(--fg-muted); }
 .heinlein-send-row .heinlein-send-label { font-weight: 700; }
+
+/* Nothing that must be read is under 16px, and the line about what is sent is full-strength (Dec 23 2026 review). */
+.heinlein-shortcut { font-size: 1rem; }
+.heinlein-composer .heinlein-send-note { font-size: 1rem; color: var(--fg); }
+.heinlein-send-note > details[open] > :not(summary), .heinlein-send-note .question-actions button { font-size: 1rem; }
+.heinlein-head .heinlein-verbs .heinlein-verb-detail { font-size: 1rem; color: var(--fg); }

@@ -12,9 +12,12 @@ test('@smoke More actions lists labelled commands without header fragments', asy
   const words = dialog.locator('.pill-words');
   await expect(words).toBeVisible();
   expect(await words.evaluate(el => getComputedStyle(el, '::before').content)).toContain('Current scene');
-  const palette = dialog.getByRole('button', {name: 'Open command palette'});
+  // Since 1.21 the quick jump sits at the top of Navigation, named in words, and no longer in More.
+  await expect(dialog.locator('.pill-key')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  const palette = page.locator('.nav-top').getByRole('button', {name: /^Jump to…/});
+  if (!await palette.isVisible()) await page.getByRole('button', {name: 'Navigation'}).click();
   await expect(palette).toBeVisible();
-  expect(await palette.evaluate(el => getComputedStyle(el, '::before').content)).toContain('Jump to scene');
 });
 
 test('toolbar menu buttons keep a visible edge so they read as controls', async ({page}) => {

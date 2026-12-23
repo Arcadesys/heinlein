@@ -1,6 +1,6 @@
 import {Facet, StateEffect, StateField, type EditorState, type Range} from '@codemirror/state';
 import {Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate} from '@codemirror/view';
-import {findMarks, NOTE_CLOSE, NOTE_OPEN, PASSAGE_CLOSE, removalReason, type RedPenMark} from './authorComments';
+import {findMarks, gotoMark, NOTE_CLOSE, NOTE_OPEN, PASSAGE_CLOSE, removalReason, type RedPenMark} from './authorComments';
 
 /**
  * Red-pen notes, drawn like marks on a printed page: the marked words are
@@ -138,6 +138,7 @@ const margin = ViewPlugin.fromClass(class {
   }
   observer: ResizeObserver | null;
   toggle: HTMLElement | null = null;
+  head: HTMLElement | null = null;
   bars: HTMLElement;
   update(update: ViewUpdate) {
     if (update.docChanged || update.geometryChanged || update.viewportChanged || update.transactions.some(t => t.effects.some(e => e.is(setMarginRoom) || e.is(setShowMarkup) || e.is(setNotesExpanded)))) this.schedule();
@@ -171,19 +172,29 @@ const margin = ViewPlugin.fromClass(class {
     if (this.dom.hidden) { this.dom.replaceChildren(); return; }
     this.dom.style.width = expanded ? `${Math.min(room - 8, 340)}px` : ''; this.dom.style.left = `calc(100% + ${MARGIN_GAP}px)`;
     this.dom.classList.toggle('collapsed', !expanded);
-    const signature = JSON.stringify([expanded, cramped, marks.map(m => [m.from, m.note?.text ?? null])]);
+    const signature = JSON.stringify([expanded, cramped, room < MARGIN_MIN, marks.map(m => [m.from, m.note?.text ?? null])]);
     if (this.dom.dataset.signature !== signature) {
       this.dom.dataset.signature = signature;
       const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'cm-redpen-toggle';
-      toggle.textContent = expanded ? 'Collapse ›' : '‹';
+      // A word wherever there is room for one; the bare arrow only when the margin is too narrow to open.
+      toggle.textContent = expanded ? 'Collapse ›' : room < MARGIN_MIN ? '‹' : '‹ Notes';
       toggle.setAttribute('aria-label', expanded ? 'Collapse notes to the margin' : 'Expand notes in the margin');
-      toggle.title = cramped ? 'Not enough room to expand notes here. Close navigation or widen the window.' : expanded ? 'Collapse notes to numbered circles in the margin' : 'Expand notes to show their words';
+      toggle.title = cramped ? 'Not enough room to expand notes here. Widen the window.' : expanded ? 'Collapse notes to numbered circles in the margin' : 'Expand notes to show their words';
       toggle.setAttribute('aria-expanded', String(expanded));
       if (cramped) toggle.setAttribute('aria-disabled', 'true');
       toggle.addEventListener('mousedown', event => event.preventDefault());
       toggle.addEventListener('click', () => { if (!cramped) toggleMarginNotes(view); });
       this.toggle = toggle;
-      this.dom.replaceChildren(toggle, ...marks.map((mark, index) => {
+      // Stepping through notes lives with the notes, not in a menu.
+      const steps = expanded && marks.length > 1 ? ([[-1, '↑ Previous', 'Previous note'], [1, '↓ Next', 'Next note']] as const).map(([direction, text, name]) => {
+        const step = document.createElement('button'); step.type = 'button'; step.className = 'cm-redpen-step'; step.textContent = text; step.setAttribute('aria-label', name); step.title = name;
+        step.addEventListener('mousedown', event => event.preventDefault());
+        step.addEventListener('click', () => { gotoMark(view, direction); view.focus(); });
+        return step;
+      }) : [];
+      const head = document.createElement('div'); head.className = 'cm-redpen-head'; head.append(toggle, ...steps);
+      this.head = head;
+      this.dom.replaceChildren(head, ...marks.map((mark, index) => {
         const item = document.createElement('button'); item.type = 'button'; item.className = 'cm-redpen-note'; item.setAttribute('role', 'listitem');
         const number = document.createElement('span'); number.className = 'cm-redpen-number'; number.textContent = String(index + 1); number.setAttribute('aria-hidden', 'true');
         const reason = removalReason(mark);
@@ -198,7 +209,7 @@ const margin = ViewPlugin.fromClass(class {
       }));
     }
     // Cards start under the Collapse / Expand control at the top of the margin.
-    let floor = this.toggle ? this.toggle.offsetHeight + 10 : 0;
+    let floor = this.head ? this.head.offsetHeight + 10 : 0;
     [...this.dom.querySelectorAll<HTMLElement>('.cm-redpen-note')].forEach((child, index) => {
       const element = child as HTMLElement; const top = Math.max(tops[index], floor);
       element.style.top = `${top}px`; floor = top + element.offsetHeight + 8;

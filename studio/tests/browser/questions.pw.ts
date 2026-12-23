@@ -75,19 +75,21 @@ for (const zoom of [100, 200]) {
     await page.screenshot({path: `/tmp/heinlein-highlight-${info.project.name}-${zoom}.png`});
   });
 }
-test('passage chip survives collapse, background completion, exact diff and guarded apply',{tag:'@smoke'},async({page},info)=>{
+// 1.21 removed the unlabelled star beside a passage. The Heinlein button now carries the state and leads to the change.
+test('a waiting change survives collapse and background completion, and the Heinlein count leads to it, with exact diff and guarded apply',{tag:'@smoke'},async({page},info)=>{
   await page.setViewportSize({width:1600,height:1000});const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
   const layout = await openPassage(page);await sendRevision(page);const pane=page.locator('.question-panel');
-  await page.locator('button[aria-label="Close Heinlein"]:visible').click();await expect(page.locator('.question-passage-chip[aria-label="Asking… at this passage"]')).toBeVisible();
+  const launch=page.locator('.heinlein-launch:visible').first();
+  await page.locator('button[aria-label="Close Heinlein"]:visible').click();await expect(launch).toHaveText('Asking…');await expect(page.locator('.question-passage-chip')).toHaveCount(0);
   await expect.poll(()=>textLayout(page)).toEqual(layout);
-  await fixture(page,'finish');await expect(page.locator('.question-passage-chip[aria-label="1 suggestion at this passage"]')).toBeVisible();expect((await state(page)).canceled).toBe(0);
+  await fixture(page,'finish');await expect(launch).toHaveText('Heinlein · 1');await expect(launch).toHaveAttribute('aria-label','Heinlein. 1 change waiting. Shows the next one.');expect((await state(page)).canceled).toBe(0);
   await expect.poll(()=>textLayout(page)).toEqual(layout);
-  const chip = page.locator('.question-passage-chip');
-  await expect(chip).toHaveText('');await expect(chip.locator('svg')).toBeVisible();await expect(chip).toHaveAttribute('title','1 suggestion at this passage');
-  const target = await chip.boundingBox();expect(target!.width).toBeGreaterThanOrEqual(44);expect(target!.height).toBeGreaterThanOrEqual(44);
+  await expect(page.locator('.question-passage-chip')).toHaveCount(0);
+  const target = await launch.boundingBox();expect(target!.width).toBeGreaterThanOrEqual(44);expect(target!.height).toBeGreaterThanOrEqual(44);
+
   await page.screenshot({path:`/tmp/heinlein-revision-sparkle-${info.project.name}.png`});
   await expect(page.locator('.cm-content')).toBeFocused();
-  await page.locator('.question-passage-chip[aria-label="1 suggestion at this passage"]').click();
+  await showControls(page);await launch.click();
   // Opening Heinlein puts the change on the page (old struck, new marked); from then on the layout holds still.
   const card = page.locator('.cm-inline-revision-card');await expect(card).toBeVisible();
   const decided = await textLayout(page);

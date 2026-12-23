@@ -218,8 +218,8 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await expect(page.locator('.cm-redpen-chip')).toHaveText(['1','2']);
   await expect(editor(page)).toContainText('The ferry came in late1, as it always did.');
   const [line,card]=await Promise.all([page.locator('.cm-line',{hasText:'Marlo'}).boundingBox(),margin.getByRole('listitem').nth(1).boundingBox()]);
-  // A card sits level with its line, or just below when an earlier card needs the space.
-  expect(card!.y-line!.y).toBeGreaterThan(-6);expect(card!.y-line!.y).toBeLessThan(line!.height+40);
+  // A card sits level with its line, or just below when an earlier card or the margin's own header needs the space.
+  expect(card!.y-line!.y).toBeGreaterThan(-6);expect(card!.y-line!.y).toBeLessThan(line!.height+56);
   // The notes pane collapses to numbered circles in the margin, and expands back.
   await page.getByRole('button',{name:'Collapse notes to the margin'}).click();
   await expect(margin.getByRole('listitem')).toHaveText(['1','2']);
@@ -242,6 +242,26 @@ test.describe('core regression',{tag:'@regression'},()=>{
   expect(await stored(page)).toBe('The ferry came in late, as it always did.\n\nMarlo counted the {==crates==}{>>which crates<<} twice.\n');
  });
 
+ test('navigation: Escape on the page never closes it, the bar and scene list return together, and the project and Jump sit at its top',async({page})=>{
+  test.skip(test.info().project.name==='narrow','A narrow window shows Navigation as a full-screen dialog.');
+  await openProject(page);await openScene(page,'Arrival');
+  const toggle=page.locator('.navigation-toggle'),list=page.locator('#navigation-drawer');
+  await expect(toggle).toHaveAttribute('aria-expanded','true');
+  await expect(page.locator('.nav-top button:visible')).toHaveText([/^Novel A/,/^Jump to…/]);
+  const line=()=>page.locator('.cm-line').first().evaluate(el=>{const r=el.getBoundingClientRect();return [r.x,r.width];});
+  await editor(page).focus();await page.keyboard.press('ControlOrMeta+End');const before=await line();
+  // Typing hides the bar and the scene list together; one Escape brings both back.
+  await page.keyboard.type('More words');await expect(page.locator('.status-pill')).toBeHidden();await expect(list).toBeHidden();
+  await page.keyboard.press('Escape');await expect(page.locator('.status-pill')).toBeVisible();await expect(list).toBeVisible();
+  // More Escapes change nothing: Navigation stays, the keyboard stays in the words, the text holds still.
+  await page.keyboard.press('Escape');await page.keyboard.press('Escape');
+  await expect(toggle).toHaveAttribute('aria-expanded','true');await expect(list).toBeVisible();await expect(editor(page)).toBeFocused();expect(await line()).toEqual(before);
+  // With room beside the text column, closing and opening Navigation does not move the words either.
+  await toggle.click();await expect(toggle).toHaveAttribute('aria-expanded','false');expect(await line()).toEqual(before);
+  await toggle.click();await expect(toggle).toHaveAttribute('aria-expanded','true');expect(await line()).toEqual(before);
+  // And it never lies over them.
+  expect(await page.evaluate(()=>document.querySelector('.navigator')!.getBoundingClientRect().right<=document.querySelector('.cm-content')!.getBoundingClientRect().left)).toBe(true);
+ });
  test('calm layout: four buttons at rest, only words while typing, one sorted menu, and tabs only for a second document',async({page})=>{
   await openProject(page);await openScene(page,'Arrival');
   await page.getByRole('button',{name:'Close navigation'}).click();
@@ -256,8 +276,8 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await page.keyboard.type('.');await expect(page.locator('.status-pill')).toBeHidden();await showControls(page);
   await page.getByRole('button',{name:'More actions',exact:true}).click();
   const more=page.getByRole('dialog',{name:'More actions'});
-  await expect(more.getByRole('region',{name:'This scene'}).locator('.more-group-main > button:visible')).toHaveText(['Find','Fix my notes','↓ Next note','Split scene at cursor','Read beside…','Details']);
-  await expect(more.getByRole('region',{name:'This book'}).locator('button:visible').first()).toHaveText('Novel A');
+  await expect(more.getByRole('region',{name:'This scene'}).locator('.more-group-main > button:visible')).toHaveText(['Find','Split scene at cursor','Read beside…']);
+  await expect(more.getByRole('region',{name:'This book'}).locator('button:visible').first()).toHaveText(/^Word counts/);await expect(more.locator('.project-switcher')).toHaveCount(0);
   await expect(more.getByRole('region',{name:'The app'}).getByRole('button',{name:/^Appearance/})).toBeVisible();
   await page.keyboard.press('Escape');await openMore(page);await expect(more.getByRole('button',{name:'Undo',exact:true})).toBeVisible();await page.keyboard.press('Escape');
   await save(page);await page.getByRole('button',{name:'Navigation'}).click();await openScene(page,'Bridge');
@@ -417,7 +437,7 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await expect(page.locator('.chat-tab-pane').getByText('MOCK ANSWER: the passage reads clearly.').first()).toBeVisible();
   // The tab and the Threads list take the saved conversation's title.
   await expect(page.getByRole('tab',{name:'Chat: Is the opening slow?'})).toBeVisible();
-  await expect(switcher.getByRole('tab',{name:'Threads (1)'})).toBeVisible();
+  await expect(switcher.getByRole('tab',{name:'Threads, 1'})).toHaveText('Threads');
   await expect(drawer(page).getByRole('button',{name:/^Chat: Is the opening slow\?\. About Arrival\..*Open in a tab\.$/})).toBeVisible();
   // Back to the scene: same text, no reload, nothing sent or changed.
   await page.getByRole('tab',{name:'Arrival',exact:true}).click();

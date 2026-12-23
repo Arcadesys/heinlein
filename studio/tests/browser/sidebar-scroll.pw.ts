@@ -28,7 +28,8 @@ for (const scale of [100, 200]) test(`sidebar keeps its position through selecti
   await page.keyboard.press('Enter');
   if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
   await expect.poll(scrollPosition).toBe(before);
-  await page.keyboard.press('Escape'); await toggle.click();
+  // Since 1.21 Escape on the page leaves Navigation open, so close and reopen it with its button.
+  await page.keyboard.press('Escape'); await expect(toggle).toHaveAttribute('aria-expanded', 'true'); await toggle.click(); await toggle.click();
   await expect.poll(scrollPosition).toBe(before);
   if (info.project.name === 'desktop') expect(await page.locator('.preview').evaluate(node => node.getBoundingClientRect().width)).toBe(width);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);

@@ -73,7 +73,10 @@ test('navigation remains a left overlay drawer in standalone writing and stays k
   const editor=await page.locator('.preview').boundingBox();expect(editor).not.toBeNull();expect(editor!.x).toBeLessThan(navBox!.x+navBox!.width);
   await expect(drawer).toHaveAttribute('aria-hidden','false');expect(await drawer.evaluate(el=>(el as HTMLElement).inert)).toBe(false);
   expect(await new AxeBuilder({page}).include('.navigator').analyze()).toMatchObject({violations:[]});
-  await page.keyboard.press('Escape');
+  // Since 1.21 Escape on the page never closes Navigation; its button and shortcut do.
+  await page.locator('.cm-content').focus();await page.keyboard.press('Escape');
+  await expect(drawer).toHaveAttribute('aria-hidden','false');
+  await page.keyboard.press('ControlOrMeta+\\');
   await expect(drawer).toHaveAttribute('aria-hidden','true');expect(await drawer.evaluate(el=>(el as HTMLElement).inert)).toBe(true);
   await page.keyboard.press('ControlOrMeta+\\');
   await expect(drawer).toHaveAttribute('aria-hidden','false');expect(await drawer.evaluate(el=>(el as HTMLElement).inert)).toBe(false);

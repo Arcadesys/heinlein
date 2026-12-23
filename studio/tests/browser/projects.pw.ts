@@ -32,6 +32,8 @@ test('focused and idle project identity and local save state stay legible in def
  for(const high of [false,true]){
   if(high){await appearance(page);await activate(page,page.getByRole('button',{name:'High contrast',exact:true}));await page.keyboard.press('Escape');}
   const editor=page.locator('.cm-content');await editor.focus();await page.keyboard.insertText('Visible identity — ');
+  // Since 1.21 a draft shows only its words while typing, as a scene does. Escape brings the identity back at full strength.
+  await page.keyboard.press('Escape');await expect.poll(()=>page.locator('.project-switcher').evaluate(el=>{let o=1;for(let p:Element|null=el;p;p=p.parentElement)o*=Number(getComputedStyle(p).opacity);return o;})).toBe(1);
   for(const target of [page.locator('.project-switcher'),page.locator('.pill-save')]){
    const values=await target.evaluate(el=>{const rgb=(s:string)=>s.match(/[\d.]+/g)!.slice(0,3).map(Number);let opacity=1;for(let p:Element|null=el;p;p=p.parentElement)opacity*=Number(getComputedStyle(p).opacity);return{opacity,fg:rgb(getComputedStyle(el).color),bg:rgb(getComputedStyle(document.querySelector('.status-pill')!).backgroundColor)};});expect(values.opacity).toBe(1);expect(contrast(values.fg,values.bg)).toBeGreaterThanOrEqual(4.5);
   }

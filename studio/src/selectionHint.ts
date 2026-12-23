@@ -27,7 +27,7 @@ export interface SelectionHintHooks {
 }
 
 /**
- * A small, high-contrast box beside highlighted text: an icon and a name for
+ * A small, high-contrast box beside highlighted text (in the margin when there is room, so it covers no words): an icon and a name for
  * each thing you can do with it. "Explain" adds each shortcut and one plain
  * line of explanation, and is remembered. It edits nothing itself and never
  * takes focus from the editor.
@@ -104,6 +104,17 @@ export function createSelectionHint(view: EditorView, hooks: SelectionHintHooks)
     }
     const above = start - top - margin;
     const below = bottom - end - margin;
+    // First choice: the empty margin beside the highlight, where a note will land. Nothing is covered there.
+    element.classList.add('in-margin'); element.style.maxHeight = '';
+    const column = element.getBoundingClientRect();
+    const text = view.contentDOM.getBoundingClientRect();
+    const edge = Math.min(window.innerWidth, pane?.right ?? window.innerWidth);
+    if (edge - text.right - 2 * margin >= column.width && bottom - top >= column.height) {
+      element.style.left = `${text.right + margin}px`;
+      element.style.top = `${Math.max(top, Math.min(start, bottom - column.height))}px`;
+      return;
+    }
+    element.classList.remove('in-margin');
     if (Math.max(above, below) < 64) { hide(); return; }
     element.style.maxHeight = `${Math.max(above, below)}px`;
     const box = element.getBoundingClientRect();

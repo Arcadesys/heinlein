@@ -1,4 +1,7 @@
+import { StateEffect } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
 import { createEditor } from './editor';
+import { isWritingInput } from './typingChrome';
 import { frontmatterEnd } from './assembledChapter';
 import { createMarkdownReader } from './markdownReader';
 import type { LocalCore, RepositorySession } from './localCore';
@@ -211,7 +214,26 @@ export function createStandaloneDrafts(core: LocalCore, hooks: {
         if (active && epoch === myEpoch) hooks.stateChanged?.();
         return result;
     }
+    /**
+     * While words are typed into a draft, everything but the words is hidden, as it is for a scene.
+     * Hidden things keep their space, so the text never moves. The pointer, Escape or Tab brings them back.
+     */
+    function quietWhileTyping(target: EditorView, writing: HTMLElement) {
+        const studio = hooks.parent.closest<HTMLElement>('.studio') ?? hooks.root;
+        let at = '';
+        const set = (on: boolean) => { if (studio.classList.contains('draft-typing') !== on) studio.classList.toggle('draft-typing', on); };
+        target.dispatch({effects: StateEffect.appendConfig.of(EditorView.updateListener.of(update => {
+            if (update.view.hasFocus && !update.state.readOnly && !hooks.root.querySelector('dialog[open]') && isWritingInput(update.transactions)) set(true);
+        }))});
+        const move = (event: MouseEvent) => { const now = `${event.screenX},${event.screenY}`; if (at && at !== now) set(false); at = now; };
+        const key = (event: KeyboardEvent) => { if (event.key === 'Escape' || event.key === 'Tab' || ((event.metaKey || event.ctrlKey) && !['s', 'z', 'y', 'a', 'c', 'v', 'x'].includes(event.key.toLowerCase()) && event.key.length === 1)) set(false); };
+        const focus = (event: FocusEvent) => { if (!writing.contains(event.target as Node)) set(false); };
+        document.addEventListener('mousemove', move); document.addEventListener('keydown', key, true); document.addEventListener('focusin', focus);
+        return () => { set(false); document.removeEventListener('mousemove', move); document.removeEventListener('keydown', key, true); document.removeEventListener('focusin', focus); };
+    }
+    let quiet: (() => void) | null = null;
     function detach(keepHandle?: string) {
+        quiet?.(); quiet = null;
         cancelTimers();
         discardPreview();
         epoch++;
@@ -255,8 +277,9 @@ export function createStandaloneDrafts(core: LocalCore, hooks: {
         actions.className = 'standalone-actions';
         actions.append(node('summary', 'Draft actions'), btn('Drafts', () => void list()), btn('New draft', () => void newDraft()), btn('Retry keeping on this Mac', () => void flush()), btn('Remove draft…', () => void transition('discard')));
         toolbar.append(actions);
-        if (hooks.ask) {const launch = btn('Heinlein', hooks.ask); launch.className = 'heinlein-launch'; toolbar.append(launch);}
-        if (hooks.review) toolbar.append(btn('Review draft', hooks.review));
+        // One row: how to look at the draft, Heinlein, where it is kept. Everything else is under Draft actions.
+        if (hooks.ask) {const launch = btn('Heinlein', hooks.ask); launch.className = 'heinlein-launch'; toolbar.prepend(launch);}
+        if (hooks.review) actions.append(btn('Review draft', hooks.review));
         if (opened?.loaded.recoveryRequired)
             actions.append(btn('Use recoverable version…', () => void transition('repair')));
         if (opened?.loaded.draft.state === 'discarded')
@@ -271,6 +294,7 @@ export function createStandaloneDrafts(core: LocalCore, hooks: {
         hooks.parent.replaceChildren(view);
         editor = createEditor(body, text, raw => changed(raw), () => void flush(), undefined, report);
         hooks.editorReady?.(editor);
+        quiet = quietWhileTyping(editor.view, body);
         const sourceEditor = editor;
         let sourceScroll = 0, pageScroll = 0;
         const scroller = () => { for (let parent = body.parentElement; parent; parent = parent.parentElement) if (/auto|scroll/.test(getComputedStyle(parent).overflowY)) return parent; return null; };
