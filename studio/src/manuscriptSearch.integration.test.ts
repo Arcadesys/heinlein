@@ -59,12 +59,17 @@ describe('manuscript-wide search integration', () => {
     expect(document.body.textContent).toContain('This search result changed'); expect(view().state.selection.main.empty).toBe(true);
     expect(core.saveDocument).not.toHaveBeenCalled();
   });
-  it('uses the normal dirty-navigation guard and honors Keep editing', async () => {
+  it('saves the open scene before following a result, without asking', async () => {
     const {core} = bridge(); await start(core); append(' unsaved'); await search('passage'); results()[1].click();
-    await vi.waitFor(() => expect(document.querySelector('[aria-label="Unsaved changes"]')).not.toBeNull());
+    await vi.waitFor(() => expect(document.querySelector('.pill-scene')!.textContent).toBe('Scene 2'));
+    expect(core.saveDocument).toHaveBeenCalledOnce(); expect(core.saveDocument.mock.calls[0].at(-1)).toContain('unsaved');
+    expect(document.querySelector('dialog[aria-label="Unsaved changes"]')).toBeNull();
+  });
+  it('asks when the open scene cannot be saved, and honors Keep editing', async () => {
+    const {core} = bridge(); await start(core); core.saveDocument.mockRejectedValue(new Error('disk full')); append(' unsaved'); await search('passage'); results()[1].click();
+    await vi.waitFor(() => expect(document.querySelector('dialog[aria-label="Unsaved changes"]')).not.toBeNull());
     [...document.querySelectorAll('button')].find(button => button.textContent === 'Keep editing')!.click();
     await Promise.resolve(); expect(view().state.doc.toString()).toContain('unsaved'); expect(document.querySelector('.pill-scene')!.textContent).toBe('Scene 1');
-    expect(core.saveDocument).not.toHaveBeenCalled();
   });
   it('searches the selected legacy manuscript, then switches back to ms drafting', async () => {
     const {core} = bridge(); await start(core); await app!.showManuscript('legacy.json'); await search('needle');

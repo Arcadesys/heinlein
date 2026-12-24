@@ -663,14 +663,14 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   const documentNavigation = createDocumentNavigation(core, {
     repository: () => repository, book: () => currentBook, drafting: () => drafting.state,
     generation: () => generation, edits: () => edits, selecting: () => selecting, disposed: () => disposed,
-    allowLeave, rememberPosition: rememberTabPosition, editableText, mount: mountLoadedDocument, status, reportError,
+    allowLeave: docSession.allowSwitch, rememberPosition: rememberTabPosition, editableText, mount: mountLoadedDocument, status, reportError,
   });
   const {showDocument} = documentNavigation;
   const workspaceTabs:ReturnType<typeof createWorkspaceTabs> = createWorkspaceTabs({
     root,preview,showInPreview,documentWorkspace,chatTabPane,layout,status,documentTabs,chatRail,documentNavigation,
     get draftingQuestions(){return draftingQuestions;},get reviewPanel(){return reviewPanel;},get questionButton(){return questionButton;},
     blocked:()=>Boolean(disposed||selecting||operations.busy||repositoryDetached||standalone?.active),
-    writerVersion:()=>`${generation}:${docSession.documentEpoch}:${edits}`,allowLeave,
+    writerVersion:()=>`${generation}:${docSession.documentEpoch}:${edits}`,allowLeave:docSession.allowSwitch,
     currentThreadScope,reviewRepository,openThread,openWriterThread,reportError,refreshNavSwitch,focusWriterView,resetPreview,
   });
   const {openThreadTab,newChatTab,leaveChatTab,syncChatTab,syncHeinleinLayout}=workspaceTabs;

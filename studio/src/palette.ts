@@ -1,3 +1,4 @@
+import {formatKeys} from './shortcuts';
 // Command palette: one fuzzy finder for scenes, files and commands. Keyboard first;
 // the element exists only while open, so closed palettes leave nothing in the page.
 export type PaletteScope = 'scenes' | 'files' | 'commands';
@@ -26,9 +27,36 @@ export function fuzzyMatch(query: string, text: string): boolean {
 export function scopeFor(query: string, scope: PaletteScope): PaletteScope {
   return query.startsWith('>') ? 'commands' : query.startsWith('/') ? 'files' : scope;
 }
+const wordStart = (text: string, word: string) => {
+  for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + 1)) if (at === 0 || !/[\p{L}\p{N}]/u.test(text[at - 1])) return true;
+  return false;
+};
+const SCATTERED = 7;
+/** Lower is closer; null is no match. Whole words in the title come first, letters scattered through a path come last. */
+function rank(needle: string, item: PaletteItem): number | null {
+  const label = item.label.toLowerCase(), everything = `${label} ${(item.sub ?? '').toLowerCase()}`;
+  if (label === needle) return 0;
+  // A bare "20" is the number shown beside the scene. "Scene 20" may be a title, so titles win that one.
+  const [, prefix, number] = /^(scene\s*)?#?(\d+)$/.exec(needle) ?? [];
+  const numbered = Boolean(number && item.num) && Number(item.num) === Number(number);
+  if (numbered && !prefix) return 1;
+  if (label.startsWith(needle)) return 2;
+  if (numbered) return 3;
+  if (wordStart(label, needle)) return 3;
+  const words = needle.split(/\s+/);
+  if (words.every(word => wordStart(label, word))) return 4;
+  if (label.includes(needle)) return 5;
+  if (words.every(word => wordStart(everything, word))) return 6;
+  if (fuzzyMatch(needle, label)) return SCATTERED;
+  return fuzzyMatch(needle, everything) ? SCATTERED + 1 : null;
+}
+/** Closest match first; equal matches keep the order of the book. Scattered letters count only when nothing closer matches. */
 export function filterItems(items: PaletteItem[], query: string): PaletteItem[] {
-  const needle = query.replace(/^[>/]\s*/, '');
-  return items.filter(item => fuzzyMatch(needle, `${item.label} ${item.sub ?? ''}`));
+  const needle = query.replace(/^[>/]\s*/, '').trim().toLowerCase();
+  if (!needle) return items;
+  const ranked = items.flatMap(item => { const score = rank(needle, item); return score === null ? [] : [{item, score}]; });
+  const close = ranked.some(entry => entry.score < SCATTERED);
+  return ranked.filter(entry => !close || entry.score < SCATTERED).sort((a, b) => a.score - b.score).map(entry => entry.item);
 }
 
 function node<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = '') {
@@ -123,14 +151,14 @@ export function createPalette(host: HTMLElement, hooks: PaletteHooks) {
     chips = node('div', 'palette-scopes');
     for (const item of PALETTE_SCOPES) {
       const chip = node('button', 'palette-chip'); chip.type = 'button'; chip.dataset.scope = item.id;
-      chip.append(item.label, node('kbd', '', item.keys));
+      chip.append(item.label, node('kbd', '', formatKeys(item.keys)));
       chip.addEventListener('mousedown', event => event.preventDefault());
       chip.addEventListener('click', () => setScope(item.id));
       chips.append(chip);
     }
     list = node('div', 'palette-list'); list.id = `${id}-list`; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Results');
     const hints = node('div', 'palette-hints');
-    for (const hint of ['↑↓ move', '↵ open', '⇥ scope', '⌥↑↓ reorder scenes', 'esc close']) hints.append(node('span', '', hint));
+    for (const hint of ['↑↓ move', '↵ open', '⇥ scope', `${formatKeys('⌥↑↓')} reorder scenes`, 'esc close']) hints.append(node('span', '', hint));
     panel.append(head, chips, node('div', 'palette-rule'), list, hints);
     element.append(backdrop, panel);
     host.append(element);

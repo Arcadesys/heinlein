@@ -1,3 +1,4 @@
+import {revealInPanel} from './studioControls';
 import type {MoveSource, MoveTarget} from './manuscriptMoves';
 import type {DraftingScene, DraftingState} from './localCore';
 
@@ -66,7 +67,9 @@ export function createBinderTree(hooks: BinderHooks) {
   function refresh() {
     const state = hooks.state(); const current = hooks.currentPath();
     if (drawn && drawn.state === state && drawn.current === current) return;
+    const moved = drawn?.current !== current;
     redraw(state, current);
+    if (moved) revealInPanel(() => list.querySelector<HTMLElement>('[aria-current="true"]'));
   }
   function redraw(state = hooks.state(), current = hooks.currentPath()) {
     drawn = {state, current};

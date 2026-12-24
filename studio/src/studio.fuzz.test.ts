@@ -103,7 +103,7 @@ describe('seeded actual Studio asynchronous state machine', () => {
     const seed = (settings.firstSeed + offset) >>> 0;
     it(`retains edits through delayed saves, recovery, retries and guards seed=${seed}`, async () => {
       const random = seeded(seed); const machine = host();
-      const saves: Promise<boolean>[] = [];
+      const saves: Promise<boolean>[] = []; const switches: Promise<boolean>[] = [];
       const operations = new Set<string>();
       const record = (name: string) => {operations.add(name); totals.record(name);};
       await start(machine.core);
@@ -147,12 +147,14 @@ describe('seeded actual Studio asynchronous state machine', () => {
             const badge = document.querySelector('.action-storage [role="status"]')?.textContent;
             if (badge !== 'Saved on this Mac') {
               totals.record(`${label}GuardCheck`);
-              const leaving = choice === 10 ? app!.showDocument('other.md') : undefined;
-              if (choice === 11) machine.close();
+              if (choice === 10) {
+                // A scene change waits for the save. Writing on during that save keeps this scene open.
+                switches.push(app!.showDocument('other.md')); await flush();
+                current.dispatch({changes: {from: 0, insert: 'w'}, annotations: [isolateHistory.of('full'), Transaction.userEvent.of('input.type')]});
+              } else machine.close();
               await flush();
-              if (document.querySelector('[aria-label="Unsaved changes"]')) {totals.record(`${label}KeepEditing`); button('Keep editing').click();}
-              if (leaving) await leaving;
-              await flush(); expect(view()).toBe(current); expect(current.state.doc.toString()).toBe(before);
+              if (document.querySelector('dialog[aria-label="Unsaved changes"]')) {totals.record(`${label}KeepEditing`); button('Keep editing').click();}
+              await flush(); expect(view()).toBe(current); expect(current.state.doc.toString()).toBe(choice === 10 ? `w${before}` : before);
               expect(machine.core.requestClose).not.toHaveBeenCalled();
             }
           } else {
@@ -173,6 +175,7 @@ describe('seeded actual Studio asynchronous state machine', () => {
         // including edits made while earlier writes were pending.
         const finalVisible = view().state.doc.toString();
         saves.push(app!.saveCurrent()); await drain(machine); await Promise.all(saves);
+        expect((await Promise.all(switches)).every(opened => !opened)).toBe(true);
         if (document.querySelector('.action-storage [role="status"]')?.textContent !== 'Saved on this Mac') {
           const retry = app!.saveCurrent(); await drain(machine); expect(await retry).toBe(true);
         }

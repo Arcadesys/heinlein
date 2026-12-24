@@ -76,6 +76,18 @@ export function createDocumentView(core: LocalCore, hooks: ViewHooks) {
     }
     if (readingActive()) setDocumentView('source');
   }
+  /** The first line in sight and where it sits on screen. Null at the start of the text, which already lines up. */
+  function placeInSource(view: EditorView, scroller: HTMLElement) {
+    const top = scroller.getBoundingClientRect().top, start = view.documentTop;
+    if (start >= top) return null;
+    const {doc} = view.state;
+    const first = view.lineBlockAtHeight(top - start);
+    let block = first;
+    // A paragraph cut by the edge still has its start above it, so prefer the next one that shows whole.
+    while (block.to < doc.length && (block.top + start < top || !doc.sliceString(block.from, block.to).trim())) block = view.lineBlockAt(block.to + 1);
+    if (block.top + start > scroller.getBoundingClientRect().bottom) block = first;
+    return {from: block.from, y: block.top + start};
+  }
   function setDocumentView(mode: 'source' | 'reading') {
     hooks.resetChrome();
     if (hooks.standalone()?.active) {
@@ -96,16 +108,20 @@ export function createDocumentView(core: LocalCore, hooks: ViewHooks) {
       else readingDocuments.delete(key);
     }
     if (mode === 'reading' && !readingActive()) {
-      readerSourceScroll = primaryScroller()?.scrollTop ?? 0;
+      const scroller = primaryScroller();
+      readerSourceScroll = scroller?.scrollTop ?? 0;
+      const place = scroller && placeInSource(view.editor, scroller);
       view.host.hidden = true;
       reader.element.hidden = false;
       reader.update();
       // The toggle keeps focus, so it has to stay in view with the start of the formatted text.
       // Only the real scroller moves: scrollIntoView would also shift the overflow-hidden Studio root.
-      const scroller = primaryScroller();
       if (scroller && scroller.contains(view.toolbar)) {
         const top = Math.max(scroller.getBoundingClientRect().top, documentTabs.element.getBoundingClientRect().bottom);
         scroller.scrollTop += view.source.getBoundingClientRect().top - top - 8;
+      } else if (scroller && place) {
+        const same = reader.blockAt(place.from);
+        if (same) scroller.scrollTop += same.getBoundingClientRect().top - place.y;
       }
     } else if (mode === 'source' && readingActive()) {
       reader.element.hidden = true;
