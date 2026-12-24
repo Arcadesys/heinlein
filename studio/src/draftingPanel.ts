@@ -1,3 +1,4 @@
+import {withIcon} from './icons';
 import {revealInPanel} from './studioControls';
 import {GROUP_DRAG_TYPE as LEGACY_GROUP_DRAG_TYPE,moveIntent,moveTargetLabel,type MoveSource,type MoveTarget} from './manuscriptMoves';
 import type { DraftingChange, DraftingFileChange, DraftingGroup, DraftingPreview, DraftingScene, DraftingSelection, DraftingState, LibraryEntry, LocalCore, RepositorySession } from './localCore';
@@ -836,9 +837,9 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
     else element.append(el('p', 'No scenes yet. A scene is one piece of your story, saved as its own file. Choose New scene below to write your first one.', 'empty'));
     if (state.groupMoveIssue) { const issue = el('p', state.groupMoveIssue, 'muted'); issue.id = 'manuscript-group-move-issue'; element.append(issue); }
     const footer = el('div', '', 'tree-footer');
-    footer.append(button('New scene', () => { selectedGroup = null; newSheet(); }, 'tree-add'), button('New chapter', () => { selectedGroup = null; createLibraryGroup(); }, 'tree-add'));
+    footer.append(withIcon(button('New scene', () => { selectedGroup = null; newSheet(); }, 'tree-add'), 'add'), withIcon(button('New chapter', () => { selectedGroup = null; createLibraryGroup(); }, 'tree-add'), 'add'));
     // Series projects get a New book button; single-book projects stay uncluttered.
-    if (state.groups.some(group => group.kind === 'book')) footer.append(button('New book', () => { selectedGroup = null; createLibraryGroup(true); }, 'tree-add'));
+    if (state.groups.some(group => group.kind === 'book')) footer.append(withIcon(button('New book', () => { selectedGroup = null; createLibraryGroup(true); }, 'tree-add'), 'add'));
     // Dropping on the footer places scenes and groups at the end of the project, outside any group.
     footer.addEventListener('dragover', event => { if (event.dataTransfer?.types.some(type => type === GROUP_DRAG_TYPE || type === SCENE_DRAG_TYPE || type === REPOSITORY_DRAG_TYPE)) { event.preventDefault(); event.dataTransfer!.dropEffect = 'move'; } });
     footer.addEventListener('drop', event => {

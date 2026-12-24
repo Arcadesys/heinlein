@@ -1,3 +1,4 @@
+import {withIcon} from './icons';
 import {preferenceStorage} from './preferences';
 const STORAGE_KEY = 'heinlein-studio-navigation-v1';
 
@@ -17,7 +18,7 @@ export function createNavigationDrawer(panel: HTMLElement, changed: (open: boole
   let scrollTop = 0; let scrollLeft = 0; let wasShowing = false;
   const element = document.createElement('nav');
   element.className = 'navigator'; element.setAttribute('aria-label', 'Project navigator');
-  const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'navigation-toggle';
+  const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'navigation-toggle'; toggle.textContent = 'Navigation'; withIcon(toggle, 'navigation');
   toggle.setAttribute('aria-controls', 'navigation-drawer');
   toggle.setAttribute('aria-keyshortcuts', 'Control+\\ Meta+\\');
   const drawer = document.createElement('div'); drawer.id = 'navigation-drawer'; drawer.className = 'navigation-drawer floating-card';
@@ -49,7 +50,8 @@ export function createNavigationDrawer(panel: HTMLElement, changed: (open: boole
     element.classList.toggle('navigation-closed', !occupying);
     drawer.style.visibility=focusHidden?'hidden':'';toggle.hidden=focusHidden;
     drawer.inert = !showing; drawer.setAttribute('aria-hidden', String(!showing));
-    toggle.textContent = occupying ? 'Close navigation' : 'Navigation';
+    // One short name that never changes width; the state is in its accessible name and its filled face.
+    toggle.setAttribute('aria-label', occupying ? 'Close navigation' : 'Navigation');
     toggle.setAttribute('aria-expanded', String(showing));
     toggle.title = `${showing ? 'Close' : 'Open'} navigation (Cmd/Ctrl+\\)`;
     changed(occupying);

@@ -9,7 +9,7 @@ for(const high of [false,true])test(`sheet X buttons preserve writing and guard 
  await page.evaluate(async high=>{document.documentElement.dataset.zoom=high?'200':'100';(window as any).documentFixture.theme(high);await document.fonts.ready;},high);
  const initial=await page.evaluate(()=>JSON.stringify((window as any).documentFixture.fixture.documents));
  const close=page.getByRole('button',{name:'Close sheet Harvest Moon',exact:true}),inactive=page.getByRole('button',{name:'Close sheet The morning after',exact:true});
- await expect(close).toHaveText('Close');await expect(inactive).toBeVisible();
+ await expect(close).toHaveAttribute('data-icon','close');await expect(inactive).toBeVisible();
  // Keep this close-guard scenario genuinely unsaved even when CI layout/axe
  // work outlasts the real autosave debounce. Exercise the actual save-failure UI.
  await page.evaluate(()=>{const f=(window as any).documentFixture;f.fixture.setFailSave(true);const v=f.view();v.dispatch({changes:{from:0,insert:'Unsaved words. '},selection:{anchor:4}});});

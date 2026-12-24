@@ -6,7 +6,7 @@ describe('document navigation metadata',()=>{
   const open=vi.fn(async()=>{}),close=vi.fn(async()=>{});const tabs=createDocumentTabs({open,close,read:()=>{}});document.body.replaceChildren(tabs.element);
   const first=tabs.mount({path:'one.md',kind:'source',sceneId:'one',title:'Opening'});tabs.mount({path:'two.md',kind:'source',sceneId:'two',title:'Opening'});
   const button=()=>tabs.element.querySelector<HTMLButtonElement>('[aria-label="Close scene Opening · 1"]')!;
-  expect(button().textContent).toBe('Close');expect(button().closest('[role=tablist]')).toBeNull();button().click();expect(close).toHaveBeenCalledWith(first);expect(open).not.toHaveBeenCalled();
+  expect(button().dataset.icon).toBe('close');expect(button().getAttribute('aria-label')).toMatch(/^Close /);expect(button().closest('[role=tablist]')).toBeNull();button().click();expect(close).toHaveBeenCalledWith(first);expect(open).not.toHaveBeenCalled();
   tabs.setBlocked(true);expect(button().disabled).toBe(true);button().click();expect(close).toHaveBeenCalledOnce();
   tabs.setBlocked(false);tabs.invalidate(first.path,true);const unavailable=tabs.element.querySelector<HTMLButtonElement>('[aria-label="Close scene Opening · 1 · Unavailable"]')!;expect(unavailable.disabled).toBe(false);unavailable.click();expect(close).toHaveBeenLastCalledWith(first);
  });

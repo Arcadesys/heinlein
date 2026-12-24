@@ -1,3 +1,4 @@
+import {withIcon} from './icons';
 import { StateEffect } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { createEditor } from './editor';
@@ -278,7 +279,7 @@ export function createStandaloneDrafts(core: LocalCore, hooks: {
         actions.append(node('summary', 'Draft actions'), btn('Drafts', () => void list()), btn('New draft', () => void newDraft()), btn('Retry keeping on this Mac', () => void flush()), btn('Remove draft…', () => void transition('discard')));
         toolbar.append(actions);
         // One row: how to look at the draft, Heinlein, where it is kept. Everything else is under Draft actions.
-        if (hooks.ask) {const launch = btn('Heinlein', hooks.ask); launch.className = 'heinlein-launch'; toolbar.prepend(launch);}
+        if (hooks.ask) {const launch = withIcon(btn('Heinlein', hooks.ask), 'heinlein'); launch.className = 'heinlein-launch'; toolbar.prepend(launch);}
         if (hooks.review) actions.append(btn('Review draft', hooks.review));
         if (opened?.loaded.recoveryRequired)
             actions.append(btn('Use recoverable version…', () => void transition('repair')));

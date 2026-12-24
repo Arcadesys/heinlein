@@ -404,7 +404,7 @@ dialog { color: var(--fg); }
 .nav-panel .tree-footer { position: sticky; bottom: -1rem; z-index: 1; padding-bottom: 1rem; background: var(--surface-solid, var(--surface)); }
 .nav-panel .tree-add { font-size: 1rem; min-height: 48px; }
 .tree-add { flex: 1; min-height: 2.75rem; font-size: .8125rem; padding: .3rem .6rem; text-align: center; }
-.tree-add::before { content: '+' / ''; color: var(--accent); margin-right: .3rem; }
+
 /* ⋯ menus hold everything that is not the tree itself. */
 .row-menu { position: relative; flex: none; }
 .row-menu > summary { list-style: none; cursor: pointer; min-width: max(48px, 3rem); min-height: max(48px, 3rem); display: grid; place-items: center; border-radius: var(--radius-sm); color: var(--fg-muted); line-height: 1; }
@@ -1589,32 +1589,38 @@ button[aria-pressed="true"] { border-color: var(--accent); color: var(--fg); box
 /* A calm margin between the bar and the first line, as wide as the bar is tall. */
 @media (min-height:601px) { .document-workspace .document-reading-panes > .active-document-pane { padding-block-start:2rem; } }
 
-.workspace-actions-dialog:has(.more-group) { inline-size:min(64rem,calc(100vw - 16px)); margin-block-start:calc(3rem + 16px); margin-inline-end:8px; max-block-size:calc(100dvh - 3rem - 24px); border:3px solid var(--fg); padding:.75rem; }
-.workspace-actions-dialog[open]:has(.more-group) { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; align-content:start; }
-.workspace-actions-dialog:has(.more-group) > :is(h2,button) { margin:0 !important; padding-block:0; align-self:center; justify-self:start; font-size:1.125rem; }
-.workspace-actions-dialog:has(.more-group) > button { justify-self:end; font-size:1rem; }
-.workspace-actions-dialog:has(.more-group) > .workspace-action-controls { grid-column:1 / -1; }
-.workspace-action-controls:has(> .more-group) { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:.75rem; margin-top:4px; align-items:start; }
 .more-group[hidden],.more-group-rest[hidden] { display:none; }
-.more-group > h3 { margin:0 0 .5rem; font:700 1.125rem/1.3 var(--font-ui,var(--ui-fallback)); color:var(--fg); }
-.more-group-main { display:flex; flex-direction:column; gap:8px; }
-.more-group-main > button { inline-size:100%; max-inline-size:none; justify-content:flex-start; text-align:start; white-space:normal; padding:.4rem .8rem; }
+/* More is a list of places to go: an icon, a name, and nothing drawn around them. The row under the pointer or the
+   keyboard fills in and gets a thick bar, so it stands out without colour. */
+.workspace-actions-dialog:has(.more-group) { inline-size:min(60rem,calc(100vw - 16px)); margin-block-start:calc(3rem + 16px); margin-inline-end:8px; max-block-size:calc(100dvh - 3rem - 24px); border:2px solid var(--fg-muted); border-radius:var(--control-radius); padding:1.25rem; }
+.workspace-actions-dialog:has(.more-group) > .workspace-actions-title { position:absolute; inline-size:1px; block-size:1px; margin:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.workspace-actions-dialog:has(.more-group) > .workspace-actions-close { position:sticky; inset-block-start:0; z-index:1; display:flex; inline-size:48px; block-size:48px; margin:-.75rem -.75rem calc(.75rem - 48px) auto; background:var(--surface); }
+.workspace-actions-dialog:has(.more-group) > .workspace-actions-close:hover { background:var(--control-bg-hover); }
+.workspace-action-controls:has(> .more-group) { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap:1rem 1.5rem; margin:0; align-items:start; }
+.more-group > h3 { margin:0 3rem .5rem .75rem; font:700 1.125rem/1.3 var(--font-ui,var(--ui-fallback)); color:var(--fg); }
+.more-group-main { display:flex; flex-direction:column; gap:2px; }
+.workspace-actions-dialog :is(.more-group-main > button,.more-show-all) { --icon-size:1.75rem; display:flex; align-items:center; gap:.875rem; inline-size:100%; max-inline-size:none; min-block-size:52px; margin:0; padding:.4rem .75rem; border-color:transparent; background:transparent; box-shadow:none; color:var(--fg); font:600 1.125rem/1.3 var(--font-ui,var(--ui-fallback)); text-align:start; white-space:normal; transform:none; }
+.workspace-actions-dialog :is(.more-group-main > button,.more-show-all):is(:hover,:focus-visible):not(:disabled) { background:var(--control-bg-hover); border-color:transparent; box-shadow:inset 5px 0 0 var(--accent); }
+.workspace-actions-dialog .more-group-main > button:disabled { color:var(--fg-muted); font-weight:500; border-color:var(--fg-muted); }
+/* A command without an icon still lines its name up with the others. */
+.workspace-actions-dialog .more-group-main > button:not([data-icon])::before { content:''; flex:none; inline-size:var(--icon-size); }
+.more-group-rest { margin-block-start:2px; }
+.workspace-actions-dialog .more-group-main :is(.badge,.muted,summary) { font-size:1rem; }
+.workspace-actions-dialog .more-group-main > button[hidden],.more-show-all[hidden] { display:none !important; }
+.workspace-actions-dialog .more-group-main kbd,.more-group-main > .pill-goal .pill-mono { margin-inline:auto 0; font:500 1rem/1.3 var(--font-ui,var(--ui-fallback)); color:var(--fg-muted); white-space:nowrap; }
+.more-group-main > :not(button) { margin-inline:.75rem; }
+.more-group-main > .pill-goal::after { content:'Daily goal'; order:1; }
+.more-group-main > .pill-goal .pill-mono { order:2; }
+.more-show-all { grid-column:1 / -1; border-radius:0 0 var(--control-radius) var(--control-radius) !important; }
+.workspace-action-controls:has(> .more-group) > .more-show-all { margin-block-start:.25rem; border-block-start:1px solid var(--fg-muted) !important; }
 .more-group-main > button[hidden] { display:none; }
-.more-group-rest { margin-block-start:8px; }
-.more-group-rest > summary { display:list-item; padding:.6rem .4rem; font-weight:600; cursor:pointer; }
-.more-group-main > .project-switcher { display:block; margin:0; padding:.4rem .8rem !important; font-size:1rem; }
-.more-group-main > .project-switcher::after { display:none; }
 .nav-top { display:flex; flex-direction:column; gap:.35rem; margin-block-end:.5rem; }
 .nav-top:empty { display:none; }
 .nav-top > button.pill-key { font-family:var(--font-ui, Inter, system-ui, sans-serif) !important; }
 .nav-top > button, .nav-top > button.pill-key { font:600 1rem/1.3 var(--font-ui, Inter, system-ui, sans-serif); letter-spacing:0; inline-size:100%; max-inline-size:none; min-block-size:48px; justify-content:flex-start; text-align:start; font-size:1rem; }
 .nav-top > .project-switcher::before { content:'Project: '; white-space:pre; font-weight:400; }
 .parked-controls { display:none !important; }
-.more-group-main > .pill-goal::before { content:'Daily goal: '; white-space:pre; }
-.workspace-actions-dialog .more-group-main > button:not(:disabled) { border-color:var(--control-edge) !important; }
-.more-group-main > .pill-goal { border-color:var(--control-edge); font-size:1rem; font-weight:600; }
 .more-group-main > .pill-goal .pill-bar { display:none; }
-.more-group-main > .pill-goal .pill-mono { font:inherit; color:var(--fg); }
 
 /* ---------- Nothing that must be read is under 16px (Dec 23 2026 review) ----------
    Small grey text was the hardest thing on the screen to see. Text a writer has to read is at
@@ -1626,3 +1632,37 @@ button[aria-pressed="true"] { border-color: var(--accent); color: var(--fg); box
 .row-menu > summary, .tree-row .row-menu > summary { opacity: 1; color: var(--fg); font-size: 1.25rem; font-weight: 700; }
 .status { color: var(--fg); }
 :root[data-fade-chrome] .studio.standalone-writing.draft-typing > .status:not(.error) { opacity: 0; visibility: hidden; }
+
+/* ---------- Quiet controls (Dec 24 2026) ----------
+   In a window too narrow for icons and names together, the icons step aside so the bar keeps its one line. */
+.studio > .status-pill { --icon-size:clamp(0px,(100vw - 44rem) * 99,1.5rem); --icon-gap:clamp(0px,(100vw - 44rem) * 99,.6rem); }
+/*
+   The bar, the scene list and the tabs are always in sight, so their buttons have an icon and a name but no outline.
+   A filled face marks what is open or under the pointer. Dialogs and forms keep the framed buttons above. */
+.studio > .status-pill > :is(.navigation-toggle,.more-actions),
+.studio > .status-pill > .document-command-bar .editor-toolbar :is(.heinlein-launch,.md-view-toggle button),
+.studio .document-tab-close, .workspace-actions-close {
+  display:inline-flex; align-items:center; justify-content:center; gap:var(--icon-gap,.6rem); border-color:transparent; background:transparent; box-shadow:none; color:var(--fg);
+}
+.studio > .status-pill > :is(.navigation-toggle,.more-actions):is(:hover,[aria-expanded="true"]),
+.studio > .status-pill > .document-command-bar .editor-toolbar :is(.heinlein-launch,.md-view-toggle button):is(:hover,[aria-expanded="true"]),
+.studio .document-tab-close:hover:not(:disabled), .workspace-actions-close:hover {
+  background:var(--control-bg); border-color:transparent; box-shadow:none;
+}
+.studio > .status-pill :is(button,.document-command-bar button)[hidden] { display:none; }
+.studio .document-command-bar .editor-toolbar > .heinlein-launch { inline-size:calc(8.5em + var(--icon-gap) + min(var(--icon-size),.9rem)) !important; }
+.studio .document-command-bar .editor-toolbar .md-view-toggle button { min-inline-size:0; }
+.studio .document-tab-close, .workspace-actions-close { min-inline-size:48px; min-block-size:48px; padding:0; }
+.studio .nav-top > button, .studio .nav-panel .tree-add { border-color:transparent; background:var(--control-bg); box-shadow:none; }
+.studio .nav-top > button:hover, .studio .nav-panel .tree-add:hover { background:var(--control-bg-hover); }
+.studio .nav-top > button.pill-key { display:flex; align-items:center; gap:.5rem; padding-inline:.75rem; white-space:nowrap; }
+.nav-top > button.pill-key kbd { margin-inline-start:auto; padding:0; white-space:nowrap; font:500 1rem/1.3 var(--font-ui,var(--ui-fallback)); color:var(--fg-muted); }
+.nav-panel .tree-add { --icon-size:1.25rem; flex:1 1 auto; display:inline-flex; align-items:center; justify-content:center; gap:.4rem; padding-inline:.5rem; white-space:nowrap; }
+/* The triangle opens and closes a chapter; a second arrow beside its name said the same thing. */
+.tree-group-expand ~ .tree-toggle::before { content:none; }
+.tree-row > .tree-group-expand { font-size:1.25rem; padding-inline:0; }
+.nav-panel .tree-row > :is(.scene-open,.tree-toggle) { font-size:1.0625rem; }
+.nav-panel .tree-row > .tree-toggle { font-weight:700; }
+
+.nav-panel .nav-switch, .nav-panel .nav-switch-option + .nav-switch-option { border-color:transparent; }
+.nav-panel .nav-switch { background:var(--control-bg); }
