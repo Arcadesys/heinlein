@@ -250,20 +250,33 @@ describe('editing and loss protection', () => {
     expect(view.state.doc.toString()).toBe('New words');
     expect(findButton('Save').disabled).toBe(false); app.destroy();
   });
-  it('preserves edits made while save is pending and blocks navigation', async () => {
+  it('saves edits made while a save is pending before it opens the next scene', async () => {
     const {core, app, change} = await setup(); change('First');
     let finish!: (doc: Awaited<ReturnType<LocalCore['saveDocument']>>) => void;
     core.saveDocument = vi.fn(() => new Promise<Awaited<ReturnType<LocalCore['saveDocument']>>>(resolve => {finish = resolve;}));
     const saving = app.saveCurrent(); change('Second');
-    await app.showDocument('other.md'); expect(core.readDocument).toHaveBeenCalledTimes(1); await settle();
+    const leaving = app.showDocument('other.md'); await settle(); expect(core.readDocument).toHaveBeenCalledTimes(1);
     finish({path: 'scene.md', text: 'First', contentHash: 'hash-2', sizeBytes: 5, frontmatter: null, generatedCompatibility: false});
-    expect(await saving).toBe(false); expect(findButton('Save').disabled).toBe(false);
-    expect(document.body.textContent).toContain('Newer edits are still unsaved'); app.destroy();
+    expect(await saving).toBe(false); await settle();
+    expect(core.saveDocument).toHaveBeenLastCalledWith(session.id, 'scene.md', 'hash-2', 'Second');
+    expect(core.readDocument).toHaveBeenCalledTimes(1);
+    finish({path: 'scene.md', text: 'Second', contentHash: 'hash-3', sizeBytes: 6, frontmatter: null, generatedCompatibility: false});
+    expect(await leaving).toBe(true); expect(core.readDocument).toHaveBeenLastCalledWith(session.id, 'other.md');
+    expect(document.querySelector('dialog[aria-label="Unsaved changes"]')).toBeNull(); app.destroy();
+  });
+  it('stays on the scene when writing goes on during the save', async () => {
+    const {core, app, change} = await setup(); change('First');
+    let finish!: (doc: Awaited<ReturnType<LocalCore['saveDocument']>>) => void;
+    core.saveDocument = vi.fn(() => new Promise<Awaited<ReturnType<LocalCore['saveDocument']>>>(resolve => {finish = resolve;}));
+    const leaving = app.showDocument('other.md'); await settle(); change('First and more');
+    finish({path: 'scene.md', text: 'First', contentHash: 'hash-2', sizeBytes: 5, frontmatter: null, generatedCompatibility: false});
+    expect(await leaving).toBe(false); expect(core.readDocument).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).toContain('You kept writing'); app.destroy();
   });
   it('cannot discard or escape a pending save-and-continue', async () => {
     const {core, app, change} = await setup(); change('First');
     let finish!: (doc: Awaited<ReturnType<LocalCore['saveDocument']>>) => void;
-    core.saveDocument = vi.fn(() => new Promise<Awaited<ReturnType<LocalCore['saveDocument']>>>(resolve => {finish = resolve;}));
+    core.saveDocument = vi.fn(() => new Promise<Awaited<ReturnType<LocalCore['saveDocument']>>>(resolve => {finish = resolve;})).mockRejectedValueOnce(new Error('disk full'));
     const leaving = app.showDocument('other.md'); await settle();
     findButton('Save and continue').click();
     expect(findButton('Discard changes').disabled).toBe(true);
@@ -555,10 +568,11 @@ describe('autosave navigation and close races', () => {
     fakeClock();
     const {core, change, app, view} = await openEditor(); change('Discard on departure');
     vi.mocked(core.readDocument).mockRejectedValueOnce('Missing next scene');
+    vi.mocked(core.saveDocument).mockRejectedValueOnce(new Error('disk full'));
     const leave = app.showDocument('other.md'); await flush(); findButton('Discard changes').click(); await leave;
     await vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS * 3);
     expect(view.state.doc.toString()).toBe('Discard on departure');
-    expect(core.saveDocument).not.toHaveBeenCalled();
+    expect(core.saveDocument).toHaveBeenCalledOnce();
     change('Resume drafting'); await vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS);
     expect(core.saveDocument).toHaveBeenCalledWith(session.id, 'scene.md', 'hash-1', 'Resume drafting');
   });

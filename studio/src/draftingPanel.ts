@@ -1,3 +1,4 @@
+import {revealInPanel} from './studioControls';
 import {GROUP_DRAG_TYPE as LEGACY_GROUP_DRAG_TYPE,moveIntent,moveTargetLabel,type MoveSource,type MoveTarget} from './manuscriptMoves';
 import type { DraftingChange, DraftingFileChange, DraftingGroup, DraftingPreview, DraftingScene, DraftingSelection, DraftingState, LibraryEntry, LocalCore, RepositorySession } from './localCore';
 import { closeOpenMenus, rowMenu } from './rowMenu';
@@ -708,6 +709,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
   /** Opening a scene only moves the “you are here” mark. Rebuilding every row for it took longer than opening the scene. */
   function refreshSelection() {
     activeBuffer = null;
+    revealInPanel(() => element.querySelector<HTMLElement>('.scene-open[aria-current]') ?? element.querySelector<HTMLElement>('.tree-toggle[aria-current]'));
     if (!state || rendered !== state || !element.querySelector('.library-tree')) { render(); return; }
     pointerMoves.cancel(); clearDrag(); closeOpenMenus();
     const path = hooks.selectedPath?.() ?? null, group = hooks.currentGroup?.() ?? null;

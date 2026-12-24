@@ -239,22 +239,23 @@ summary { min-height: 2.75rem; padding: .6rem 0; font-weight: 500; }
 :root[data-theme="paper"] .overlay-backdrop { background: rgba(26, 26, 46, 0.25); }
 .palette { position: absolute; top: 5.5rem; left: 50%; transform: translateX(-50%); width: min(40rem, calc(100vw - 2rem)); max-height: calc(100vh - 7rem); display: flex; flex-direction: column; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border-strong); box-shadow: var(--shadow-strong); overflow: hidden; }
 .palette-head { display: flex; align-items: center; gap: .75rem; padding: 0 1.1rem; min-height: 3.6rem; }
-.palette-scope { min-width: 5.5rem; font: 500 .75rem var(--font-mono); text-transform: uppercase; letter-spacing: .16em; color: var(--accent); }
-.palette-input { flex: 1; min-width: 0; border: 0 !important; outline: 0 !important; background: transparent !important; font: 400 1.125rem var(--font-ui, var(--ui-fallback)) !important; padding: .5rem 0 !important; }
+.palette-scope { min-width: 5.5rem; font: 600 .875rem var(--font-mono); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); }
+.palette-input { flex: 1; min-width: 0; border: 0 !important; outline: 0 !important; background: transparent !important; font: 400 1.25rem var(--font-ui, var(--ui-fallback)) !important; padding: .5rem 0 !important; }
 .palette-scopes { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 .9rem .6rem; }
-.palette-chip { display: inline-flex; gap: .5rem; align-items: center; min-height: 2rem; padding: .2rem .7rem; border-radius: var(--radius-sm); font-size: .8125rem; font-weight: 500; color: var(--fg-muted); }
+.palette-chip { display: inline-flex; gap: .5rem; align-items: center; min-height: 2rem; padding: .2rem .7rem; border-radius: var(--radius-sm); font-size: .9375rem; font-weight: 500; color: var(--fg-muted); }
+.palette-chip kbd { font-size: .875rem; }
 .palette-chip[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 .palette-rule { height: 1px; background: var(--border); }
 .palette-list { flex: 1; min-height: 0; overflow-y: auto; padding: 6px; }
 .palette-item { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; align-items: center; gap: .75rem; padding: .55rem .75rem; border-radius: var(--radius-sm); cursor: pointer; }
-.palette-item[aria-selected="true"] { background: var(--surface-hover); }
-.palette-item[aria-selected="true"] .palette-label { color: var(--accent); }
-.palette-num, .palette-right { font: 400 .75rem var(--font-mono); color: var(--fg-muted); }
+.palette-item[aria-selected="true"] { background: var(--surface-hover); box-shadow: inset 5px 0 0 var(--accent); }
+.palette-item[aria-selected="true"] .palette-label { color: var(--accent); font-weight: 700; }
+.palette-num, .palette-right { font: 400 .9375rem var(--font-mono); color: var(--fg-muted); }
 .palette-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.palette-label { font-size: 1rem; overflow-wrap: anywhere; }
-.palette-sub { font: 400 .75rem var(--font-mono); color: var(--fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-label { font-size: 1.125rem; overflow-wrap: anywhere; }
+.palette-sub { font: 400 .9375rem var(--font-ui, var(--ui-fallback)); color: var(--fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palette-empty { padding: 1.1rem .75rem; color: var(--fg-muted); font-size: .9rem; }
-.palette-hints { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; padding: .6rem 1.1rem; border-top: 1px solid var(--border); font: 400 .75rem var(--font-mono); color: var(--fg-muted); }
+.palette-hints { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; padding: .6rem 1.1rem; border-top: 1px solid var(--border); font: 400 .875rem var(--font-mono); color: var(--fg-muted); }
 
 /* ---------- Keyboard shortcuts sheet ---------- */
 .help-sheet { position: absolute; top: 5rem; left: 50%; transform: translateX(-50%); width: min(48rem, calc(100vw - 2rem)); max-height: calc(100vh - 6rem); overflow-y: auto; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border-strong); box-shadow: var(--shadow-strong); }
@@ -562,6 +563,9 @@ dialog { color: var(--fg); }
 }
 /* Formatted reading. Sizes follow the writing tokens, so text zoom and themes apply. */
 .markdown-reader { font-family: var(--font-text, var(--text-fallback)); font-size: var(--type-body); line-height: var(--leading-body); padding-bottom: 40vh; overflow-wrap: anywhere; }
+/* The source editor keeps a 4rem note margin (.question-gutter). Reading keeps it too, so lines break where they did.
+   The editor wraps a word only when its space fits as well; the .25em stands in for that space. */
+@media (min-width: 701px) { .markdown-editor ~ .markdown-reader { padding-inline-end: calc(4rem + .25em); } }
 .markdown-reader[hidden], .md-view-toggle[hidden], .reference-source[hidden] { display: none; }
 .markdown-reader:focus-visible { outline: 3px solid var(--fg); outline-offset: 4px; }
 .markdown-reader-content > * + * { margin-top: 1em; }

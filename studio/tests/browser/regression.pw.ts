@@ -401,7 +401,7 @@ test.describe('core regression',{tag:'@regression'},()=>{
   expect(await providerCalls(page)).toEqual([]);
  });
 
- test('threads: closing a covered scene honours Keep editing',async({page})=>{
+ test('threads: closing a covered scene saves its words without asking',async({page})=>{
   await openProject(page);await openScene(page,'Arrival');
   // Keep the autosave deadline from racing the keyboard and pointer actions.
   await page.clock.install({time:new Date('2026-01-01T12:00:00Z')});
@@ -411,16 +411,10 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await drawer(page).getByRole('button',{name:'New chat',exact:true}).click();
   await expect(editor(page)).toBeHidden();
   await page.getByRole('button',{name:'Close scene Arrival',exact:true}).click();
-  await page.getByRole('button',{name:'Keep editing',exact:true}).click();
-  await page.getByRole('tab',{name:'Arrival',exact:true}).click();
-  await expect(editor(page)).toContainText('Unsaved words');
-  await drawer(page).getByRole('button',{name:'New chat',exact:true}).click();
-  await expect(editor(page)).toBeHidden();
-  await page.getByRole('button',{name:'Close scene Arrival',exact:true}).click();
-  await page.getByRole('button',{name:'Discard changes',exact:true}).click();
   await expect(editor(page)).toHaveCount(0);
+  await expect(page.getByRole('dialog',{name:'Unsaved changes',exact:true})).toHaveCount(0);
   await expect(page.getByRole('heading',{name:'A quiet place to write'})).toBeFocused();
-  expect(await stored(page)).toBe(opening);
+  expect(await stored(page)).toContain('Unsaved words');
  });
 
  test('threads: the sidebar switches to Threads, a new chat opens as a full-screen CHAT tab, and the scene tab comes back unchanged',async({page})=>{

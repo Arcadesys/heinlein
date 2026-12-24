@@ -78,6 +78,26 @@ describe('palette matching', () => {
   });
 });
 
+describe('palette ranking', () => {
+  const item = (label: string, num: string, sub = ''): PaletteItem => ({key: label, label, num, sub, run() {}});
+  const labels = (items: PaletteItem[], query: string) => filterItems(items, query).map(entry => entry.label);
+  const book = [item('Scene 1.2', '02', 'ms/c0-s1.md'), item('Scene 4.2', '20', 'ms/c3-s1.md'), item('Scene 20.1', '83', 'ms/c19-s0.md')];
+  it('puts the title the author typed first', () => {
+    expect(labels(book, 'scene 20')).toEqual(['Scene 20.1', 'Scene 4.2']);
+    expect(labels(book, '20')).toEqual(['Scene 4.2', 'Scene 20.1']);
+    expect(labels([item('A quiet storm', '01'), item('Storm', '02'), item('Stormy night', '03')], 'storm')).toEqual(['Storm', 'Stormy night', 'A quiet storm']);
+  });
+  it('keeps letters scattered through a title or path only when nothing closer matches', () => {
+    const items = [item('Something torn', '01', 'ms/room.md'), item('Storm', '02')];
+    expect(labels(items, 'storm')).toEqual(['Storm']);
+    expect(labels(items, 'smth')).toEqual(['Something torn']);
+  });
+  it('keeps the order of the book for equal matches and for no search', () => {
+    expect(labels(book, 'scene')).toEqual(['Scene 1.2', 'Scene 4.2', 'Scene 20.1']);
+    expect(filterItems(book, '')).toEqual(book);
+  });
+});
+
 describe('palette keyboard', () => {
   beforeEach(() => document.body.replaceChildren());
   function setup(reorder = vi.fn(async () => true)) {

@@ -33,6 +33,9 @@ export interface SessionHost {
 
 export const AUTOSAVE_DELAY_MS = 600;
 export const AUTOSAVE_MAX_WAIT_MS = 5000;
+/** A save that takes longer than this says so, because the scene the author chose has not opened yet. */
+export const LEAVE_NOTICE_MS = 400;
+const LEAVE_SAVING = 'Saving your words, then moving on…';
 
 /** One active buffer. Every asynchronous write checks its epoch before updating the UI. */
 export function createDocumentSession(core: LocalCore, host: SessionHost) {
@@ -49,7 +52,10 @@ export function createDocumentSession(core: LocalCore, host: SessionHost) {
   let stageQueue: Promise<unknown> = Promise.resolve();
   let staging = 0;
   let writeInFlight: Promise<boolean> | null = null;
+  let chapterWrite: Promise<boolean> | null = null;
   let guardPending: Promise<boolean> | null = null;
+  let leaving: Promise<boolean> | null = null;
+  let leavingEdits = 0;
   function cancelAutosave() {
     if (autosaveTimer !== null) clearTimeout(autosaveTimer);
     if (maxWaitTimer !== null) clearTimeout(maxWaitTimer);
@@ -119,7 +125,13 @@ export function createDocumentSession(core: LocalCore, host: SessionHost) {
     scheduleAutosave();
   }
 
-  async function persistChapter(): Promise<boolean> {
+  function persistChapter(): Promise<boolean> {
+    const task = writeChapter();
+    chapterWrite = task;
+    void task.finally(() => { if (chapterWrite === task) chapterWrite = null; });
+    return task;
+  }
+  async function writeChapter(): Promise<boolean> {
     const writer = host.chapterWriter;
     const epoch = documentEpoch;
     if (!writer || !host.repository || host.repositoryDetached || host.disposed || saving) return false;
@@ -257,6 +269,44 @@ export function createDocumentSession(core: LocalCore, host: SessionHost) {
       return false;
     }
   }
+  /**
+   * Moving to another scene in the same project. Quitting, changing project and starting a draft still ask,
+   * through allowLeave.
+   */
+  function allowSwitch(): Promise<boolean> {
+    if (host.disposed || host.structuralBusy || host.standalone?.active) return allowLeave();
+    if (guardPending) return Promise.resolve(false);
+    // Scenes save themselves while the author writes, so moving on only has to finish that save. It asks
+    // a question when the words could not be saved: a conflict, a failed write, or an unresolved recovery.
+    // A second choice made during the save is the newer intent, with the words as they are now.
+    leavingEdits = host.edits;
+    leaving ??= settle().finally(() => { leaving = null; });
+    return leaving;
+  }
+  async function settle(): Promise<boolean> {
+    const epoch = documentEpoch;
+    const slow = setTimeout(() => { if (active(epoch) && !host.status.classList.contains('error')) host.status.textContent = LEAVE_SAVING; }, LEAVE_NOTICE_MS);
+    try {
+      await (writeInFlight ?? chapterWrite)?.catch(() => false);
+      await stageQueue;
+      if (!active(epoch)) return false;
+      if (host.dirty && !writePaused && !recoveryPending) {
+        cancelAutosave();
+        await persistCurrent(false);
+        if (!active(epoch)) return false;
+      }
+      // Writing went on during the save, so the author is still here. Those words save as usual.
+      // A failed save has already said so, and a question would land in the middle of a sentence.
+      if (host.edits !== leavingEdits) {
+        if (!writePaused && !recoveryPending) host.status.textContent = 'You kept writing, so this scene stayed open.';
+        return false;
+      }
+    } finally {
+      clearTimeout(slow);
+      if (active(epoch) && host.status.textContent === LEAVE_SAVING) host.status.textContent = '';
+    }
+    return allowLeave();
+  }
   function allowLeave(): Promise<boolean> {
     if (host.disposed) return Promise.resolve(false);
     if (host.structuralBusy) { host.status.textContent = 'Finish the current manuscript change before leaving.'; return Promise.resolve(false); }
@@ -306,7 +356,7 @@ export function createDocumentSession(core: LocalCore, host: SessionHost) {
   }
 
   return {
-    active, allowLeave, stageChapterEdit, cancelAutosave, scheduleAutosave, clearRecovery, saveCurrent, persistCurrent, reset,
+    active, allowLeave, allowSwitch, stageChapterEdit, cancelAutosave, scheduleAutosave, clearRecovery, saveCurrent, persistCurrent, reset,
     pause(reason: 'conflict' | 'error') { writePaused = reason; updateSaveState(); },
     resumeAfterEdit() { if (writePaused === 'discard' && !host.repositoryDetached) writePaused = null; },
     requireRecovery() { recoveryPending = true; },
