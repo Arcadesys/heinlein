@@ -280,7 +280,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   appearance.title = 'Theme, fonts, text size and spacing (Cmd/Ctrl+,)';
   appearance.setAttribute('aria-haspopup', 'dialog');
   const proposalsEntry = button('Changes to decide', () => { void openRevisions(); }, 'revisions-entry');
-  proposalsEntry.setAttribute('aria-haspopup', 'dialog');
+  withIcon(proposalsEntry, 'decide'); proposalsEntry.setAttribute('aria-haspopup', 'dialog');
   proposalsEntry.title = 'All revisions · external proposals and in-app suggestions';
   proposalsEntry.hidden = true;
 

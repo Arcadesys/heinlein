@@ -1639,17 +1639,18 @@ button[aria-pressed="true"] { border-color: var(--accent); color: var(--fg); box
 /*
    The bar, the scene list and the tabs are always in sight, so their buttons have an icon and a name but no outline.
    A filled face marks what is open or under the pointer. Dialogs and forms keep the framed buttons above. */
-.studio > .status-pill > :is(.navigation-toggle,.more-actions),
+.studio > .status-pill > :is(.navigation-toggle,.more-actions,.revisions-entry),
 .studio > .status-pill > .document-command-bar .editor-toolbar :is(.heinlein-launch,.md-view-toggle button),
 .studio .document-tab-close, .workspace-actions-close {
   display:inline-flex; align-items:center; justify-content:center; gap:var(--icon-gap,.6rem); border-color:transparent; background:transparent; box-shadow:none; color:var(--fg);
 }
 .studio > .status-pill > :is(.navigation-toggle,.more-actions):is(:hover,[aria-expanded="true"]),
 .studio > .status-pill > .document-command-bar .editor-toolbar :is(.heinlein-launch,.md-view-toggle button):is(:hover,[aria-expanded="true"]),
+.studio > .status-pill > .revisions-entry,
 .studio .document-tab-close:hover:not(:disabled), .workspace-actions-close:hover {
   background:var(--control-bg); border-color:transparent; box-shadow:none;
 }
-.studio > .status-pill :is(button,.document-command-bar button)[hidden] { display:none; }
+.studio > .status-pill button[hidden] { display:none !important; }
 .studio .document-command-bar .editor-toolbar > .heinlein-launch { inline-size:calc(8.5em + var(--icon-gap) + min(var(--icon-size),.9rem)) !important; }
 .studio .document-command-bar .editor-toolbar .md-view-toggle button { min-inline-size:0; }
 .studio .document-tab-close, .workspace-actions-close { min-inline-size:48px; min-block-size:48px; padding:0; }
@@ -1658,6 +1659,8 @@ button[aria-pressed="true"] { border-color: var(--accent); color: var(--fg); box
 .studio .nav-top > button.pill-key { display:flex; align-items:center; gap:.5rem; padding-inline:.75rem; white-space:nowrap; }
 .nav-top > button.pill-key kbd { margin-inline-start:auto; padding:0; white-space:nowrap; font:500 1rem/1.3 var(--font-ui,var(--ui-fallback)); color:var(--fg-muted); }
 .nav-panel .tree-add { --icon-size:1.25rem; flex:1 1 auto; display:inline-flex; align-items:center; justify-content:center; gap:.4rem; padding-inline:.5rem; white-space:nowrap; }
+/* Something is waiting, so this one keeps a filled face among the plain names. */
+.studio > .status-pill > .revisions-entry:hover { background:var(--control-bg-hover); }
 /* The triangle opens and closes a chapter; a second arrow beside its name said the same thing. */
 .tree-group-expand ~ .tree-toggle::before { content:none; }
 .tree-row > .tree-group-expand { font-size:1.25rem; padding-inline:0; }

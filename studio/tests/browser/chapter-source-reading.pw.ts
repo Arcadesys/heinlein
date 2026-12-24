@@ -91,7 +91,10 @@ test('chapter revision reveals a scene left in Reading and keeps its exact selec
     }
     return {wholeVisibleWords: words.size, fontSize: parseFloat(getComputedStyle(element).fontSize)};
   });
-  expect(prose.wholeVisibleWords).toBeGreaterThanOrEqual(3);
+  // At 320px and 200% the bar used to push the text column 168px past the window edge. The column now wraps close to
+  // the window, so the line with the selected word holds one word fewer, but it can be read without scrolling sideways.
+  expect(prose.wholeVisibleWords).toBeGreaterThanOrEqual(high ? 2 : 3);
+  if (high) expect(await content.evaluate(element => element.getBoundingClientRect().width - innerWidth)).toBeLessThan(40);
   if (high) expect(prose.fontSize).toBeGreaterThanOrEqual(32);
   expect(await page.evaluate(() => JSON.stringify((window as any).readingFixture.docs))).toBe(before);
   expect(await page.evaluate(() => (window as any).readingFixture.calls)).toEqual([]);
