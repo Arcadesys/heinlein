@@ -87,6 +87,19 @@ export function createWorkspaceLayout(core: LocalCore, options: {
   chatTabPane.setAttribute('role','tabpanel');
   chatTabPane.hidden = true;
   documentWorkspace.append(typingChrome.element,readingPanes,chatTabPane);
-  return {preview, activeDocumentPane, documentWorkspace, documentCommandBar, splitReadingOffer,
+  // Whether a document or a reference is open is written down as a class. Asking the browser to work it out with
+  // `:has()` on these containers made it restyle the whole window on every keystroke.
+  const syncOpen = () => {
+    options.root.classList.toggle('document-open', documentWorkspace.parentNode === preview);
+    for (const host of [documentWorkspace, readingPanes]) host.classList.toggle('reference-open', !reference.element.hidden);
+  };
+  const showInPreview = (node: HTMLElement) => { if (node.parentNode !== preview || preview.childElementCount !== 1) preview.replaceChildren(node); syncOpen(); };
+  // Standalone drafts and the reference pane change these on their own; observers run before the next paint.
+  if (typeof MutationObserver !== 'undefined') {
+    const watch = new MutationObserver(syncOpen);
+    watch.observe(preview, {childList: true});
+    watch.observe(reference.element, {attributes: true, attributeFilter: ['hidden']});
+  }
+  return {preview, showInPreview, activeDocumentPane, documentWorkspace, documentCommandBar, splitReadingOffer,
     reference, documentTabs, typingChrome, chatTabPane};
 }

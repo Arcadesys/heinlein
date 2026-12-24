@@ -1,6 +1,6 @@
 import {GROUP_DRAG_TYPE as LEGACY_GROUP_DRAG_TYPE,moveIntent,moveTargetLabel,type MoveSource,type MoveTarget} from './manuscriptMoves';
 import type { DraftingChange, DraftingFileChange, DraftingGroup, DraftingPreview, DraftingScene, DraftingSelection, DraftingState, LibraryEntry, LocalCore, RepositorySession } from './localCore';
-import { rowMenu } from './rowMenu';
+import { closeOpenMenus, rowMenu } from './rowMenu';
 import {withReferenceSheets} from './sheetManagement';
 import './referenceSheets.css';
 import {sheetPreview} from './sheetPreview';
@@ -91,10 +91,13 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
     }
   }
   function updateBuffer(path: string, text: string) {
-    activeBuffer = {path, text};
+    const previous = activeBuffer?.path; activeBuffer = {path, text};
     const scene = state?.scenes.find(item => item.path === path);
     if (scene) {
-      const excerpt = sheetPreview(text); excerpts.set(path, excerpt);
+      const excerpt = sheetPreview(text);
+      // Most keystrokes leave the first lines alone, and then the library cards need no change.
+      if (path === previous && excerpts.get(path) === excerpt) return;
+      excerpts.set(path, excerpt);
       for (const node of element.querySelectorAll<HTMLElement>('.scene-excerpt')) if (node.dataset.path === path) paintExcerpt(node, excerpt);
     }
     for (const control of element.querySelectorAll<HTMLButtonElement>('.scene-open')) {
@@ -701,7 +704,20 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
       acceptDrop(event, side === 'before' ? scene.id : siblings[at + 1]?.id ?? null, parentId);
     });
   }
+  let rendered: DraftingState | null = null;
+  /** Opening a scene only moves the “you are here” mark. Rebuilding every row for it took longer than opening the scene. */
+  function refreshSelection() {
+    activeBuffer = null;
+    if (!state || rendered !== state || !element.querySelector('.library-tree')) { render(); return; }
+    pointerMoves.cancel(); clearDrag(); closeOpenMenus();
+    const path = hooks.selectedPath?.() ?? null, group = hooks.currentGroup?.() ?? null;
+    const mark = (node: HTMLElement, here: boolean) => { if (here) node.setAttribute('aria-current', 'true'); else node.removeAttribute('aria-current'); };
+    for (const node of element.querySelectorAll<HTMLElement>('.scene-open[aria-current], .tree-toggle[aria-current]')) mark(node, false);
+    for (const node of element.querySelectorAll<HTMLElement>('.scene-open')) if (node.dataset.path === path) mark(node, true);
+    for (const node of element.querySelectorAll<HTMLElement>('.tree-toggle')) if (group !== null && node.dataset.groupId === group) mark(node, true);
+  }
   function render() {
+    rendered = state;
     pointerMoves.cancel(); element.replaceChildren(); if (!state) return;
     clearDrag(); element.append(moveLive);
     if (state.recoveryRequired) {
@@ -855,7 +871,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
       button('Refresh from disk', () => { void hooks.run(async () => { try { const loaded = await load(); if (loaded) { await hooks.changed(loaded, null, []); hooks.report('Manuscript refreshed from disk.'); } } catch (error) { hooks.report(`Refresh failed: ${String(error)}`, true); } }); }));
     return items;
   }
-  return { element, supported, clear, load, refreshSelection(){activeBuffer=null;render();},menuItems, initialize, importExternal, splitScene, splitFile, renameFile, bindMoveSource, bindMoveTarget: moveDrop, updateBuffer, get state() { return state; },
+  return { element, supported, clear, load, refreshSelection,menuItems, initialize, importExternal, splitScene, splitFile, renameFile, bindMoveSource, bindMoveTarget: moveDrop, updateBuffer, get state() { return state; },
     /** The same previewed, confirmed reorder as the ↑/↓ buttons. Resolves once the change settles. */
     async reorderScene(sceneId: string, delta: -1 | 1) { const scene = state?.scenes.find(item => item.id === sceneId); if (scene && state?.revision && !dialogs.size) await (state.library ? reorderLibraryItem(sceneId, delta) : reorder(scene, delta)); },
     newScene() { if (state?.revision && !dialogs.size) newScene(); },

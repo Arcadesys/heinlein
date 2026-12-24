@@ -10,6 +10,7 @@ import type {RepositorySession} from './localCore';
 interface TabHost {
   root: HTMLElement;
   preview: HTMLElement;
+  showInPreview(node: HTMLElement): void;
   documentWorkspace: HTMLElement;
   chatTabPane: HTMLElement;
   layout: HTMLElement;
@@ -38,6 +39,7 @@ export function createWorkspaceTabs(host: TabHost) {
   const {
     root,
     preview,
+    showInPreview,
     documentWorkspace,
     chatTabPane,
     layout,
@@ -94,7 +96,7 @@ export function createWorkspaceTabs(host: TabHost) {
     documentWorkspace.classList.add('chat-tab-showing');
     chatTabPane.hidden = false;
     chatTabPane.setAttribute('aria-labelledby', tab.id);
-    if (!preview.contains(documentWorkspace)) preview.replaceChildren(documentWorkspace);
+    showInPreview(documentWorkspace);
     syncHeinleinLayout();
     refreshNavSwitch();
   }

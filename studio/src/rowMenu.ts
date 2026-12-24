@@ -1,6 +1,6 @@
 const openMenus = new Map<HTMLDetailsElement, {list: HTMLElement; close: (focus?: boolean) => void; position: () => void}>();
 let globalListeners = false;
-const closeOpenMenus = (keep?: Node) => {
+export const closeOpenMenus = (keep?: Node) => {
   for (const [menu, {list, close}] of [...openMenus]) if (!keep || !(menu.contains(keep) || list.contains(keep))) close();
 };
 

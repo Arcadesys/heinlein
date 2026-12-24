@@ -3,7 +3,7 @@ import {createConversationContext} from './conversationContext';
 import {createReviewSources} from './reviewSources';
 import {createReviewPageBridge} from './reviewPageBridge';
 import {planManuscriptRefresh, reconcileManuscript, resolveSplitSections, verifyFileSplit} from './manuscriptRefresh';
-import {button, el} from './studioControls';
+import {button, el, placeBefore, setText} from './studioControls';
 import {createManuscriptOperations} from './manuscriptOperations';
 import {createDocumentSession, type SessionHost} from './documentSession';
 import {createWriterPage} from './writerPage';
@@ -196,10 +196,10 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
 
   function updateSaveState() {
     const label = docSession.recoveryPending ? 'Recovery available' : docSession.saving ? 'Saving on this Mac…' : dirty ? (docSession.writePaused ? 'Unsaved · autosave paused' : 'Unsaved changes') : 'Saved on this Mac';
-    if (dirtyBadge) dirtyBadge.textContent = label;
+    if (dirtyBadge) setText(dirtyBadge, label);
     if (chromeReady) {
       const fullState=standalone?.active ? (dirty?'Keeping on this Mac…':'Kept on this Mac') : dirtyBadge ? label : opened?.generatedCompatibility ? 'Assembled chapter' : opened ? 'Read-only' : 'Nothing open';
-      pillSaveLabel.textContent=standalone?.active?(dirty?'Keeping':'Kept'):dirtyBadge?(docSession.recoveryPending?'Recovery':docSession.writePaused?'Paused':docSession.saving?'Saving':dirty?'Unsaved':'Saved'):opened?.generatedCompatibility?'Assembled':opened?'Read-only':'Nothing open';pillSave.setAttribute('aria-label',fullState);
+      setText(pillSaveLabel,standalone?.active?(dirty?'Keeping':'Kept'):dirtyBadge?(docSession.recoveryPending?'Recovery':docSession.writePaused?'Paused':docSession.saving?'Saving':dirty?'Unsaved':'Saved'):opened?.generatedCompatibility?'Assembled':opened?'Read-only':'Nothing open');pillSave.setAttribute('aria-label',fullState);
       pillSave.dataset.state = !dirtyBadge ? 'idle' : docSession.recoveryPending || docSession.writePaused ? 'error' : docSession.saving ? 'saving' : dirty ? 'dirty' : 'saved';
     }
     if (saveButton) saveButton.disabled = docSession.saving || docSession.recoveryPending || !dirty;
@@ -636,7 +636,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     },
   });
   showNavView(projectLibrary.supported ? 'project' : 'files');
-  const {preview, activeDocumentPane, documentWorkspace, documentCommandBar, splitReadingOffer,
+  const {preview, showInPreview, activeDocumentPane, documentWorkspace, documentCommandBar, splitReadingOffer,
     reference, documentTabs, typingChrome, chatTabPane} = createWorkspaceLayout(core, {
     root, scrolled: scheduleProjectPosition,
     reference: {
@@ -667,14 +667,14 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   });
   const {showDocument} = documentNavigation;
   const workspaceTabs:ReturnType<typeof createWorkspaceTabs> = createWorkspaceTabs({
-    root,preview,documentWorkspace,chatTabPane,layout,status,documentTabs,chatRail,documentNavigation,
+    root,preview,showInPreview,documentWorkspace,chatTabPane,layout,status,documentTabs,chatRail,documentNavigation,
     get draftingQuestions(){return draftingQuestions;},get reviewPanel(){return reviewPanel;},get questionButton(){return questionButton;},
     blocked:()=>Boolean(disposed||selecting||operations.busy||repositoryDetached||standalone?.active),
     writerVersion:()=>`${generation}:${docSession.documentEpoch}:${edits}`,allowLeave,
     currentThreadScope,reviewRepository,openThread,openWriterThread,reportError,refreshNavSwitch,focusWriterView,resetPreview,
   });
   const {openThreadTab,newChatTab,leaveChatTab,syncChatTab,syncHeinleinLayout}=workspaceTabs;
-  function mountActive(page:HTMLElement){leaveChatTab();typingChrome.reveal();if(window.matchMedia?.('(max-width:760px)').matches)navigation.close();activeDocumentPane.replaceChildren(page);if(!preview.contains(documentWorkspace))preview.replaceChildren(documentWorkspace);refreshHeaderLayout();}
+  function mountActive(page:HTMLElement){leaveChatTab();typingChrome.reveal();if(window.matchMedia?.('(max-width:760px)').matches)navigation.close();activeDocumentPane.replaceChildren(page);showInPreview(documentWorkspace);refreshHeaderLayout();}
   function refuseReferenceAction(){if(!reference.fromReference())return false;status.textContent=REFERENCE_ACTION_MESSAGE;status.classList.add('error');return true;}
   function writerAction(run:()=>void){if(!refuseReferenceAction())run();}
   // Reading has no editing selection: nothing may act on the hidden editor's caret or selection from there.
@@ -717,6 +717,13 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     layout.classList.toggle('navigation-over', over);
     navPanel.scrollTop = top; navPanel.scrollLeft = left;
   };
+  let fittedPage:Element|null=null;
+  /** Measuring forces the browser to lay everything out, so it happens only for a page that has not been measured yet. */
+  function fitNewPage(){
+    const page=activeDocumentPane.querySelector('.page');
+    if(page===fittedPage)return;
+    fittedPage=page;fitNavigation();
+  }
   window.addEventListener('resize', fitNavigation);
   const navigationFit = typeof MutationObserver === 'undefined' ? null : new MutationObserver(fitNavigation);
   navigationFit?.observe(document.documentElement, {attributes: true, attributeFilter: ['style', 'data-zoom']});
@@ -748,16 +755,17 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     moreMenu.set('scene',[...main,documentTabs.actions.read],[...nodes.filter(node=>!main.includes(node)&&!elsewhere.includes(node)),documentTabs.actions.details,pillWords],currentChapter?'This chapter':'This scene');
   }
   let changesWaiting=0;
+  /** Runs on every keystroke. Moving a node, even to where it already is, restyles the whole bar, so each step checks first. */
   function refreshHeaderLayout(){
-    fitNavigation();
+    fitNewPage();
     if(!moreMenu||moreMenu.isOpen())return;
     const writing=preview.contains(documentWorkspace)&&!standalone?.active;
     // With a scene open, switching projects is an occasional command. Before that, it is the way in.
-    if(writing){if(pillProject.parentElement!==navTop)navTop.prepend(pillProject);}else pill.insertBefore(pillProject,pillTitle);
+    if(writing){if(pillProject.parentElement!==navTop)navTop.prepend(pillProject);}else placeBefore(pill,pillProject,pillTitle);
     pillTitle.hidden=!writing;
-    pill.insertBefore(pillSave,proposalsEntry.parentElement===pill?proposalsEntry:documentCommandBar);
+    placeBefore(pill,pillSave,changesWaiting>0&&proposalsEntry.parentElement===pill?proposalsEntry:documentCommandBar);
     // Decisions take a place in the bar only while there is something to decide.
-    if(changesWaiting>0)pill.insertBefore(proposalsEntry,documentCommandBar);else moreMenu.append('book',proposalsEntry);
+    if(changesWaiting>0)placeBefore(pill,proposalsEntry,documentCommandBar);else moreMenu.append('book',proposalsEntry);
     moreMenu.tidy();
   }
   let waitingCheck=0;
@@ -955,7 +963,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       syncHeinleinLayout();
     },
   });
-  draftingQuestions.element.id = 'drafting-questions';
+  draftingQuestions.element.id = 'drafting-questions'; document.body.classList.add('questions-integrated');
   const reviewPage = createReviewPageBridge(sessionHost, docSession, {
     writer: () => activeWriter()?.view ?? null, markedView: () => (chapterEditor ?? editor)?.view ?? null,
     repository: reviewRepository, targets: reviewMarkTargets, showDocument: path => showDocument(path), showSource: () => setDocumentView('source'),
@@ -1855,8 +1863,8 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     projectInfo.hidden=standaloneActive||!repository;
     sourceFileGuide.hidden=standaloneActive||!fileFirstRepository;
     projectSettings.hidden=standaloneActive||!repository?.projectId;
-    repoName.textContent=projectTitle.textContent=standaloneActive?'Standalone draft':repository?.name??'Open a repository';
-    originStatus.textContent=(!standaloneActive&&repository?.githubWorkspaceId&&sharingEvidence?`Working branch: ${sharingEvidence.branch}. `:'')+sharingStatus(repository,standaloneActive,dirty,sharingEvidence);
+    for(const heading of [repoName,projectTitle])setText(heading,standaloneActive?'Standalone draft':repository?.name??'Open a repository');
+    setText(originStatus,(!standaloneActive&&repository?.githubWorkspaceId&&sharingEvidence?`Working branch: ${sharingEvidence.branch}. `:'')+sharingStatus(repository,standaloneActive,dirty,sharingEvidence));
     originSend.hidden=standaloneActive||!repository?.githubWorkspaceId;
     directoryPath.hidden=standaloneActive||!repository;
     listing.hidden=standaloneActive;
@@ -1869,21 +1877,21 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     }
     refreshHeaderLayout();
     wordCounts?.update();
-    pillProject.textContent = projectLibrary.supported?(standalone?.active?'Standalone draft · Projects…':repository?.name??'Projects…'):documentOrigin(repository,Boolean(standalone?.active));
+    setText(pillProject, projectLibrary.supported?(standalone?.active?'Standalone draft · Projects…':repository?.name??'Projects…'):documentOrigin(repository,Boolean(standalone?.active)));
     if(projectLibrary.supported)pillProject.setAttribute('aria-label',`Projects. ${standalone?.active?'Standalone draft':repository?.name??'No project selected'}`);
     const scene = opened && drafting.state?.scenes.find(item => item.path === opened!.path);
     const chapterTitle = !standalone?.active && scene ? drafting.state?.groups.find(group => group.id === scene.groupId)?.title : undefined;
-    pillChapter.textContent = chapterTitle ?? ''; pillChapter.hidden = pillChapterSep.hidden = !chapterTitle;
+    setText(pillChapter, chapterTitle ?? ''); pillChapter.hidden = pillChapterSep.hidden = !chapterTitle;
     pillScene.disabled = !(scene && !standalone?.active); pillChapter.setAttribute('aria-label', `Chapter: ${chapterTitle ?? ''}. Choose another chapter`);
     if (draftingStarted) binderTree.refresh();
-    pillTitle.textContent = currentChapter?.chapter.title || (opened ? scene?.title || basename(opened.path) : '');
-    pillScene.textContent = standalone?.active ? 'Untitled draft' : opened ? (scene && scene.title) || basename(opened.path) : 'No scene open';
+    setText(pillTitle, currentChapter?.chapter.title || (opened ? scene?.title || basename(opened.path) : ''));
+    setText(pillScene, standalone?.active ? 'Untitled draft' : opened ? (scene && scene.title) || basename(opened.path) : 'No scene open');
     pillScene.setAttribute('aria-label', fileFirstRepository && opened && !scene && !standalone?.active ? `Source file: ${pillScene.textContent}` : `Scene: ${pillScene.textContent}. Choose another scene`);
     const words = standalone?.active ? wordCount(standalone.text) : writingSummary?.sceneWords;
-    pillWords.textContent = words == null ? '— words' : `${words.toLocaleString()} ${words === 1 ? 'word' : 'words'}`;
+    setText(pillWords, words == null ? '— words' : `${words.toLocaleString()} ${words === 1 ? 'word' : 'words'}`);
     if (writingSummary) {
       const count=(value:number)=>value<10000?value.toLocaleString():new Intl.NumberFormat(undefined,{notation:'compact',maximumFractionDigits:1}).format(value);
-      goalText.textContent = `${count(writingSummary.credited)} / ${count(writingSummary.goal)}`;
+      setText(goalText, `${count(writingSummary.credited)} / ${count(writingSummary.goal)}`);
       goalFill.style.width = `${Math.min(100, (writingSummary.credited / Math.max(1, writingSummary.goal)) * 100)}%`;
       const label=`Daily goal: ${writingSummary.credited.toLocaleString()} / ${writingSummary.goal.toLocaleString()} words credited today`;
       goalButton.setAttribute('aria-label',label);goalButton.title=label;writingChrome?.setGoal(`${goalText.textContent} words`,label);
@@ -1992,7 +2000,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     }
     welcome.append(keys);
     const page = el('div', '', 'page'); page.append(welcome);
-    if(documentTabs.items().length||reference.hasSnapshot())mountActive(page);else preview.replaceChildren(page);
+    if(documentTabs.items().length||reference.hasSnapshot())mountActive(page);else showInPreview(page);
     if (chromeReady) { renderPill(); updateSaveState(); }
   }
   function reportError(error: unknown) {
@@ -2405,6 +2413,6 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   }
   const unbindPreferences=bindPreferenceStatus(root,settingsNote);
   return { showDirectory, showDocument, showManuscript, selectRepository, saveCurrent,
-    destroy: () => { window.removeEventListener('resize',fitNavigation);navigationFit?.disconnect();wordCounts?.destroy();typingChrome.destroy();unbindPreferences();clearInterval(waitingTimer);window.removeEventListener('focus',refreshWaiting);moreMenu?.destroy();fullScreenControl?.destroy();writingChrome?.destroy();documentViews.clear();navigation.destroy();markdownExport.destroy();bookPublish.destroy();reference.clear();documentTabs.destroy();projectLifecycle.cancelPosition();projectLibrary.destroy();chatRail.destroy();threadSidebar.destroy();mcpAccess.destroy();pillMenus.forEach(menu => menu.destroy());busyObserver.disconnect();repositoryHome.destroy(); standalone?.destroy(); updates.destroy(); github.destroy(); firstStory.destroy(); themeBuilder.destroy(); reviewPanel?.destroy(); chapterEditor?.destroy(); manuscriptSearch.close(); questions?.destroy(); selectionAsk?.destroy(); noteHint?.destroy(); draftingQuestions?.destroy(); proposals.destroy(); drafting.destroy(); dropUnlisten?.(); dropErrorUnlisten?.(); writing.destroy(); disposed = true; docSession.reset(); composing = false; editor?.destroy(); closeUnlisten?.(); quitRefusedUnlisten?.(); checkUpdatesUnlisten?.();menuCommandUnlisten?.(); root.inert=false; window.removeEventListener('beforeunload', unload); if (zoomKeyHandler) document.removeEventListener('keydown', zoomKeyHandler, true);  document.removeEventListener('keydown', wakeFromKeys, true); statusQuiet.disconnect(); noticeResize?.disconnect(); if (statusTimer) clearTimeout(statusTimer); palette.close(); helpLayer?.remove(); root.classList.remove('studio', 'typing'); }
+    destroy: () => { document.body.classList.remove('questions-integrated');window.removeEventListener('resize',fitNavigation);navigationFit?.disconnect();wordCounts?.destroy();typingChrome.destroy();unbindPreferences();clearInterval(waitingTimer);window.removeEventListener('focus',refreshWaiting);moreMenu?.destroy();fullScreenControl?.destroy();writingChrome?.destroy();documentViews.clear();navigation.destroy();markdownExport.destroy();bookPublish.destroy();reference.clear();documentTabs.destroy();projectLifecycle.cancelPosition();projectLibrary.destroy();chatRail.destroy();threadSidebar.destroy();mcpAccess.destroy();pillMenus.forEach(menu => menu.destroy());busyObserver.disconnect();repositoryHome.destroy(); standalone?.destroy(); updates.destroy(); github.destroy(); firstStory.destroy(); themeBuilder.destroy(); reviewPanel?.destroy(); chapterEditor?.destroy(); manuscriptSearch.close(); questions?.destroy(); selectionAsk?.destroy(); noteHint?.destroy(); draftingQuestions?.destroy(); proposals.destroy(); drafting.destroy(); dropUnlisten?.(); dropErrorUnlisten?.(); writing.destroy(); disposed = true; docSession.reset(); composing = false; editor?.destroy(); closeUnlisten?.(); quitRefusedUnlisten?.(); checkUpdatesUnlisten?.();menuCommandUnlisten?.(); root.inert=false; window.removeEventListener('beforeunload', unload); if (zoomKeyHandler) document.removeEventListener('keydown', zoomKeyHandler, true);  document.removeEventListener('keydown', wakeFromKeys, true); statusQuiet.disconnect(); noticeResize?.disconnect(); if (statusTimer) clearTimeout(statusTimer); palette.close(); helpLayer?.remove(); root.classList.remove('studio', 'typing'); }
   };
 }

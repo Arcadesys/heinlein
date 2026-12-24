@@ -15,13 +15,27 @@ export function proseText(source: string): string {
 }
 
 let segmenter: Intl.Segmenter | undefined;
+// Every keystroke recounts the open scene several times, but only one line has changed. A line break always
+// ends a word (Unicode UAX #29, WB3a and WB3b), so counting line by line gives the same total as counting the whole text.
+const lineCounts = new Map<string, number>();
+const LINE_CACHE_LIMIT = 20_000;
+function lineWords(line: string): number {
+  if (!line) return 0;
+  const known = lineCounts.get(line);
+  if (known !== undefined) return known;
+  let words = 0;
+  for (const segment of segmenter!.segment(line)) if (segment.isWordLike) words++;
+  if (lineCounts.size >= LINE_CACHE_LIMIT) lineCounts.clear();
+  lineCounts.set(line, words);
+  return words;
+}
 /** Counts Unicode word-like segments; punctuation and Markdown markers do not count. */
 export function wordCount(source: string): number {
   const prose = proseText(source);
   if (typeof Intl.Segmenter === 'function') {
     segmenter ??= new Intl.Segmenter(undefined, {granularity: 'word'});
     let words = 0;
-    for (const segment of segmenter.segment(prose)) if (segment.isWordLike) words++;
+    for (const line of prose.split(/[\r\n]/)) words += lineWords(line);
     return words;
   }
   return prose.match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:['’][\p{L}\p{N}\p{M}]+)*/gu)?.length ?? 0;

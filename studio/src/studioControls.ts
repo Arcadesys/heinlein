@@ -10,3 +10,11 @@ export function button(label: string, action: () => void, className = '') {
   node.addEventListener('click', action);
   return node;
 }
+/** Set text only when it differs. Replacing a text node with the same words still makes the browser restyle around it. */
+export function setText(node: HTMLElement, text: string) {
+  if (node.textContent !== text) node.textContent = text;
+}
+/** Put `node` just before `next`, unless it is already there. */
+export function placeBefore(parent: HTMLElement, node: Node, next: Node) {
+  if (node.parentNode !== parent || node.nextSibling !== next) parent.insertBefore(node, next);
+}

@@ -50,7 +50,7 @@ export function createTypingChrome(options: {
   }
   const hasDialog = () => !!root.querySelector('dialog[open], [role="dialog"][aria-modal="true"]');
   function hide() {
-    if (!options.canHide() || !element.isConnected || hasDialog() || !writerPane.contains(document.activeElement)) return;
+    if (hidden || !options.canHide() || !element.isConnected || hasDialog() || !writerPane.contains(document.activeElement)) return;
     setHidden(true);
   }
   function reveal() {
@@ -80,8 +80,8 @@ export function createTypingChrome(options: {
     });
   };
   const escape = (event: KeyboardEvent) => {
-    if (!hidden || event.defaultPrevented || event.isComposing || composing || event.keyCode === 229 || hasDialog()) return;
-    if (event.key === 'Escape' && !event.altKey && !event.ctrlKey && !event.metaKey && writerPane.contains(event.target as Node)) {
+    if (event.key !== 'Escape' || !hidden || event.defaultPrevented || event.isComposing || composing || event.keyCode === 229 || hasDialog()) return;
+    if (!event.altKey && !event.ctrlKey && !event.metaKey && writerPane.contains(event.target as Node)) {
       // Bubble after the editor: search/completion/selection get first refusal.
       reveal();
       event.preventDefault(); // Do not also close navigation and move focus.

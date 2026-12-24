@@ -4,9 +4,18 @@ import {isMap, parseDocument} from 'yaml';
 
 // Presentation only. The original document remains the editor's sole source of
 // truth; YAML is never serialized back into it, even when malformed or unknown.
-export function inspectDetails(source: string) {
+type Details = {end: number; entries: [string, unknown][]; problem: string | null};
+let lastDetails: {header: string; details: Details} | null = null;
+/** Asked several times per keystroke; the details are only read again when their own lines change. */
+export function inspectDetails(source: string): Details {
   const match = /^(?:\uFEFF)?---[ \t]*(?:\r\n|\r|\n)([\s\S]*?)^---[ \t]*(?:\r\n|\r|\n|$)/m.exec(source);
   if (!match || match.index !== 0) return {end: 0, entries: [] as [string, unknown][], problem: /^(?:\uFEFF)?---[ \t]*(?:\r\n|\r|\n)/.test(source) ? 'The document details have no closing divider. The full source remains visible.' : null};
+  if (lastDetails?.header === match[0]) return lastDetails.details;
+  const details = readDetails(match);
+  lastDetails = {header: match[0], details};
+  return details;
+}
+function readDetails(match: RegExpExecArray): Details {
   try {
     const parsed = parseDocument(match[1].replace(/\r\n|\r/g, '\n'), {uniqueKeys: true});
     if (parsed.errors.length || !isMap(parsed.contents)) return {end: 0, entries: [] as [string, unknown][], problem: 'These document details could not be read safely. Review them in the source below.'};
@@ -55,8 +64,11 @@ export function createDocumentDetails(parent: HTMLElement, editor: {view: Editor
     if (show) {editor.view.dispatch({selection: {anchor: 0}, scrollIntoView: true}); editor.view.focus();}
   });
   content.append(explanation, fields, problem, toggle); details.append(summary, content); parent.replaceWith(details);
+  let shown: {data: Details; hidden: boolean} | null = null;
   function refresh() {
-    const data = inspectDetails(editor.text()); fields.replaceChildren();
+    const data = inspectDetails(editor.text()); const hidden = editor.view.state.field(folded).hidden;
+    if (shown && shown.hidden === hidden && (shown.data === data || !shown.data.end && !data.end && shown.data.problem === data.problem)) return;
+    shown = {data, hidden}; fields.replaceChildren();
     for (const [key, value] of data.entries) {
       const group = document.createElement('div'); const name = document.createElement('dt'); const description = document.createElement('dd');
       name.textContent = Object.hasOwn(labels, key) ? labels[key] : key.replace(/[_-]/g, ' ').replace(/^./, letter => letter.toUpperCase());
@@ -66,7 +78,6 @@ export function createDocumentDetails(parent: HTMLElement, editor: {view: Editor
     }
     problem.textContent = data.problem ?? (data.end ? '' : 'This document has no document details.'); problem.hidden = !problem.textContent;
     toggle.hidden = !data.end;
-    const hidden = editor.view.state.field(folded).hidden;
     toggle.textContent = hidden ? 'Edit source fields' : 'Hide source fields'; toggle.setAttribute('aria-expanded', String(!hidden));
   }
   const end = inspectDetails(editor.view.state.doc.toString()).end;
