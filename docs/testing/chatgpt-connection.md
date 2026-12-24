@@ -65,7 +65,7 @@ Current evidence:
 - The synthetic 58-byte source remained byte-identical. No manuscript files changed.
 
 Local repair bundle:
-`/Users/arcades/Documents/Codex/heinlein-response-fix/Heinlein Studio.app`.
+`heinlein-response-fix/Heinlein Studio.app` (local only, not distributed).
 It opens the repaired native executable directly. Existing updater-enabled apps
 were preserved and still follow remote main; this branch is not merged/deployed.
 Issue #22 stays open pending integration and remaining restart/author acceptance.
