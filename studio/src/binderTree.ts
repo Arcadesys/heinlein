@@ -27,7 +27,7 @@ export function createBinderTree(hooks: BinderHooks) {
   toggleAll.addEventListener('click', () => {
     if (sectionIds.length && sectionIds.every(id => expanded.has(id))) expanded.clear();
     else for (const id of sectionIds) expanded.add(id);
-    refresh();
+    redraw();
   });
 
   interface Section {id: string; title: string; book: boolean; sections: Section[]; scenes: DraftingScene[]}
@@ -61,8 +61,15 @@ export function createBinderTree(hooks: BinderHooks) {
   const flatten = (sections: Section[]): Section[] => sections.flatMap(section => [section, ...flatten(section.sections)]);
   const chapterCount = (section: Section): number => section.sections.reduce((sum, child) => sum + (child.scenes.length ? 1 : 0) + chapterCount(child), 0);
 
+  let drawn: {state: ReturnType<typeof hooks.state>; current: string | null} | null = null;
+  /** Called on every keystroke with the rest of the status, so it does nothing unless the manuscript or the open scene changed. */
   function refresh() {
     const state = hooks.state(); const current = hooks.currentPath();
+    if (drawn && drawn.state === state && drawn.current === current) return;
+    redraw(state, current);
+  }
+  function redraw(state = hooks.state(), current = hooks.currentPath()) {
+    drawn = {state, current};
     list.replaceChildren(); element.hidden = !state || (!state.groups.length && !state.scenes.length);
     if (!state) return;
     const roots = sectionsOf(state); const all = flatten(roots);
@@ -97,7 +104,7 @@ export function createBinderTree(hooks: BinderHooks) {
         ? `${chapters} ${chapters === 1 ? 'chapter' : 'chapters'}` : `${scenes.length} ${scenes.length === 1 ? 'scene' : 'scenes'}`;
       if (section.book) { const label = document.createElement('span'); label.className = 'binder-book-label'; label.textContent = 'Book'; toggle.append(arrow, label, title, count); }
       else toggle.append(arrow, title, count);
-      toggle.addEventListener('click', () => { if (expanded.has(section.id)) expanded.delete(section.id); else expanded.add(section.id); refresh(); });
+      toggle.addEventListener('click', () => { if (expanded.has(section.id)) expanded.delete(section.id); else expanded.add(section.id); redraw(); });
       if (!section.book) hooks.bindMoveTarget?.(toggle, source => source.kind === 'scene'
         ? section.id === NO_CHAPTER ? {kind: 'ungroupedEnd'} : {kind: 'groupEnd', id: section.id}
         : null, `Drop a scene into ${section.title}`);

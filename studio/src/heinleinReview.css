@@ -8,17 +8,11 @@
 .heinlein-review-panel.heinlein-integrated { position: fixed; inset: 0; z-index: 20; width: auto; max-height: none; background: var(--surface); border: 0; border-radius: 0; box-shadow: none; }
 @media (min-width: 1400px) { .heinlein-review-panel.heinlein-integrated { inset: 3.5rem 0 0 auto; width: min(42vw, 34rem); border-left: 1px solid var(--border); } }
 :root:is([data-zoom="150"],[data-zoom="175"],[data-zoom="200"],[data-zoom="250"],[data-zoom="300"]) .heinlein-review-panel.heinlein-integrated { inset: 0; width: auto; }
-/* Beside the editor when there is room, so the panel never sits on top of the text being reviewed. */
-@media (min-width: 901px) {
-  :root:not([data-zoom="175"],[data-zoom="200"],[data-zoom="250"],[data-zoom="300"]) .studio:not(.standalone-writing):has(> .heinlein-review-panel:not([hidden],.review-tucked,.heinlein-integrated)) .preview { padding-right: calc(var(--review-width) + 2rem); }
-}
 /* A full reading sheet when it is not: narrow windows and large text get the whole viewport, and covered chrome leaves the tab order. */
 @media (max-width: 900px) {
   .heinlein-review-panel { inset: 0; width: auto; border: 0; border-radius: 0; }
-  .studio:has(> .heinlein-review-panel:not([hidden],.review-tucked,.heinlein-integrated)) > :not(.heinlein-review-panel, dialog) { visibility: hidden; }
 }
 :root:is([data-zoom="175"],[data-zoom="200"],[data-zoom="250"],[data-zoom="300"]) .heinlein-review-panel { inset: 0; width: auto; border: 0; border-radius: 0; }
-:root:is([data-zoom="175"],[data-zoom="200"],[data-zoom="250"],[data-zoom="300"]) .studio:has(> .heinlein-review-panel:not([hidden],.review-tucked,.heinlein-integrated)) > :not(.heinlein-review-panel, dialog) { visibility: hidden; }
 /* With very large text or a short window the whole panel scrolls, so the footer cannot crowd out the cards. */
 :root:is([data-zoom="175"],[data-zoom="200"],[data-zoom="250"],[data-zoom="300"]) .heinlein-review-panel { overflow: auto; }
 :root:is([data-zoom="175"],[data-zoom="200"],[data-zoom="250"],[data-zoom="300"]) .heinlein-review-panel .review-body { flex: none; overflow: visible; }

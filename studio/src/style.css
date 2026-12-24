@@ -90,7 +90,8 @@ summary { min-height: 2.75rem; padding: .6rem 0; font-weight: 500; }
 /* ---------- Floating chrome ---------- */
 .chrome { transition: opacity .4s; }
 :root[data-fade-chrome] .studio.typing .chrome:not(:hover):not(:focus-within) { opacity: .12; }
-.status-pill { position: absolute; top: 1rem; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: .875rem; max-width: calc(100vw - 2rem); padding: .375rem .375rem .375rem 1.125rem; border-radius: var(--radius-sm); background: var(--chrome-bg); border: 1px solid var(--border); font-size: .875rem; white-space: nowrap; }
+/* Centred with margins, not a transform: the bar animates its transform, so opening a scene used to fly it in from the left. */
+.status-pill { position: absolute; top: 1rem; left: 0; right: 0; width: fit-content; margin-inline: auto; z-index: 6; display: flex; align-items: center; gap: .875rem; max-width: calc(100vw - 2rem); padding: .375rem .375rem .375rem 1.125rem; border-radius: var(--radius-sm); background: var(--chrome-bg); border: 1px solid var(--border); font-size: .875rem; white-space: nowrap; }
 .status-pill > * { flex: none; }
 .pill-muted { color: var(--fg-muted); }
 .pill-project { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; }
@@ -470,7 +471,7 @@ dialog { color: var(--fg); }
 .revision-state { font-weight:600; }
 .revision-count { font-variant-numeric:tabular-nums; }
 .revision-entry .proposal-receipt { border:0; }
-.studio:not(.standalone-writing):has(.document-workspace) > .status-pill:has(.revisions-entry:not([hidden])) { flex-wrap:nowrap; overflow-x:auto; }
+.studio:not(.standalone-writing).document-open > .status-pill:has(.revisions-entry:not([hidden])) { flex-wrap:nowrap; overflow-x:auto; }
 @media (max-width: 700px) { .proposal-diff .question-comparison { grid-template-columns: minmax(0, 1fr); } }
 .proposal-comparison .source-text { max-height: 50vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 1rem; font-size: 1rem; }
 .proposal-attribution, .proposal-bindings p, .proposal-receipt p { overflow-wrap: anywhere; }
@@ -889,7 +890,7 @@ dialog { color: var(--fg); }
 
 /* Narrow windows: the breadcrumb is the navigation; the drawer steps aside. */
 @media (max-width: 760px) {
-  .project-first > .status-pill { top:.5rem; left:.5rem; right:.5rem; transform:none; max-width:none; flex-wrap:wrap; gap:.4rem; padding:.5rem; border-radius:var(--radius); }
+  .project-first > .status-pill { top:.5rem; left:.5rem; right:.5rem; width:auto; margin-inline:0; max-width:none; flex-wrap:wrap; gap:.4rem; padding:.5rem; border-radius:var(--radius); }
   .project-first .pill-project { display:inline-flex; }
   .project-first .pill-muted { display:none; }
   .project-first .pill-chapter, .project-first .pill-scene { flex:1 1 100%; max-width:none; justify-content:space-between; border:2px solid var(--border-strong); }
@@ -911,9 +912,9 @@ dialog { color: var(--fg); }
 .document-tabs button { scroll-margin-block:.4rem;min-block-size:48px;white-space:normal;overflow-wrap:normal;word-break:normal;text-align:start; }
 .document-tabs [aria-selected="true"] { outline: 3px solid currentColor; outline-offset: -5px; font-weight: 700; }
 .document-reading-panes { display: grid; grid-template-columns: minmax(0,1fr); align-items: start; }
-.document-reading-panes:has(.reference-pane:not([hidden])) { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+.document-reading-panes.reference-open.reference-open { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
 .active-document-pane { min-inline-size:0;max-block-size:75vh;overflow:auto;scroll-padding-block:1rem; }
-.document-reading-panes:has(.reference-pane:not([hidden])) .active-document-pane .page { padding: 1rem; }
+.document-reading-panes.reference-open.reference-open .active-document-pane .page { padding: 1rem; }
 .reference-pane { min-inline-size:0;padding:1rem;border-inline-start:2px solid currentColor;line-height:1.4; }
 .reference-pane[hidden],.split-reading-offer[hidden],.document-tabs[hidden] { display: none; }
 .reference-pane h2 { font-size:1rem;font-weight:700;line-height:1.3;margin-block-end:.25rem; }
@@ -925,7 +926,7 @@ dialog { color: var(--fg); }
 .reference-source { max-block-size:60vh;min-block-size:30vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;padding:.5rem;margin-block:.5rem;font:var(--type-body)/var(--leading-body) var(--font-text,var(--text-fallback));border:1px solid currentColor;tab-size:2; }
 .split-reading-offer { padding: 4px 8px; border-block-end: 1px solid currentColor; }
 @media (max-width: 1100px) {
- .document-reading-panes:has(.reference-pane:not([hidden])) { grid-template-columns: minmax(0,1fr); }
+ .document-reading-panes.reference-open.reference-open { grid-template-columns: minmax(0,1fr); }
  .reference-pane { border-inline-start: 0; border-block-start: 2px solid currentColor; }
 }
 @media (max-width: 650px) {
@@ -938,10 +939,10 @@ dialog { color: var(--fg); }
  .reference-actions { display: grid; grid-template-columns: minmax(0,1fr); }
 }
 
-.document-reading-panes:has(.reference-pane:not([hidden])) .active-document-pane { max-block-size: 75vh; overflow: auto; scroll-padding-block: 1rem; }
-:root[data-zoom="150"] .document-reading-panes:has(.reference-pane:not([hidden])),
-:root[data-zoom="175"] .document-reading-panes:has(.reference-pane:not([hidden])),
-:root[data-zoom="200"] .document-reading-panes:has(.reference-pane:not([hidden])) { grid-template-columns: minmax(0,1fr); }
+.document-reading-panes.reference-open.reference-open .active-document-pane { max-block-size: 75vh; overflow: auto; scroll-padding-block: 1rem; }
+:root[data-zoom="150"] .document-reading-panes.reference-open.reference-open,
+:root[data-zoom="175"] .document-reading-panes.reference-open.reference-open,
+:root[data-zoom="200"] .document-reading-panes.reference-open.reference-open { grid-template-columns: minmax(0,1fr); }
 /* The aligned subgrids share row tracks; only actual action controls receive pointer hits. */
 .document-tab-action-list { pointer-events: none; }
 .document-tab-row { pointer-events: auto; }
@@ -965,7 +966,7 @@ dialog { color: var(--fg); }
  .reference-actions button,.reference-details summary {scroll-margin-block-end:calc(var(--manuscript-footer-space,4rem) + 1rem);}
 }
 @media (min-width:761px) {
- .preview:has(> .document-workspace) {scroll-padding-block-end:calc(var(--manuscript-footer-space,4rem) + 1rem);}
+ .document-open .preview {scroll-padding-block-end:calc(var(--manuscript-footer-space,4rem) + 1rem);}
 }
 
 /* AI advice only. Manuscript Reading has its own renderer, policy and styles under .markdown-reader. */
@@ -996,31 +997,31 @@ dialog { color: var(--fg); }
 .drafting-split-dialog .drafting-warning { padding:.35rem; }
 
 /* Writing workspace: chrome owns its space once; panes own their scrolling. */
-.studio:not(.standalone-writing):has(.document-workspace) { display:grid; grid-template-rows:auto max(36px,2rem) minmax(0,1fr); height:100dvh; overflow:hidden; }
-.studio:not(.standalone-writing):has(.document-workspace) > .status-pill { grid-row:1; position:relative; inset:auto; transform:none; width:100%; max-width:none; margin:0; padding:4px 8px; border-radius:0; flex-wrap:wrap; gap:4px; align-self:stretch; justify-content:space-between; }
-.studio:not(.standalone-writing):has(.document-workspace) > .status-pill > button { min-block-size:48px; font-size:1rem; padding:4px 12px; }
+.studio:not(.standalone-writing).document-open { display:grid; grid-template-rows:auto max(36px,2rem) minmax(0,1fr); height:100dvh; overflow:hidden; }
+.studio:not(.standalone-writing).document-open > .status-pill { grid-row:1; position:relative; inset:auto; transform:none; width:100%; max-width:none; margin:0; padding:4px 8px; border-radius:0; flex-wrap:wrap; gap:4px; align-self:stretch; justify-content:space-between; }
+.studio:not(.standalone-writing).document-open > .status-pill > button { min-block-size:48px; font-size:1rem; padding:4px 12px; }
 .studio .action-storage { display:none !important; }
 .studio > .corner-actions[hidden] { display:none; }
-.studio:not(.standalone-writing):has(.document-workspace) > .status { grid-row:2; position:relative; inset:auto; transform:none; width:100%; max-width:none; height:4rem; margin:0; border-radius:0; padding:4px 12px; align-self:stretch; overflow:auto; font-size:1rem; }
-.studio:not(.standalone-writing):has(.document-workspace) > .workspace { grid-row:3; position:relative; inset:auto; display:grid; grid-template-columns:0 minmax(0,1fr); min-block-size:0; overflow:hidden; }
+.studio:not(.standalone-writing).document-open > .status { grid-row:2; position:relative; inset:auto; transform:none; width:100%; max-width:none; height:4rem; margin:0; border-radius:0; padding:4px 12px; align-self:stretch; overflow:auto; font-size:1rem; }
+.studio:not(.standalone-writing).document-open > .workspace { grid-row:3; position:relative; inset:auto; display:grid; grid-template-columns:0 minmax(0,1fr); min-block-size:0; overflow:hidden; }
 /* The scene list lies over the left edge of the page instead of taking a column, so opening or
    closing it never moves or rewraps the words. */
-.studio:not(.standalone-writing):has(.document-workspace) > .workspace.navigation-open { grid-template-columns:minmax(190px,min(32vw,19rem)) minmax(0,1fr); }
-.studio:not(.standalone-writing):has(.document-workspace) .navigator { grid-column:1; position:relative; inset:auto; width:100%; margin:0; min-block-size:0; padding:4px; overflow:hidden; }
+.studio:not(.standalone-writing).document-open > .workspace.navigation-open { grid-template-columns:minmax(190px,min(32vw,19rem)) minmax(0,1fr); }
+.studio:not(.standalone-writing).document-open .navigator { grid-column:1; position:relative; inset:auto; width:100%; margin:0; min-block-size:0; padding:4px; overflow:hidden; }
 /* With room beside the text column, Navigation lies over the empty left margin instead of taking a column, so opening
    or closing it never moves the words. Tabs and chat panes step aside for it. studio.ts sets .navigation-over. */
 @media(min-width:761px) {
- .studio:not(.standalone-writing):has(.document-workspace) > .workspace.navigation-over.navigation-open { grid-template-columns:0 minmax(0,1fr); }
- .studio:not(.standalone-writing):has(.document-workspace) > .workspace.navigation-over .navigator { grid-column:auto; position:absolute; inset:0 auto 0 0; width:clamp(190px,32vw,19rem); z-index:8; }
+ .studio:not(.standalone-writing).document-open > .workspace.navigation-over.navigation-open { grid-template-columns:0 minmax(0,1fr); }
+ .studio:not(.standalone-writing).document-open > .workspace.navigation-over .navigator { grid-column:auto; position:absolute; inset:0 auto 0 0; width:clamp(190px,32vw,19rem); z-index:8; }
  .studio:not(.standalone-writing) > .workspace.navigation-over.navigation-open .document-workspace .document-tabs,
  .studio:not(.standalone-writing) > .workspace.navigation-over.navigation-open .chat-tab-pane { padding-inline-start:calc(clamp(190px,32vw,19rem) + 8px); }
 }
-.studio:not(.standalone-writing):has(.document-workspace) .navigator.navigation-closed { position:absolute; width:auto; z-index:8; top:4px; left:4px; overflow:visible; }
-.studio:not(.standalone-writing):has(.document-workspace) .navigator button { min-block-size:48px; }
-.studio:not(.standalone-writing):has(.document-workspace) .preview { grid-column:2; position:relative; inset:auto; min-block-size:0; min-inline-size:0; overflow:hidden; padding:0; scroll-padding:0; }
+.studio:not(.standalone-writing).document-open .navigator.navigation-closed { position:absolute; width:auto; z-index:8; top:4px; left:4px; overflow:visible; }
+.studio:not(.standalone-writing).document-open .navigator button { min-block-size:48px; }
+.studio:not(.standalone-writing).document-open .preview { grid-column:2; position:relative; inset:auto; min-block-size:0; min-inline-size:0; overflow:hidden; padding:0; scroll-padding:0; }
 /* The workspace grid owns pane positions. Legacy floating navigation rules must
    not widen the sidebar or offset the editor inside this grid. */
-.studio:not(.standalone-writing):has(.document-workspace) .document-workspace { height:100%; min-block-size:0; display:flex; flex-direction:column; padding:0; }
+.studio:not(.standalone-writing).document-open .document-workspace { height:100%; min-block-size:0; display:flex; flex-direction:column; padding:0; }
 .document-workspace .document-tabs { flex:none; display:flex; flex-wrap:wrap; align-items:center; gap:4px; padding:4px; min-inline-size:0; container-type:normal; }
 .document-workspace .document-tab-area { display:block; flex:1 1 10ch; max-block-size:none; min-inline-size:0; overflow-x:auto; overflow-y:hidden; padding:3px; }
 .document-tab-strip { display:grid; grid-template-columns:repeat(var(--tab-count),max-content 54px); width:max-content; }
@@ -1052,22 +1053,22 @@ dialog { color: var(--fg); }
 .workspace-actions-dialog .menu { position:static; min-width:0; max-width:100%; max-height:none; box-sizing:border-box; }
 .document-full-path { overflow-wrap:anywhere !important; user-select:text; }
 @media(max-width:760px) {
- .studio:not(.standalone-writing):has(.document-workspace) > .workspace.navigation-open { grid-template-columns:0 minmax(0,1fr); }
- .studio:not(.standalone-writing):has(.document-workspace) .navigator:not(.navigation-closed) { position:absolute; inset:0; width:100%; z-index:20; background:var(--bg); max-height:none; }
- .studio:not(.standalone-writing):has(.document-workspace) .navigation-drawer { max-height:none; }
+ .studio:not(.standalone-writing).document-open > .workspace.navigation-open { grid-template-columns:0 minmax(0,1fr); }
+ .studio:not(.standalone-writing).document-open .navigator:not(.navigation-closed) { position:absolute; inset:0; width:100%; z-index:20; background:var(--bg); max-height:none; }
+ .studio:not(.standalone-writing).document-open .navigation-drawer { max-height:none; }
 }
 @media(max-width:1000px) {
- .document-workspace .document-reading-panes:has(.reference-pane:not([hidden])) { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,3fr) minmax(0,2fr); }
+ .document-workspace .document-reading-panes.reference-open.reference-open { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,3fr) minmax(0,2fr); }
 }
-:root:is([data-zoom="150"],[data-zoom="175"],[data-zoom="200"]) .document-workspace .document-reading-panes:has(.reference-pane:not([hidden])) { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,3fr) minmax(0,2fr); }
-.studio:not(.standalone-writing):has(.document-workspace) > .status-pill .project-switcher { width:auto; flex:0 1 auto; }
+:root:is([data-zoom="150"],[data-zoom="175"],[data-zoom="200"]) .document-workspace .document-reading-panes.reference-open.reference-open { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,3fr) minmax(0,2fr); }
+.studio:not(.standalone-writing).document-open > .status-pill .project-switcher { width:auto; flex:0 1 auto; }
 .navigation-modal:not([open]) { display:none; }
 .navigation-modal { pointer-events:auto; width:min(44rem,calc(100vw - 16px)); max-width:calc(100vw - 16px); height:calc(100dvh - 16px); max-height:calc(100dvh - 16px); padding:8px; }
 .navigation-modal[open] { display:flex; flex-direction:column; gap:4px; }
 .navigation-modal .navigation-drawer { min-height:0;flex:1;max-height:none; }
 .navigation-modal :is(button,summary) { min-block-size:48px; }
-.studio:not(.standalone-writing):has(.document-workspace) > .status-pill .project-switcher { max-width:min(14rem,30vw); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.studio:not(.standalone-writing):has(.document-workspace) > .status-pill.chrome,.studio:not(.standalone-writing):has(.document-workspace) > .status-pill.chrome > * { opacity:1; }
+.studio:not(.standalone-writing).document-open > .status-pill .project-switcher { max-width:min(14rem,30vw); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.studio:not(.standalone-writing).document-open > .status-pill.chrome,.studio:not(.standalone-writing).document-open > .status-pill.chrome > * { opacity:1; }
 .studio .document-command-bar .editor-toolbar .document-role { display:inline; font:inherit; color:inherit; }
 .document-command-bar { flex:none; padding:4px 8px; }
 .document-command-bar .editor-toolbar { margin:0; }
@@ -1077,30 +1078,30 @@ dialog { color: var(--fg); }
 .document-workspace .page-meta:empty { display:none; }
 .header-project-context { display:inline-block; max-inline-size:50vw; overflow:hidden; text-overflow:ellipsis; vertical-align:bottom; }
 @media(max-width:480px) {
- .studio:not(.standalone-writing):has(.document-workspace) > .status-pill { justify-content:space-between; }
+ .studio:not(.standalone-writing).document-open > .status-pill { justify-content:space-between; }
 }
 @media(max-width:1000px) {
- .document-workspace .document-reading-panes:has(.reference-pane:not([hidden])) { grid-template-rows:minmax(0,3fr) minmax(80px,2fr); }
- .document-workspace .document-reading-panes:has(.reference-pane:not([hidden])) > .reference-pane { padding:4px; }
+ .document-workspace .document-reading-panes.reference-open.reference-open { grid-template-rows:minmax(0,3fr) minmax(80px,2fr); }
+ .document-workspace .document-reading-panes.reference-open.reference-open > .reference-pane { padding:4px; }
 }
-:root:is([data-zoom="150"],[data-zoom="175"],[data-zoom="200"]) .document-workspace .document-reading-panes:has(.reference-pane:not([hidden])) { grid-template-rows:minmax(0,3fr) minmax(80px,2fr); }
-:root:is([data-zoom="150"],[data-zoom="175"],[data-zoom="200"]) .document-workspace .document-reading-panes:has(.reference-pane:not([hidden])) > .reference-pane { padding:4px; }
+:root:is([data-zoom="150"],[data-zoom="175"],[data-zoom="200"]) .document-workspace .document-reading-panes.reference-open.reference-open { grid-template-rows:minmax(0,3fr) minmax(80px,2fr); }
+:root:is([data-zoom="150"],[data-zoom="175"],[data-zoom="200"]) .document-workspace .document-reading-panes.reference-open.reference-open > .reference-pane { padding:4px; }
 .notice-slot { position:absolute; top:4.25rem; left:50%; transform:translateX(-50%); width:calc(100% - 16px); max-width:60rem; height:4rem; display:grid; grid-template-columns:8ch minmax(0,1fr); align-items:stretch; gap:4px; overflow:hidden; }
 .notice-slot > .pill-save { padding:4px 8px; color:var(--fg); font-size:1rem; font-weight:600; align-self:center; overflow-wrap:normal; }
 .notice-slot .pill-dot { display:none; }
 .notice-slot > .status { position:relative; inset:auto; transform:none; width:100%; max-width:none; height:100%; margin:0; padding:4px 8px; overflow:auto; border-radius:0; text-align:start; font-size:1rem; }
-.studio:not(.standalone-writing):has(.document-workspace) > .notice-slot { grid-row:2; position:relative; inset:auto; transform:none; width:100%; max-width:none; height:100%; }
+.studio:not(.standalone-writing).document-open > .notice-slot { grid-row:2; position:relative; inset:auto; transform:none; width:100%; max-width:none; height:100%; }
 .standalone-writing > .notice-slot { display:contents; }
 /* Document mode: "Saved" lives in the top bar and the transient message is a toast at the bottom
    instead of a reserved row, so a message appearing or fading never moves the writing. It is inert to
    the pointer so it can never block a control it floats over; focusing it (Tab) makes it scrollable. */
-.studio:not(.standalone-writing):has(.document-workspace) { grid-template-rows:auto 0 minmax(0,1fr); }
-.studio:not(.standalone-writing):has(.document-workspace) > .status-pill > .pill-save { padding:4px 8px; font-size:1rem; font-weight:600; overflow-wrap:normal; }
-.studio:not(.standalone-writing):has(.document-workspace) > .status-pill > .pill-save:not([data-state="error"]) { color:var(--fg); }
-.studio:not(.standalone-writing):has(.document-workspace) > .notice-slot { display:block; position:static; height:0; overflow:visible; }
-.studio:not(.standalone-writing):has(.document-workspace) > .notice-slot > .status { position:fixed; inset:auto auto 1rem 50%; transform:translateX(-50%); z-index:7; width:max-content; max-width:min(46rem,calc(100vw - 2rem)); height:auto; max-height:6rem; padding:.5rem .9rem; border:1px solid var(--border-strong); border-radius:var(--radius); background:var(--chrome-bg); pointer-events:none; }
-.studio:not(.standalone-writing):has(.document-workspace) > .notice-slot > .status:focus { pointer-events:auto; }
-@media(max-width:760px) { .studio:not(.standalone-writing):has(.document-workspace) > .notice-slot > .status { inset-block-end:4.5rem; } }
+.studio:not(.standalone-writing).document-open { grid-template-rows:auto 0 minmax(0,1fr); }
+.studio:not(.standalone-writing).document-open > .status-pill > .pill-save { padding:4px 8px; font-size:1rem; font-weight:600; overflow-wrap:normal; }
+.studio:not(.standalone-writing).document-open > .status-pill > .pill-save:not([data-state="error"]) { color:var(--fg); }
+.studio:not(.standalone-writing).document-open > .notice-slot { display:block; position:static; height:0; overflow:visible; }
+.studio:not(.standalone-writing).document-open > .notice-slot > .status { position:fixed; inset:auto auto 1rem 50%; transform:translateX(-50%); z-index:7; width:max-content; max-width:min(46rem,calc(100vw - 2rem)); height:auto; max-height:6rem; padding:.5rem .9rem; border:1px solid var(--border-strong); border-radius:var(--radius); background:var(--chrome-bg); pointer-events:none; }
+.studio:not(.standalone-writing).document-open > .notice-slot > .status:focus { pointer-events:auto; }
+@media(max-width:760px) { .studio:not(.standalone-writing).document-open > .notice-slot > .status { inset-block-end:4.5rem; } }
 .standalone-writing > .notice-slot > .status { position:relative; inset:auto; transform:none; width:auto; max-width:calc(100% - 1rem); margin:.5rem; height:4rem; }
 .standalone-writing > .status-pill > .navigation-toggle { display:none; }
 @media(max-width:480px) { .notice-slot { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); gap:0; } .notice-slot > .pill-save { padding-block:0; } }
@@ -1109,8 +1110,8 @@ dialog { color: var(--fg); }
 
 /* Keep routine save notices stable without reserving a paragraph of empty chrome.
    Long messages scroll inside the same row, so autosave cannot move the caret. */
-.studio:not(.standalone-writing):has(.document-workspace) > .notice-slot { grid-template-columns:8ch minmax(0,1fr); grid-template-rows:minmax(0,1fr); gap:4px; }
-.studio:not(.standalone-writing):has(.document-workspace) > .notice-slot > .pill-save { padding-block:0; line-height:1.5; }
+.studio:not(.standalone-writing).document-open > .notice-slot { grid-template-columns:8ch minmax(0,1fr); grid-template-rows:minmax(0,1fr); gap:4px; }
+.studio:not(.standalone-writing).document-open > .notice-slot > .pill-save { padding-block:0; line-height:1.5; }
 
 /* Keep daily progress in the existing header row. Digits cannot resize the writer. */
 .studio > .status-pill .pill-goal { flex:0 0 auto; font-variant-numeric:tabular-nums; }
@@ -1195,8 +1196,8 @@ dialog { color: var(--fg); }
 /* At enlarged narrow widths, focus gives the saved reference room to read. */
 @media (max-width: 600px) {
   :root:is([data-zoom="150"],[data-zoom="175"],[data-zoom="200"]) .document-workspace .document-reading-panes:has(.reference-pane:focus-within) { grid-template-rows: 0 minmax(0, 1fr); }
-  :root:is([data-zoom="150"],[data-zoom="175"],[data-zoom="200"]) .document-workspace .document-reading-panes:has(.reference-pane:not([hidden])):has(.active-document-pane:focus-within) { grid-template-rows: minmax(0, 1fr) 0; }
-  :root:is([data-zoom="150"],[data-zoom="175"],[data-zoom="200"]) .document-workspace:has(.reference-pane:not([hidden])) .back-to-sheets { display: none; }
+  :root:is([data-zoom="150"],[data-zoom="175"],[data-zoom="200"]) .document-workspace .document-reading-panes.reference-open.reference-open:has(.active-document-pane:focus-within) { grid-template-rows: minmax(0, 1fr) 0; }
+  :root:is([data-zoom="150"],[data-zoom="175"],[data-zoom="200"]) .document-workspace.reference-open.reference-open .back-to-sheets { display: none; }
 }
 
 /* Passage-linked Heinlein: editor gutter chips. The pane itself is styled in heinleinPane.css. */
@@ -1213,14 +1214,14 @@ dialog { color: var(--fg); }
 .cm-editor > .cm-scroller > .cm-gutters { background: transparent; border: 0; color: var(--fg); }
 .editor-toolbar button[aria-controls="drafting-questions"] { border: 2px solid var(--accent); color: var(--fg); background: var(--bg); min-height: 3rem; font-size: 1rem; font-weight: 600; }
 /* The source editor now uses reserved passage chips and the toolbar equivalent. */
-body:has(.question-panel-integrated) .selection-ask-action, body:has(.question-panel-integrated) .selection-ask-extras { display: none; }
+body.questions-integrated .selection-ask-action, body.questions-integrated .selection-ask-extras { display: none; }
 /* Narrow editors hide the pointer-only passage gutter; Heinlein and its shortcut remain. */
 @media (max-width:700px) {
   .cm-editor .cm-gutters .question-gutter, .cm-editor .cm-gutters-after:has(> .question-gutter:only-child) { display:none; }
 }
 /* Enlarged controls retain their own scroll area so the manuscript stays readable. */
 @media (max-width:600px) {
-  .document-workspace:has(.reference-pane:not([hidden])):has(.active-document-pane:focus-within) .typing-chrome > .split-reading-offer,
+  .document-workspace.reference-open.reference-open:has(.active-document-pane:focus-within) .typing-chrome > .split-reading-offer,
   .document-workspace:has(.reference-pane:focus-within) .typing-chrome > .split-reading-offer { display:none; }
 }
 
@@ -1236,7 +1237,7 @@ body:has(.question-panel-integrated) .selection-ask-action, body:has(.question-p
 .update-notice button { min-height:48px; max-width:100%; padding:.75rem 1rem; border:2px solid var(--fg); background:var(--bg); color:var(--fg); font:600 1rem var(--font-ui, var(--ui-fallback)); white-space:normal; }
 .update-notice button:focus-visible { outline:3px solid var(--fg); outline-offset:3px; }
 
-.studio:not(.standalone-writing):has(.document-workspace) > .status-pill > .pill-goal { padding-inline:4px; }
+.studio:not(.standalone-writing).document-open > .status-pill > .pill-goal { padding-inline:4px; }
 /* Inline suggestion chips use paint only: no padding, font or line-height changes. */
 .cm-review-mark { border-radius: .2em; background: var(--surface); box-shadow: 0 0 0 1px var(--fg); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .cm-review-mark:focus-visible { outline: 3px solid var(--fg); outline-offset: 3px; }
@@ -1360,7 +1361,7 @@ body:has(.question-panel-integrated) .selection-ask-action, body:has(.question-p
 .focus-word-goal { position:absolute; top:8px; right:12px; max-inline-size:calc(100vw - 24px); margin:0; padding:.25rem .5rem; font-size:1rem; font-variant-numeric:tabular-nums; color:var(--fg); background:var(--bg); }
 .writing-chrome-controls [hidden] { display:none; }
 .studio > .status-pill,.document-tabs,.document-command-bar { transition:transform .18s ease,opacity .18s ease,visibility 0s; }
-.studio.writing-controls-hidden:not(.standalone-writing):has(.document-workspace) { grid-template-columns:minmax(0,1fr); grid-template-rows:0 minmax(0,1fr); }
+.studio.writing-controls-hidden:not(.standalone-writing).document-open { grid-template-columns:minmax(0,1fr); grid-template-rows:0 minmax(0,1fr); }
 .studio.writing-controls-hidden > .status-pill { position:absolute; opacity:0; transform:translateY(-120%); pointer-events:none; visibility:hidden; transition:transform .18s ease,opacity .18s ease,visibility 0s .18s; }
 .studio.writing-controls-hidden .document-workspace > :is(.typing-chrome,.document-tabs,.document-command-bar,.split-reading-offer) { block-size:0; min-block-size:0; max-block-size:0; padding-block:0; margin-block:0; border-block-width:0; overflow:hidden; opacity:0; transform:translateY(-120%); visibility:hidden; }
 .studio.writing-controls-hidden :is(.reference-pane,.cm-gutters,.selection-ask-action,.selection-ask-extras) { visibility:hidden; pointer-events:none; }
@@ -1369,11 +1370,11 @@ body:has(.question-panel-integrated) .selection-ask-action, body:has(.question-p
 .studio.writing-controls-hidden .goal-card,.studio.writing-controls-hidden .glow { visibility:hidden; }
 @media (prefers-reduced-motion:reduce) { .show-writing-controls,.studio > .status-pill,.studio > .notice-slot,.document-tabs,.document-command-bar { transition:none !important; } }
 
-.studio.writing-controls-hidden:not(.standalone-writing):has(.document-workspace) > .workspace { grid-row:2; grid-column:1; }
+.studio.writing-controls-hidden:not(.standalone-writing).document-open > .workspace { grid-row:2; grid-column:1; }
 /* Direct focus controls must not push the word goal off the header at enlarged sizes. */
-.studio:not(.standalone-writing):has(.document-workspace) > .status-pill:has(.revisions-entry:not([hidden])) { flex-wrap:wrap; overflow-x:visible; }
+.studio:not(.standalone-writing).document-open > .status-pill:has(.revisions-entry:not([hidden])) { flex-wrap:wrap; overflow-x:visible; }
 /* Saving changes the badge text, never the header's footprint or prose position. */
-.studio:not(.standalone-writing):has(.document-workspace) > .status-pill > .pill-save { inline-size:calc(10ch + 16px); flex:0 0 auto; white-space:nowrap; }
+.studio:not(.standalone-writing).document-open > .status-pill > .pill-save { inline-size:calc(10ch + 16px); flex:0 0 auto; white-space:nowrap; }
 
 /* The floating save/error toast must always use the viewport, never an animated parent. */
 .studio.writing-controls-hidden > .notice-slot { display:none; }
@@ -1566,10 +1567,10 @@ button[aria-pressed="true"] { border-color: var(--accent); color: var(--fg); box
 /* ---------- One bar, one menu (Dec 23 2026) ----------
    The bar holds what is needed on any page: Navigation, where you are, Reading, Heinlein, More.
    Tabs appear with a second document; Changes to decide appears with something to decide. */
-.studio:not(.standalone-writing):has(.document-workspace) > .status-pill { gap:4px 8px; justify-content:flex-start; }
+.studio:not(.standalone-writing).document-open > .status-pill { gap:4px 8px; justify-content:flex-start; }
 .studio > .status-pill > .pill-title { flex:1 1 0; min-inline-size:5ch; margin-inline-start:auto; text-align:end; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:1rem; font-weight:700; color:var(--fg); }
 .studio > .status-pill > .pill-title[hidden] { display:none; }
-.studio:not(.standalone-writing):has(.document-workspace) > .status-pill > .pill-title + .pill-save { flex:1 1 0; inline-size:auto; min-inline-size:8ch; margin-inline-end:auto; font-weight:500; }
+.studio:not(.standalone-writing).document-open > .status-pill > .pill-title + .pill-save { flex:1 1 0; inline-size:auto; min-inline-size:8ch; margin-inline-end:auto; font-weight:500; }
 .studio > .status-pill > .more-actions { margin-inline-start:auto; }
 .studio > .status-pill > .pill-title:not([hidden]) ~ .more-actions { margin-inline-start:0; }
 .studio > .status-pill > .document-command-bar { padding:0; }

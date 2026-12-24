@@ -1,4 +1,4 @@
-import {Facet, StateEffect, StateField, type EditorState, type Range} from '@codemirror/state';
+import {Facet, StateEffect, StateField, type EditorState, type Range, type Text} from '@codemirror/state';
 import {Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate} from '@codemirror/view';
 import {findMarks, gotoMark, NOTE_CLOSE, NOTE_OPEN, PASSAGE_CLOSE, removalReason, type RedPenMark} from './authorComments';
 
@@ -47,6 +47,14 @@ export function toggleMarginNotes(view: EditorView, expanded = !notesExpanded(vi
   view.dispatch({effects: setNotesExpanded.of(expanded)});
 }
 
+const known = new WeakMap<Text, RedPenMark[]>();
+/** The marks in a document. The page, the margin and the bars each ask after every keystroke; only the first one searches. */
+function marksOf(doc: Text): RedPenMark[] {
+  let marks = known.get(doc);
+  if (!marks) known.set(doc, marks = findMarks(doc.toString()));
+  return marks;
+}
+
 function label(mark: RedPenMark, number: number) {
   const reason = removalReason(mark);
   if (reason !== null) return `X ${number}, removal requested${reason ? `: ${reason}` : ''}`;
@@ -62,17 +70,17 @@ class Chip extends WidgetType {
     chip.setAttribute('role', 'button'); chip.setAttribute('aria-label', `${label(this.mark, this.number)}. Click to edit or clear.`);
     chip.title = this.mark.note?.text.trim() ?? '';
     chip.addEventListener('mousedown', event => event.preventDefault());
-    chip.addEventListener('click', event => { event.preventDefault(); open(view, this.mark.from); });
+    chip.addEventListener('click', event => { event.preventDefault(); open(view, this.number); });
     return chip;
   }
   ignoreEvent() { return true; }
 }
 
-function open(view: EditorView, from: number) {
-  const marks = findMarks(view.state.doc.toString());
-  const index = marks.findIndex(m => m.from === from);
-  if (index < 0) return;
-  for (const handler of view.state.facet(redPenOpen)) handler(view, marks[index], index + 1);
+/** Marks are found by number: their positions shift with every edit above them, while their drawn circles and cards stay. */
+function open(view: EditorView, number: number) {
+  const mark = marksOf(view.state.doc)[number - 1];
+  if (!mark) return;
+  for (const handler of view.state.facet(redPenOpen)) handler(view, mark, number);
 }
 
 const passage = Decoration.mark({class: 'cm-redpen-passage'});
@@ -85,8 +93,9 @@ const delimiter = Decoration.mark({class: 'cm-redpen-delimiter'});
 const hide = Decoration.replace({});
 
 function build(state: EditorState): {decorations: DecorationSet; atomic: DecorationSet} {
+  const marks = marksOf(state.doc);
+  if (!marks.length) return {decorations: Decoration.none, atomic: Decoration.none};
   const text = state.doc.toString();
-  const marks = findMarks(text);
   const fold = collapsed(state);
   const ranges: Range<Decoration>[] = [], atomic: Range<Decoration>[] = [];
   marks.forEach((mark, index) => {
@@ -143,6 +152,7 @@ const margin = ViewPlugin.fromClass(class {
   update(update: ViewUpdate) {
     if (update.docChanged || update.geometryChanged || update.viewportChanged || update.transactions.some(t => t.effects.some(e => e.is(setMarginRoom) || e.is(setShowMarkup) || e.is(setNotesExpanded)))) this.schedule();
   }
+  barSignature = '';
   schedule = () => {
     this.view.requestMeasure({key: this, read: view => this.read(view), write: (measure, view) => this.write(measure, view)});
   };
@@ -152,7 +162,7 @@ const margin = ViewPlugin.fromClass(class {
     // The pane's inner right edge (inside any scrollbar), or the window's.
     const right = pane ? pane.getBoundingClientRect().right - (pane.offsetWidth - pane.clientWidth) : window.innerWidth;
     const room = right - editor.right - MARGIN_GAP;
-    const marks = findMarks(view.state.doc.toString());
+    const marks = marksOf(view.state.doc);
     const offset = view.documentTop - editor.top;
     const tops = marks.map(mark => view.lineBlockAt(mark.from).top + offset);
     // One bar per marked line in the left margin, the height of one text line.
@@ -161,18 +171,23 @@ const margin = ViewPlugin.fromClass(class {
     return {room, marks, tops, bars, lineHeight};
   }
   write({room, marks, tops, bars, lineHeight}: {room: number; marks: RedPenMark[]; tops: number[]; bars: number[]; lineHeight: number}, view: EditorView) {
-    this.bars.replaceChildren(...bars.map(top => { const bar = document.createElement('span'); bar.style.top = `${top + lineHeight * 0.18}px`; bar.style.height = `${lineHeight * 0.64}px`; return bar; }));
+    const barSignature = `${lineHeight}:${bars}`;
+    if (barSignature !== this.barSignature) {
+      this.barSignature = barSignature;
+      this.bars.replaceChildren(...bars.map(top => { const bar = document.createElement('span'); bar.style.top = `${top + lineHeight * 0.18}px`; bar.style.height = `${lineHeight * 0.64}px`; return bar; }));
+    }
     // Expanded notes need a wide margin; when it is narrower they fold to numbered circles on their own.
     const wanted = notesExpanded(view.state), cramped = wanted && room < MARGIN_MIN;
     const expanded = wanted && !cramped;
     const fits = room >= MARGIN_MIN_COLLAPSED;
     if (fits !== view.state.field(mode).room) queueMicrotask(() => { if (!this.destroyed) view.dispatch({effects: setMarginRoom.of(fits)}); });
     const show = fits && collapsed(view.state);
-    this.dom.hidden = !show || !marks.length;
-    if (this.dom.hidden) { this.dom.replaceChildren(); return; }
+    const hidden = !show || !marks.length;
+    if (this.dom.hidden !== hidden) this.dom.hidden = hidden;
+    if (hidden) { if (this.dom.firstChild) { this.dom.replaceChildren(); delete this.dom.dataset.signature; } return; }
     this.dom.style.width = expanded ? `${Math.min(room - 8, 340)}px` : ''; this.dom.style.left = `calc(100% + ${MARGIN_GAP}px)`;
     this.dom.classList.toggle('collapsed', !expanded);
-    const signature = JSON.stringify([expanded, cramped, room < MARGIN_MIN, marks.map(m => [m.from, m.note?.text ?? null])]);
+    const signature = JSON.stringify([expanded, cramped, room < MARGIN_MIN, marks.map(m => [removalReason(m) !== null, m.note?.text ?? null])]);
     if (this.dom.dataset.signature !== signature) {
       this.dom.dataset.signature = signature;
       const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'cm-redpen-toggle';
@@ -204,15 +219,19 @@ const margin = ViewPlugin.fromClass(class {
         item.append(number); if (expanded) item.append(words); else item.title = words.textContent ?? '';
         item.setAttribute('aria-label', `${label(mark, index + 1)}. Edit or clear.`);
         item.addEventListener('mousedown', event => event.preventDefault());
-        item.addEventListener('click', () => open(view, mark.from));
+        item.addEventListener('click', () => open(view, index + 1));
         return item;
       }));
     }
     // Cards start under the Collapse / Expand control at the top of the margin.
     let floor = this.head ? this.head.offsetHeight + 10 : 0;
-    [...this.dom.querySelectorAll<HTMLElement>('.cm-redpen-note')].forEach((child, index) => {
-      const element = child as HTMLElement; const top = Math.max(tops[index], floor);
-      element.style.top = `${top}px`; floor = top + element.offsetHeight + 8;
+    // Every height is read before any card moves, so the browser lays the margin out once and not once per card.
+    const cards = [...this.dom.querySelectorAll<HTMLElement>('.cm-redpen-note')];
+    const heights = cards.map(card => card.offsetHeight);
+    cards.forEach((card, index) => {
+      const top = Math.max(tops[index], floor), place = `${top}px`;
+      if (card.style.top !== place) card.style.top = place;
+      floor = top + heights[index] + 8;
     });
   }
   destroyed = false;
