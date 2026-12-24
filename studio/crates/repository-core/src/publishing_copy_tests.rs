@@ -450,3 +450,23 @@ fn image_cover_is_validated_attached_and_copied() {
     let mut plain = f.plan();
     assert_eq!(plain.attach_cover(png), Err(Error::PublishingMetadata));
 }
+
+#[test]
+fn a_private_card_summary_never_reaches_the_copy_and_other_details_are_still_refused() {
+    let f = Fixture::new();
+    let path = f.repo.root().join("ms/a.md");
+    for eol in ["\n", "\r\n"] {
+        let summary = format!("---{eol}synopsis: \"She \\\"wins\\\" [maybe]\"{eol}---{eol}");
+        fs::write(&path, format!("{summary}Second\r\n\r\nThe end.")).unwrap();
+        let before = f.sources();
+        let p = f.plan();
+        assert!(p.preview.manuscript.ends_with("Second\r\n\r\nThe end."));
+        assert!(!p.preview.manuscript.contains("maybe"));
+        assert_eq!(f.sources(), before);
+    }
+    fs::write(&path, "---\nsynopsis: \"Mine\"\nstatus: draft\n---\nText").unwrap();
+    assert!(matches!(
+        f.repo.preview_publishing_copy(f.metadata(), &f.recovery),
+        Err(Error::PublishingText)
+    ));
+}
