@@ -45,8 +45,8 @@ npx playwright install chromium
 rustup component add rustfmt clippy
 ```
 
-Native compilation requires Xcode command-line tools. Ubuntu validation is no
-longer run. The local CLI remains usable on Linux for explicit diagnostics, but
+Native compilation requires Xcode command-line tools. Ubuntu runs only the
+Studio core browser regression on pull requests; no native checks run there. The local CLI remains usable on Linux for explicit diagnostics, but
 passing macOS checks does not establish Linux support. `NODE_OPTIONS` is preserved and extended with
 `--no-experimental-webstorage`, so Node 26's experimental global storage does not
 replace jsdom's test storage. Native probes are only compiled/tested; this entry

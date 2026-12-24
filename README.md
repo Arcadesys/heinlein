@@ -326,7 +326,7 @@ The full pipeline test runs only when both `pandoc` and Chrome are present.
 - MOBI/AZW3 (kindlegen is deprecated; skip).
 - Cover image generation.
 - Multi-title catalog mode.
-- Imprints other than FREE PLAY.
+- Custom imprints. The built-in styles are `free-play`, `insert-coin` and the unbranded `plain`.
 
 ## Heinlein Studio
 
@@ -334,3 +334,14 @@ The native desktop writing app lives in [`studio/`](studio/README.md). It provid
 local Markdown editing, autosave and recovery, an ordered Library of sheets and
 groups, and explicit export and sharing workflows. See its README for setup,
 current features, and verification instructions.
+
+## License
+
+The publishing package (`heinlein/`) and the Studio crates that declare it
+(`local-mcp`, `proposal-store`, `repository-core`) are [MIT licensed](LICENSE).
+The rest of Studio does not declare a license yet.
+
+The MIT license does not cover the writing in this repository: the story and
+cover art in `examples/` and the passages in `editorial/` remain
+© Austen Tucker, all rights reserved. Bundled fonts use the SIL Open Font
+License; see the `OFL-*.txt` files in [`heinlein/fonts/`](heinlein/fonts/).

@@ -120,10 +120,15 @@ def test_cargo_artifacts_are_shared_without_overriding_caller(monkeypatch):
     assert run.call_args.kwargs["env"]["CARGO_TARGET_DIR"] == "/synthetic/caller-target"
 
 
-def test_hosted_workflows_target_only_macos():
+def test_hosted_workflows_target_macos_except_browser_regression():
     import yaml
 
+    regression = validate.ROOT / ".github/workflows/studio-regression.yml"
+    jobs = yaml.load(regression.read_text(), Loader=yaml.BaseLoader)["jobs"]
+    assert {job["runs-on"] for job in jobs.values()} == {"ubuntu-latest"}
     for path in (validate.ROOT / ".github/workflows").glob("*.yml"):
+        if path == regression:
+            continue
         workflow = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
         assert "ubuntu-latest" not in path.read_text()
         for job in workflow["jobs"].values():
