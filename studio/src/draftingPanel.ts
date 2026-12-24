@@ -659,9 +659,16 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
       const id = sceneRow.dataset.sceneId!; if (id === source.id) return null;
       const entry = entries.find(e => e.id === id); if (!entry) return null;
       const line = sceneRow.querySelector<HTMLElement>(':scope > .tree-row')!;
-      const b = sceneDropBounds(line, hit), before = y <= b.top + b.height / 2;
       const siblings = entries.filter(e => e.parentId === entry.parentId), at = siblings.findIndex(e => e.id === id);
-      return {parentId: entry.parentId, beforeId: before ? id : siblings[at + 1]?.id ?? null, marker: line, side: before ? 'before' : 'after', label: `Move “${name}” ${before ? 'before' : 'after'} “${state.scenes.find(s => s.id === id)?.title}”`};
+      // One line per sheet decides above or below, so the mark crosses once and never flickers back.
+      // Coming down, it is the middle of the title; coming up, the lower part of the sheet.
+      const b = line.getBoundingClientRect(), title = line.querySelector('.scene-open')!.getBoundingClientRect();
+      const from = siblings.findIndex(e => e.id === source.id);
+      const before = y <= (from > at ? Math.max(title.bottom, b.bottom - b.height / 4) : title.top + title.height / 2);
+      const neighbour = state.scenes.find(s => s.id === id)?.title, beforeId = before ? id : siblings[at + 1]?.id ?? null;
+      const stays = from >= 0 && (beforeId === source.id || beforeId === (siblings[from + 1]?.id ?? null));
+      return {parentId: entry.parentId, beforeId, marker: line, side: before ? 'before' : 'after', label: `Move “${name}” ${before ? 'before' : 'after'} “${neighbour}”`,
+        place: stays ? 'Stays where it is' : `${before ? 'Before' : 'After'} “${neighbour}”`};
     }
     const line = hit.closest<HTMLElement>('.tree-row'), group = line?.querySelector<HTMLElement>(':scope > .tree-toggle');
     if (line && group) {
@@ -669,14 +676,54 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
       const entry = entries.find(e => e.id === id); if (!entry) return null;
       const b = line.getBoundingClientRect(), before = source.kind === 'group' && y < b.top + b.height / 3;
       if (source.kind === 'group') { let parent: string | null = before ? entry.parentId : id; while (parent) { if (parent === source.id) return null; parent = entries.find(e => e.id === parent)?.parentId ?? null; } }
-      return {parentId: before ? entry.parentId : id, beforeId: before ? id : null, marker: line, side: before ? 'before' : 'inside', label: `Move “${name}” ${before ? 'before' : 'into'} “${state.groups.find(g => g.id === id)?.title}”`};
+      return {parentId: before ? entry.parentId : id, beforeId: before ? id : null, marker: line, side: before ? 'before' : 'inside', label: `Move “${name}” ${before ? 'before' : 'into'} “${state.groups.find(g => g.id === id)?.title}”`,
+        place: `${before ? 'Before' : 'Into'} “${state.groups.find(g => g.id === id)?.title}”`};
     }
     const footer = hit.closest<HTMLElement>('.tree-footer');
-    return footer ? {parentId: null, beforeId: null, marker: footer, side: 'inside', label: `Move “${name}” to the end of the project`} : null;
+    // The footer is pinned over the list. Until the list has scrolled to its end, a pointer there is still travelling.
+    for (let node = footer?.parentElement; node; node = node.parentElement) {
+      if (/auto|scroll/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight) {
+        if (element.querySelector('.library-tree')!.getBoundingClientRect().bottom > footer!.getBoundingClientRect().top + 1) return null;
+        break;
+      }
+    }
+    return footer ? {parentId: null, beforeId: null, marker: footer, side: 'inside', label: `Move “${name}” to the end of the project`, place: 'End of the project'} : null;
+  }
+  function rowFor(source: LibraryDragSource): HTMLElement | null {
+    return source.kind === 'scene' ? [...element.querySelectorAll<HTMLElement>('.tree-scene')].find(node => node.dataset.sceneId === source.id) ?? null
+      : [...element.querySelectorAll<HTMLElement>('.tree-toggle')].find(node => node.dataset.groupId === source.id)?.closest<HTMLElement>('.tree-group') ?? null;
+  }
+  /** Show where a moved sheet came to rest. */
+  function landed(source: LibraryDragSource) {
+    const row = rowFor(source)?.querySelector<HTMLElement>('.tree-row'); if (!row) return;
+    row.scrollIntoView?.({block: 'nearest'}); row.classList.add('sheet-landed');
+    setTimeout(() => row.classList.remove('sheet-landed'), 1200);
+  }
+  /** ⌥↑ and ⌥↓ move the sheet or chapter that has focus one place. No dragging needed. */
+  function moveByKey(event: KeyboardEvent, source: LibraryDragSource) {
+    if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    event.preventDefault(); event.stopPropagation();
+    if (event.repeat || !state?.revision || movementBusy || dialogs.size) return;
+    const delta = event.key === 'ArrowUp' ? -1 : 1;
+    if (!state.library && source.kind === 'scene') { const scene = state.scenes.find(item => item.id === source.id); if (scene) reorder(scene, delta); return; }
+    const entries = libraryEntries(), parent = entries.find(entry => entry.id === source.id)?.parentId, siblings = entries.filter(entry => entry.parentId === parent);
+    if (!siblings[siblings.findIndex(entry => entry.id === source.id) + delta]) {
+      hooks.report(`“${sourceName(source)}” is already ${delta < 0 ? 'first' : 'last'} here. To put it somewhere else, choose Move to… in its ⋯ menu.`); return;
+    }
+    movementBusy = true;
+    void reorderLibraryItem(source.id, delta).then(() => landed(source)).finally(() => { movementBusy = false; });
   }
   const pointerMoves = libraryPointerDrag(element, {
     begin: () => state?.revision && !state.recoveryRequired && !dialogs.size && !movementBusy && hooks.repository() ? {revision: state.revision, repositoryId: hooks.repository()!.id} : null,
+    describe: source => {
+      if (source.kind === 'group') {
+        const inside = libraryEntries().filter(entry => entry.parentId === source.id && entry.kind === 'scene').length;
+        return {title: sourceName(source), detail: `${inside} ${inside === 1 ? 'scene' : 'scenes'}`, row: rowFor(source)};
+      }
+      const row = rowFor(source); return {title: sourceName(source), detail: row?.querySelector('.scene-excerpt')?.textContent ?? '', row};
+    },
     resolve: pointerDestination,
+    foot: () => element.querySelector('.tree-footer')?.getBoundingClientRect().top,
     announce: message => hooks.report(message),
     drop: (source, target, guard) => {
       if (state?.revision !== guard.revision || hooks.repository()?.id !== guard.repositoryId) { hooks.report('The library changed during the drag. Try the move again.', true); return; }
@@ -684,7 +731,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
       const siblings = entries.filter(entry => entry.parentId === current?.parentId);
       const nextId = siblings[siblings.findIndex(entry => entry.id === source.id) + 1]?.id ?? null;
       if (current?.parentId === target.parentId && nextId === target.beforeId) { hooks.report('Already in that position.'); return; }
-      void moveLibraryItems([source.id], target.parentId, target.beforeId);
+      void moveLibraryItems([source.id], target.parentId, target.beforeId).then(() => landed(source));
     },
   });
   const DROP_MARKS = ['drop-before', 'drop-after', 'drop-into', 'dragging'];
@@ -744,6 +791,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
       expand.dataset.expandGroup=group.id;expand.setAttribute('aria-label',`${expanded?'Collapse':'Expand'} ${group.title}`);expand.setAttribute('aria-expanded',String(expanded));
       const toggle = button(group.title, () => {selectedGroup=group.id;hooks.selectGroup?.(group.id);}, 'tree-toggle');
       if(hooks.currentGroup?.()===group.id)toggle.setAttribute('aria-current','true');
+      toggle.addEventListener('keydown', event => moveByKey(event, {kind: 'group', id: group.id})); toggle.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
       toggle.dataset.groupId = group.id; pointerMoves.bind(toggle, {kind: 'group', id: group.id});
       toggle.addEventListener('dragstart', event => { if (!event.dataTransfer) return; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData(GROUP_DRAG_TYPE, JSON.stringify({repositoryId: hooks.repository()?.id, groupId: group.id})); });
       toggle.addEventListener('dragover', event => {
@@ -797,7 +845,11 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
         badge.setAttribute('aria-hidden', 'true'); open.append(document.createTextNode(' '), badge);
         open.setAttribute('aria-label', `${scene.title || 'Untitled scene'} Reference`);
       }
-      open.dataset.path = scene.path; open.title = scene.path; pointerMoves.bind(open, {kind: 'scene', id: scene.id});
+      open.dataset.path = scene.path; open.title = scene.path;
+      open.addEventListener('keydown', event => moveByKey(event, {kind: 'scene', id: scene.id})); open.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
+      // The whole sheet can be picked up, its edges included.
+      pointerMoves.bind(line, {kind: 'scene', id: scene.id}); line.addEventListener('click', event => { if (event.target === line) hooks.open(scene.path); });
+      pointerMoves.bind(open, {kind: 'scene', id: scene.id});
       if (scene.path === current) open.setAttribute('aria-current', 'true');
       open.addEventListener('dragstart', event => { if (!event.dataTransfer) return; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData(SCENE_DRAG_TYPE, JSON.stringify({repositoryId: hooks.repository()!.id, sceneId: scene.id})); row.classList.add('dragging'); });
       open.addEventListener('dragend', clearDropMarks);

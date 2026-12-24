@@ -3,29 +3,65 @@ export interface LibraryDragSource {id: string; kind: 'scene' | 'group'}
 export interface LibraryDropTarget {
   parentId: string | null; beforeId: string | null;
   marker: HTMLElement; side: 'before' | 'after' | 'inside'; label: string;
+  /** The destination alone, in a few words, for the sheet in the writer's hand. */
+  place: string;
 }
+/** What the lifted sheet shows while it travels. */
+export interface LibraryDragSheet {title: string; detail: string; row: HTMLElement | null}
 interface Options<T> {
+  describe(source: LibraryDragSource): LibraryDragSheet;
   begin(source: LibraryDragSource): T | null;
   resolve(source: LibraryDragSource, x: number, y: number): LibraryDropTarget | null;
   drop(source: LibraryDragSource, target: LibraryDropTarget, guard: T): void;
   announce(message: string): void;
+  /** Screen position where a pinned footer begins, if there is one. */
+  foot?(): number | undefined;
 }
 export function libraryPointerDrag<T>(root: HTMLElement, options: Options<T>) {
   let pending: {button: HTMLElement; source: LibraryDragSource; guard: T; pointerId: number; x: number; y: number; startX: number; startY: number; active: boolean} | null = null;
   let target: LibraryDropTarget | null = null;
-  let mark: {node: HTMLElement; shadow: string; outline: string; offset: string} | null = null;
+  let mark: HTMLElement | null = null, lifted: HTMLElement | null = null;
+  let held: {sheet: HTMLElement; place: HTMLElement; bar: HTMLElement} | null = null;
+  let scrolledTo = -1;
   let frame: number | undefined, suppressClick = false, lastLabel = '';
   function unmark() {
-    if (mark) { mark.node.style.boxShadow = mark.shadow; mark.node.style.outline = mark.outline; mark.node.style.outlineOffset = mark.offset; mark = null; }
+    mark?.classList.remove('sheet-drop-inside'); mark = null; if (held) held.bar.hidden = true;
+  }
+  /** Lift a copy out of the list. The list keeps an empty, dashed place, so no row shifts under the pointer. */
+  function lift(source: LibraryDragSource) {
+    const {title, detail, row} = options.describe(source);
+    const make = (className: string, text = '') => { const node = document.createElement('div'); node.className = className; node.textContent = text; return node; };
+    const sheet = make('sheet-held'), place = make('sheet-held-place'), bar = make('sheet-drop-bar');
+    sheet.append(make('sheet-held-title', title), make('sheet-held-detail', detail), place);
+    // The spoken version goes through announce(); these are pictures of it.
+    sheet.setAttribute('aria-hidden', 'true'); bar.setAttribute('aria-hidden', 'true'); bar.hidden = true;
+    // An open modal (the narrow-screen navigator) sits above <body>, so stay inside it.
+    (root.closest('dialog[open]') ?? document.body).append(sheet, bar);
+    held = {sheet, place, bar}; lifted = row; row?.classList.add('sheet-lifted');
+  }
+  function letGo() {
+    held?.sheet.remove(); held?.bar.remove(); held = null; lifted?.classList.remove('sheet-lifted'); lifted = null;
+  }
+  function carry() {
+    if (!pending || !held) return;
+    // Beside the pointer and clear of the landing bar, so the place it will land stays in sight.
+    const {sheet, bar} = held, x = Math.min(pending.x + 18, innerWidth - sheet.offsetWidth - 8), height = sheet.offsetHeight;
+    const mark = bar.hidden ? null : bar.getBoundingClientRect();
+    const below = Math.max(pending.y, mark?.bottom ?? 0) + 18, above = Math.min(pending.y, mark?.top ?? Infinity) - height - 18;
+    const y = below + height + 8 > innerHeight ? above : below;
+    sheet.style.left = `${Math.max(8, x)}px`; sheet.style.top = `${Math.max(8, y)}px`;
   }
   function locate() {
     if (!pending?.active) return;
     unmark(); target = options.resolve(pending.source, pending.x, pending.y);
-    if (!target) return;
-    const node = target.marker;
-    mark = {node, shadow: node.style.boxShadow, outline: node.style.outline, offset: node.style.outlineOffset};
-    if (target.side === 'inside') { node.style.outline = '3px solid var(--accent)'; node.style.outlineOffset = '-3px'; }
-    else node.style.boxShadow = `inset 0 ${target.side === 'before' ? 4 : -4}px 0 var(--accent)`;
+    if (held) held.place.textContent = target?.place ?? 'Not over a place yet';
+    if (!target) { lastLabel = ''; carry(); return; }
+    if (target.side === 'inside') { mark = target.marker; mark.classList.add('sheet-drop-inside'); }
+    else if (held) {
+      const b = target.marker.getBoundingClientRect(), {bar} = held; bar.hidden = false;
+      bar.style.left = `${b.left}px`; bar.style.width = `${b.width}px`; bar.style.top = `${target.side === 'before' ? b.top : b.bottom}px`;
+    }
+    carry();
     if (target.label !== lastLabel) { lastLabel = target.label; options.announce(`${target.label}. Release to move; Escape cancels.`); }
   }
   function scrollFrame() {
@@ -34,8 +70,12 @@ export function libraryPointerDrag<T>(root: HTMLElement, options: Options<T>) {
       if (node.scrollHeight <= node.clientHeight || !/auto|scroll/.test(getComputedStyle(node).overflowY)) continue;
       const b = node.getBoundingClientRect();
       if (pending.x >= b.left && pending.x <= b.right) {
-        const dy = pending.y < b.top + 40 ? -8 : pending.y > b.bottom - 40 ? 8 : 0;
-        if (dy) { node.scrollTop += dy; locate(); }
+        // A pinned footer covers the foot of the list, so scrolling starts just above it.
+        const foot = Math.min(b.bottom, options.foot?.() ?? b.bottom);
+        const dy = pending.y < b.top + 40 ? -8 : pending.y > foot - 40 ? 8 : 0, before = node.scrollTop;
+        if (dy) node.scrollTop += dy;
+        // Re-aim after any scroll, the wheel's too: the list has moved under a still pointer.
+        if (node.scrollTop !== before || node.scrollTop !== scrolledTo) { scrolledTo = node.scrollTop; locate(); }
       }
       break;
     }
@@ -43,11 +83,13 @@ export function libraryPointerDrag<T>(root: HTMLElement, options: Options<T>) {
   }
   function cancel() {
     if (frame !== undefined) { cancelAnimationFrame(frame); frame = undefined; }
-    const old = pending; pending = null; target = null; lastLabel = ''; unmark();
+    const old = pending; pending = null; target = null; lastLabel = ''; unmark(); letGo();
     if (old) { old.button.style.cursor = 'grab'; try { if (old.button.hasPointerCapture(old.pointerId)) old.button.releasePointerCapture(old.pointerId); } catch { /* Source was refreshed. */ } }
   }
   function down(e: PointerEvent) {
     if (e.button !== 0 || !['mouse', 'pen'].includes(e.pointerType)) return;
+    // The ⋯ menu sits on the sheet but is a button of its own.
+    if (e.target instanceof Element && e.target.closest('.row-menu')) return;
     const button = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-library-drag-id]') : null;
     if (!button || !root.contains(button)) return;
     cancel(); suppressClick = false;
@@ -61,7 +103,7 @@ export function libraryPointerDrag<T>(root: HTMLElement, options: Options<T>) {
     pending.x = e.clientX; pending.y = e.clientY;
     if (!pending.active) {
       if (Math.hypot(pending.x - pending.startX, pending.y - pending.startY) < 6) return;
-      pending.active = true; pending.button.style.cursor = 'grabbing'; pending.button.focus({preventScroll: true}); frame = requestAnimationFrame(scrollFrame);
+      pending.active = true; pending.button.style.cursor = 'grabbing'; pending.button.focus({preventScroll: true}); lift(pending.source); frame = requestAnimationFrame(scrollFrame);
     }
     e.preventDefault(); locate();
   }
