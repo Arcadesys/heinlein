@@ -18,12 +18,12 @@ export async function showControls(page:Page){
  if(!await page.locator('.studio.writing-only').count())return;
  await page.mouse.move(300,300);await page.mouse.move(310,310);await expect(page.locator('.studio.writing-only')).toHaveCount(0);
 }
-/** Opens More with every group unfolded: This scene, This book, The app. */
+/** Opens More with every command showing: This scene, This book, The app. */
 export async function openMore(page:Page){
  await showControls(page);
  const nav=page.getByRole('dialog',{name:'Navigation',exact:true});if(await nav.isVisible())await page.keyboard.press('Escape');
  await page.getByRole('button',{name:'More actions',exact:true}).click();await unfoldMore(page);
 }
 export async function unfoldMore(page:Page){
- await page.locator('.more-group-rest:not([hidden])').evaluateAll(folds=>folds.forEach(fold=>{(fold as HTMLDetailsElement).open=true;}));
+ const all=page.getByRole('button',{name:'Show all commands',exact:true});if(await all.isVisible())await all.click();
 }

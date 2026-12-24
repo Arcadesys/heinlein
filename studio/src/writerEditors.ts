@@ -1,3 +1,4 @@
+import {withIcon} from './icons';
 import type {AnnotationToolId} from './annotationTools';
 import {StateEffect, type Extension} from '@codemirror/state';
 import {EditorView, keymap} from '@codemirror/view';
@@ -42,7 +43,7 @@ function saveControls(chapter: boolean, saveCurrent: () => void) {
 export function createSourceEditor(text: HTMLElement, metadata: HTMLElement, doc: Document, hooks: SourceHooks) {
   const toolbar = el('div', '', 'editor-toolbar');
   const {save, badge} = saveControls(false, hooks.save);
-  const ask = button('Heinlein', hooks.help, 'heinlein-launch');
+  const ask = withIcon(button('Heinlein', hooks.help, 'heinlein-launch'), 'heinlein');
   ask.setAttribute('aria-live', 'polite');
   ask.setAttribute('aria-controls', 'drafting-questions');
   ask.setAttribute('aria-expanded', 'false');
@@ -166,7 +167,7 @@ export function createChapterEditor(
   const reviewChapter = button('Review chapter', hooks.review, 'primary review-chapter-action');
   reviewChapter.title =
     'Runs mechanical, story/clarity, and all saved custom agents, then consolidation. Sends this chapter to your selected AI connection (Claude or ChatGPT) and model.';
-  toolbar.append(reviewChapter, button('Heinlein', hooks.help, 'heinlein-launch'), revise);
+  toolbar.append(reviewChapter, withIcon(button('Heinlein', hooks.help, 'heinlein-launch'), 'heinlein'), revise);
 
   text.replaceWith(explanation, toolbar, host, sources);
   const writer = assembled.recoveryNotices?.length

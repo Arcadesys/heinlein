@@ -1,3 +1,4 @@
+import {withIcon} from './icons';
 import {StateEffect} from '@codemirror/state';
 import {EditorView} from '@codemirror/view';
 import {button, el} from './studioControls';
@@ -176,6 +177,7 @@ export function createDocumentView(core: LocalCore, hooks: ViewHooks) {
       reading = button('Reading', () => setDocumentView('reading'));
     source.setAttribute('aria-pressed', 'true');
     reading.setAttribute('aria-pressed', 'false');
+    withIcon(source, 'source'); withIcon(reading, 'reading');
     source.title = 'Back to writing';
     source.hidden = true;
     group.append(source, reading);

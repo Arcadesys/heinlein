@@ -6,7 +6,7 @@ The existing Python publisher and its CLI remain unchanged.
 
 ## Illustrations
 
-In a project scene, choose **More → More for this scene → Insert image…**.
+In a project scene, choose **More → Show all commands → Insert image…**.
 Choose a PNG or JPEG and review the filename, dimensions, scene and insertion point.
 Type the image description or mark it decorative. **Draft description with AI** sends a
 metadata-free, resized copy of the selected image to OpenAI using the connected
@@ -21,7 +21,7 @@ exports include the images from each source scene. PNG and JPEG files may be up 
 
 ## Scene history
 
-Open a project scene, then choose **More → More for this scene → Scene history…**.
+Open a project scene, then choose **More → Show all commands → Scene history…**.
 Compare an earlier version with the current scene (including unsaved writing) or with
 another saved version. Choose a changed passage to read both texts. **Restore this
 passage** restores only the displayed change. **Choose a smaller selection** lets you
@@ -55,11 +55,12 @@ name and save state, **Reading**, **Heinlein** and **More**.
   save problem still shows. To keep the bar in view, turn off **Appearance → Editor
   → Hide everything but the words while typing**.
 - **More** sorts every other command by what it acts on: **This scene**, **This
-  book** and **The app**. Less common commands are one step further, under **More
-  for this scene**, **More for this book** and **More for the app**.
+  book** and **The app**. Each command is an icon and a name. Less
+  common commands are one step further, under **Show all commands**. Press **Escape**
+  or click beside the menu to close it.
 - **Tabs** appear once a second document is open.
 - **Changes to decide** joins the bar while something is waiting for you. Past
-  decisions are always under **More → More for this book**.
+  decisions are always under **More → Show all commands**.
 
 ## Markdown Reading
 
@@ -129,7 +130,7 @@ Native builds require Rust 1.89 or newer for OS-backed file locking.
 
 ## 1.10 release packaging
 
-Heinlein Studio is version **1.22.0**. The independent Python
+Heinlein Studio is version **1.23.0**. The independent Python
 publisher remains at **0.1.0**.
 
 On an Apple Silicon Mac, build the version-pinned app with:

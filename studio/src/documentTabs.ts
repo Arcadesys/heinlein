@@ -1,3 +1,4 @@
+import {withIcon} from './icons';
 import type {Chapter} from './localCore';
 /** Session-only navigation identities. Inactive tabs never contain writing buffers. */
 /** kind 'thread' is a Heinlein chat or review shown full screen; its path is `thread:<id>` and never a file. */
@@ -58,7 +59,7 @@ export function createDocumentTabs(hooks:{open(tab:DocumentTab):Promise<unknown>
     if(event.key==='Delete'){event.preventDefault();void hooks.close(tab);return;}
     if(!['ArrowRight','ArrowLeft','ArrowUp','ArrowDown','Home','End'].includes(event.key))return;event.preventDefault();const buttons=[...list.querySelectorAll<HTMLButtonElement>('[role=tab]')].filter(control=>!control.disabled);let i=buttons.indexOf(b);i=event.key==='Home'?0:event.key==='End'?buttons.length-1:(i+(['ArrowRight','ArrowDown'].includes(event.key)?1:-1)+buttons.length)%buttons.length;buttons.forEach((control,n)=>control.tabIndex=n===i?0:-1);buttons[i].focus({preventScroll:true});reveal(buttons[i]);
    });b.style.gridColumn=String(index*2+1);list.append(b);
-   const close=document.createElement('button');close.type='button';close.className='document-tab-close';close.textContent='Close';const noun=tab.kind==='thread'?kindWord(tab).toLowerCase():'scene';close.setAttribute('aria-label',tab.kind==='thread'?`Close ${noun} ${name(tab)}`:`Close scene ${accessibleLabel(tab)}`);close.title=`Close ${noun} ${tab.kind==='thread'?name(tab):label(tab)}`;close.dataset.tabFocus=`close-${tab.id}`;close.disabled=blocked;close.style.gridColumn=String(index*2+2);close.addEventListener('focus',()=>reveal(close));close.addEventListener('click',async()=>{
+   const close=document.createElement('button');close.type='button';close.className='document-tab-close';withIcon(close,'close');const noun=tab.kind==='thread'?kindWord(tab).toLowerCase():'scene';close.setAttribute('aria-label',tab.kind==='thread'?`Close ${noun} ${name(tab)}`:`Close scene ${accessibleLabel(tab)}`);close.title=`Close ${noun} ${tab.kind==='thread'?name(tab):label(tab)}`;close.dataset.tabFocus=`close-${tab.id}`;close.disabled=blocked;close.style.gridColumn=String(index*2+2);close.addEventListener('focus',()=>reveal(close));close.addEventListener('click',async()=>{
     await hooks.close(tab);
     // Removing a cancelled guard dialog can leave focus on the page body.
     if(entries.includes(tab)&&document.activeElement===document.body)[...closes.querySelectorAll<HTMLButtonElement>('button')].find(control=>control.dataset.tabFocus===`close-${tab.id}`)?.focus({preventScroll:true});

@@ -1,3 +1,4 @@
+import {withIcon} from './icons';
 import {evidenceTarget, type NoteRequest} from './editorialNote';
 import {createConversationContext} from './conversationContext';
 import {createReviewSources} from './reviewSources';
@@ -279,7 +280,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   appearance.title = 'Theme, fonts, text size and spacing (Cmd/Ctrl+,)';
   appearance.setAttribute('aria-haspopup', 'dialog');
   const proposalsEntry = button('Changes to decide', () => { void openRevisions(); }, 'revisions-entry');
-  proposalsEntry.setAttribute('aria-haspopup', 'dialog');
+  withIcon(proposalsEntry, 'decide'); proposalsEntry.setAttribute('aria-haspopup', 'dialog');
   proposalsEntry.title = 'All revisions · external proposals and in-app suggestions';
   proposalsEntry.hidden = true;
 
@@ -311,7 +312,8 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   const goalButton = el('button', '', 'pill-goal'); goalButton.type = 'button'; goalButton.append(goalBar, goalText);
   goalButton.setAttribute('aria-haspopup', 'dialog'); goalButton.setAttribute('aria-expanded', 'false');
   goalButton.addEventListener('click', () => toggleGoal());
-  const paletteButton = button(`Jump to… ${formatKeys('⌘K')}`, () => openPalette('scenes'), 'pill-key');
+  const paletteButton = withIcon(button('Jump to… ', () => openPalette('scenes'), 'pill-key'), 'find');
+  paletteButton.append(el('kbd', formatKeys('⌘K')));
   paletteButton.title = 'Jump to a scene, file or command (Cmd/Ctrl+K)';
   // Breadcrumb menus read live manuscript state when opened, so they never go stale.
   const currentScenePath = () => opened?.path ?? null;
