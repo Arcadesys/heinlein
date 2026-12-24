@@ -229,6 +229,9 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
             : [...element.querySelectorAll<HTMLElement>('[data-scene-id]')].find(node => node.dataset.sceneId === focusItem.id)?.querySelector<HTMLButtonElement>('.scene-open');
           (control ?? element.querySelector<HTMLElement>('.tree-add'))?.focus();
         }
+        // A scene made on the corkboard opens underneath; the writer stays on the board, at the new card.
+        const made = focusPath && onBoard() ? state.scenes.find(scene => scene.path === focusPath) : null;
+        if (made) { landed({kind: 'scene', id: made.id}); rowFor({kind: 'scene', id: made.id})?.querySelector<HTMLElement>('.scene-open')?.focus({preventScroll: true}); }
         hooks.report(`${announcement ?? friendlySummary(preview.summary)} · Saved locally.${undo ? ' Undo is available during this session.' : ''}`);
       } catch (error) {
         const alternative = change.kind === 'importRepository' && change.mode === 'move' && /legacy|referenced/i.test(String(error)) ? ' Use Copy legacy scenes… to make an independent copy; the old manuscript stays unchanged and is not synchronized.' : '';
@@ -649,6 +652,8 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
     const title = target?.closest<HTMLElement>('.scene-open');
     return (title && line.contains(title) ? title : line).getBoundingClientRect();
   }
+  /** The corkboard borrows this whole panel and lays the same sheets out side by side. */
+  const onBoard = () => Boolean(element.closest('.corkboard'));
   function pointerDestination(source: LibraryDragSource, x: number, y: number): LibraryDropTarget | null {
     if (!state) return null;
     const hit = document.elementFromPoint(x, y); if (!hit || !element.contains(hit)) return null;
@@ -663,11 +668,11 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
       // One line per sheet decides above or below, so the mark crosses once and never flickers back.
       // Coming down, it is the middle of the title; coming up, the lower part of the sheet.
       const b = line.getBoundingClientRect(), title = line.querySelector('.scene-open')!.getBoundingClientRect();
-      const from = siblings.findIndex(e => e.id === source.id);
-      const before = y <= (from > at ? Math.max(title.bottom, b.bottom - b.height / 4) : title.top + title.height / 2);
+      const from = siblings.findIndex(e => e.id === source.id), upright = onBoard();
+      const before = upright ? x <= b.left + b.width / 2 : y <= (from > at ? Math.max(title.bottom, b.bottom - b.height / 4) : title.top + title.height / 2);
       const neighbour = state.scenes.find(s => s.id === id)?.title, beforeId = before ? id : siblings[at + 1]?.id ?? null;
       const stays = from >= 0 && (beforeId === source.id || beforeId === (siblings[from + 1]?.id ?? null));
-      return {parentId: entry.parentId, beforeId, marker: line, side: before ? 'before' : 'after', label: `Move “${name}” ${before ? 'before' : 'after'} “${neighbour}”`,
+      return {parentId: entry.parentId, beforeId, marker: line, upright, side: before ? 'before' : 'after', label: `Move “${name}” ${before ? 'before' : 'after'} “${neighbour}”`,
         place: stays ? 'Stays where it is' : `${before ? 'Before' : 'After'} “${neighbour}”`};
     }
     const line = hit.closest<HTMLElement>('.tree-row'), group = line?.querySelector<HTMLElement>(':scope > .tree-toggle');
@@ -678,6 +683,13 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
       if (source.kind === 'group') { let parent: string | null = before ? entry.parentId : id; while (parent) { if (parent === source.id) return null; parent = entries.find(e => e.id === parent)?.parentId ?? null; } }
       return {parentId: before ? entry.parentId : id, beforeId: before ? id : null, marker: line, side: before ? 'before' : 'inside', label: `Move “${name}” ${before ? 'before' : 'into'} “${state.groups.find(g => g.id === id)?.title}”`,
         place: `${before ? 'Before' : 'Into'} “${state.groups.find(g => g.id === id)?.title}”`};
+    }
+    // On the corkboard, the empty space after a chapter's last card means the end of that chapter.
+    const chapter = source.kind === 'scene' && onBoard() ? hit.closest<HTMLElement>('.tree-group') : null;
+    const heading = chapter?.querySelector<HTMLElement>(':scope > .tree-row');
+    if (heading) {
+      const id = heading.querySelector<HTMLElement>('.tree-toggle')!.dataset.groupId!, title = state.groups.find(g => g.id === id)?.title;
+      return {parentId: id, beforeId: null, marker: heading, side: 'inside', label: `Move “${name}” to the end of “${title}”`, place: `End of “${title}”`};
     }
     const footer = hit.closest<HTMLElement>('.tree-footer');
     // The footer is pinned over the list. Until the list has scrolled to its end, a pointer there is still travelling.
@@ -701,10 +713,10 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
   }
   /** ⌥↑ and ⌥↓ move the sheet or chapter that has focus one place. No dragging needed. */
   function moveByKey(event: KeyboardEvent, source: LibraryDragSource) {
-    if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || !(onBoard() ? ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown']).includes(event.key)) return;
     event.preventDefault(); event.stopPropagation();
     if (event.repeat || !state?.revision || movementBusy || dialogs.size) return;
-    const delta = event.key === 'ArrowUp' ? -1 : 1;
+    const delta = event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 1;
     if (!state.library && source.kind === 'scene') { const scene = state.scenes.find(item => item.id === source.id); if (scene) reorder(scene, delta); return; }
     const entries = libraryEntries(), parent = entries.find(entry => entry.id === source.id)?.parentId, siblings = entries.filter(entry => entry.parentId === parent);
     if (!siblings[siblings.findIndex(entry => entry.id === source.id) + delta]) {
