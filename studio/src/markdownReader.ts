@@ -24,13 +24,14 @@ export function linkIsUnsafe(url: string) {
 }
 
 interface TextEntry { node: Text; from: number; to: number; hidden: boolean }
-interface Rendered { content: HTMLElement; marked: Map<string, HTMLElement> }
+interface Block { element: HTMLElement; from: number; to: number }
+interface Rendered { content: HTMLElement; marked: Map<string, HTMLElement>; blocks: readonly Block[] }
 
 export function renderMarkdown(doc: string, ranges: readonly ReaderRange[], marks: readonly ReviewMark[] = [], image?:ImageLoader, showNotes = true): Rendered {
   const content = document.createElement('div');
   content.className = 'markdown-reader-content';
   let texts: TextEntry[] = [];
-  const tops: {element: HTMLElement; from: number; to: number}[] = [];
+  const tops: Block[] = [];
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, parent: HTMLElement, className = '') => { const node = document.createElement(tag); if (className) node.className = className; parent.append(node); return node; };
   // Red-pen marks read as they do in Source: marked words are underlined or bracketed, and each note is a
   // numbered tag. The markup itself stays in the page, hidden, so text offsets remain exact.
@@ -263,7 +264,7 @@ export function renderMarkdown(doc: string, ranges: readonly ReaderRange[], mark
     for (const paragraph of content.querySelectorAll('p')) if (paragraph.querySelector('.md-author-comment') && !shown.has(paragraph)) paragraph.hidden = true;
   }
   texts = [];
-  return {content, marked};
+  return {content, marked, blocks: tops};
 }
 
 /** A note's numbered tag. Pressing it shows the note's words beside it; pressing again puts them away. */
@@ -305,6 +306,7 @@ export function createMarkdownReader(hooks: {label: string; image?: ImageLoader;
   element.append(announcer, marksBar, body);
   let marks: readonly ReviewMark[] = [];
   let marked = new Map<string, HTMLElement>();
+  let blocks: readonly Block[] = [];
   let current = -1;
   const keys = {next: formatKeys('⌘⌥]'), open: formatKeys('⌘⌥O')};
   function showCurrent() {
@@ -318,6 +320,7 @@ export function createMarkdownReader(hooks: {label: string; image?: ImageLoader;
     const source = hooks.content();
     body.replaceChildren();
     marked = new Map();
+    blocks = [];
     const all = source.marks ?? [];
     marks = showMarks ? all : [];
     marksBar.hidden = true;
@@ -345,6 +348,7 @@ export function createMarkdownReader(hooks: {label: string; image?: ImageLoader;
     marksSwitch.textContent = `${showMarks ? 'Hide' : 'Show'} ${count === 1 ? '1 mark' : `${count} marks`}`;
     const rendered = renderMarkdown(source.text, source.ranges, marks, hooks.image, showMarks);
     marked = rendered.marked;
+    blocks = rendered.blocks;
     body.append(rendered.content);
     current = before ? marks.findIndex(mark => mark.id === before) : -1;
     showCurrent();
@@ -389,5 +393,11 @@ export function createMarkdownReader(hooks: {label: string; image?: ImageLoader;
       else announcer.textContent = `No suggestion selected. ${keys.next} moves to the next one.`;
     }
   });
-  return {element, update, focus() { element.focus({preventScroll: true}); }, clear() { body.replaceChildren(); marksBar.hidden = true; marks = []; marked = new Map(); current = -1; announcer.textContent = ''; }};
+  /** The formatted paragraph, heading or list that holds this place in the source. */
+  function blockAt(position: number) {
+    let found: Block | undefined;
+    for (const block of blocks) if (block.from <= position) found = block;
+    return found?.element ?? null;
+  }
+  return {element, update, blockAt, focus() { element.focus({preventScroll: true}); }, clear() { body.replaceChildren(); marksBar.hidden = true; marks = []; marked = new Map(); blocks = []; current = -1; announcer.textContent = ''; }};
 }

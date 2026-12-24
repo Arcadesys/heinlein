@@ -69,4 +69,22 @@ test.describe('responsive writing',{tag:'@regression'},()=>{
   await expect(page.locator('.markdown-reader-content p').first()).toBeVisible();
   expect(await breaks('.markdown-reader-content p')).toEqual(writing);
  });
+ test('switching to Reading keeps the first line in sight where it was',async({page})=>{
+  await page.setViewportSize({width:1440,height:700});await open(page);await drawer(page).getByText('Arrival',{exact:true}).click();
+  const editor=page.locator('.cm-content');await editor.click();await page.keyboard.press('ControlOrMeta+a');
+  // Hidden notes and closed-up gaps make Reading shorter than the source above the place being read.
+  await page.keyboard.insertText(Array.from({length:40},(_,n)=>`Paragraph ${n+1}. {==The ferry==}{>>a long note about the ferry that the page does not show in the text<<} came in late, and nobody had counted the crates.`).join('\n\n\n'));
+  const pane=page.locator('.active-document-pane');await pane.evaluate(node=>{node.scrollTop=1500;});
+  const first=(selector:string)=>page.evaluate(selector=>{
+   const top=document.querySelector('.active-document-pane')!.getBoundingClientRect().top;
+   for(const node of document.querySelectorAll(selector)){const box=node.getBoundingClientRect();if(box.height&&box.top>=top&&node.textContent!.trim())return{name:/Paragraph \d+/.exec(node.textContent!)![0],y:Math.round(box.top)};}
+   return null;
+  },selector);
+  await expect.poll(async()=>(await first('.cm-line'))?.name).not.toBe('Paragraph 1');
+  const writing=(await first('.cm-line'))!;
+  await page.mouse.move(400,400);await page.mouse.move(420,420);await page.getByRole('button',{name:'Reading',exact:true}).click();
+  const reading=await page.locator('.markdown-reader-content > p',{hasText:`${writing.name}.`}).first().evaluate(node=>node.getBoundingClientRect().top);
+  expect(Math.abs(reading-writing.y)).toBeLessThanOrEqual(2);
+  await page.getByRole('button',{name:'Source',exact:true}).click();expect(await pane.evaluate(node=>node.scrollTop)).toBe(1500);
+ });
 });
