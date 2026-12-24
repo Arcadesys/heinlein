@@ -1,0 +1,36 @@
+/* The corkboard: the sidebar's sheets laid out as large index cards over the whole window.
+   Titles are never cut short, and nothing is told apart by hue alone. */
+.corkboard { position:fixed; inset:0; box-sizing:border-box; inline-size:100vw; max-inline-size:none; block-size:100vh; block-size:100dvh; max-block-size:none; margin:0; padding:0; border:0; background:var(--bg); color:var(--fg); }
+.corkboard[open] { display:flex; flex-direction:column; }
+.corkboard-head { flex:none; display:flex; flex-wrap:wrap; align-items:center; gap:.25rem 1rem; padding:.75rem 1.5rem; border-block-end:2px solid var(--border-strong); background:var(--surface-solid,var(--surface)); }
+.corkboard-head > h2 { flex:1 1 12rem; margin:0; font-size:1.5rem; overflow-wrap:anywhere; }
+.corkboard-close { display:inline-flex; align-items:center; gap:.5rem; min-block-size:48px; padding-inline:1rem; font-size:1.125rem; font-weight:700; }
+.corkboard-notice { flex:1 1 100%; min-block-size:1.5em; margin:0; font-size:1.125rem; line-height:1.5; }
+.corkboard-notice.error { font-weight:700; }
+.corkboard-body { flex:1; min-block-size:0; overflow:auto; overscroll-behavior:contain; padding:.5rem 1rem 0; }
+
+/* The gap between cards is padding on each list item, so a card let go in a gap still lands beside a neighbour. */
+.corkboard .library-tree, .corkboard .library-tree ul { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(19rem,100%),1fr)); }
+.corkboard .tree-group { grid-column:1 / -1; }
+.corkboard .tree-group > .tree-row { margin:.75rem .5rem .25rem; padding-inline-start:min(calc(var(--depth,0) * 1rem),2rem); border-block-end:2px solid var(--border-strong); border-radius:0; }
+.corkboard .tree-row > .tree-toggle { flex:0 1 auto; font-size:1.375rem; font-weight:700; }
+.corkboard .tree-row > .tree-count { font-size:1.125rem; margin-inline-end:auto; }
+
+.corkboard .tree-scene { display:flex; min-inline-size:0; padding:.6rem; }
+.corkboard .tree-scene > .tree-row { flex:1; min-inline-size:0; align-content:flex-start; align-items:flex-start; min-block-size:13rem; margin:0; padding:.25rem 0; }
+.corkboard .tree-scene > .tree-row > .scene-open { white-space:normal; overflow-wrap:anywhere; text-overflow:clip; font-size:1.375rem; line-height:1.3; }
+.corkboard .tree-scene > .tree-row > .scene-open::before { inset-block-start:1.5rem; }
+.corkboard .tree-scene > .tree-row > .scene-excerpt { block-size:auto; max-block-size:7.5em; -webkit-line-clamp:5; margin:.25rem 0 .5rem; padding:.5rem .8rem 0; border-block-start:2px solid var(--border-strong); font-size:1.125rem; line-height:1.5; }
+.corkboard .tree-footer { position:sticky; inset-block-end:0; z-index:1; margin:1rem 0 0; padding:.75rem .5rem; background:var(--bg); }
+.corkboard .tree-add { --icon-size:1.25rem; flex:0 1 auto; display:inline-flex; align-items:center; gap:.5rem; min-block-size:48px; padding-inline:1.25rem; font-size:1.125rem; }
+/* Between cards in a row the landing mark stands upright. */
+.sheet-drop-bar.is-upright { inline-size:8px; block-size:auto; margin-block-start:0; margin-inline-start:-4px; }
+.studio .nav-panel .corkboard-open { display:flex; align-items:center; justify-content:center; gap:.5rem; inline-size:100%; min-block-size:48px; margin-block:0 .5rem; font-size:1.0625rem; font-weight:700; border-color:transparent; box-shadow:none; }
+.studio .nav-panel .corkboard-open:hover { background:var(--control-bg-hover); }
+.studio .nav-panel .corkboard-open[hidden] { display:none; }
+/* Dragging a sheet must not also select its words. */
+.tree-scene > .tree-row { user-select:none; -webkit-user-select:none; }
+@media (prefers-reduced-motion:no-preference) {
+  .corkboard[open] { animation:corkboard-open .16s ease-out; }
+}
+@keyframes corkboard-open { from { opacity:0; transform:scale(.97); } }

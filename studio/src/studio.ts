@@ -44,6 +44,7 @@ import {createDocumentNavigation, type LoadedDocument} from './documentNavigatio
 import { createReviewMarkPublisher, reviewMarkExtension, reviewMarksIn, setReviewMarks } from './reviewMarks';
 import { sceneBreaks } from './sceneNavigator';
 import { rowMenu } from './rowMenu';
+import {createCorkboard} from './corkboard';
 import { createNavigationDrawer } from './navigationDrawer';
 import { chapterSelection, frontmatterEnd, type AssembledChapter } from './assembledChapter';
 import { createManuscriptSearch, editorOffset, type SearchScope, type SearchMatch } from './manuscriptSearch';
@@ -568,12 +569,15 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   const projectExport=button('Export manuscript…',()=>{if(drafting.state)void markdownExport.open(drafting.state.project,{kind:'project'});},'project-export');projectExport.hidden=true;
   const projectPublish=button('Publish book…',()=>{if(drafting.state)bookPublish.open(drafting.state.project);},'project-publish primary');projectPublish.hidden=true;projectPublish.setAttribute('aria-haspopup','dialog');
   const projectHead = el('div', '', 'tree-project'); projectHead.append(projectTitle, projectPublish, projectExport, projectMenu);
-  manuscriptBody.append(projectHead, draftingEntry, manifests, outline);
+  const corkboardEntry=withIcon(button('Corkboard',()=>openCorkboard(),'corkboard-open'),'corkboard');corkboardEntry.hidden=true;corkboardEntry.setAttribute('aria-haspopup','dialog');
+  corkboardEntry.title=`Spread every scene out as cards (${formatKeys('⌘⇧K')})`;corkboardEntry.setAttribute('aria-keyshortcuts','Meta+Shift+K Control+Shift+K');
+  manuscriptBody.append(projectHead, draftingEntry, manifests, corkboardEntry, outline);
   manuscriptPane.append(manuscriptBody);
   async function openChapterGroup(id:string) {
     const state=drafting.state;if(!state||!repository)return;
     const scope=groupThreadScope(id,state);
-    if(!scope.scenePaths?.length){status.textContent='This chapter has no scenes yet.';return;}
+    if(!scope.scenePaths?.length){status.textContent='This chapter has no scenes yet.';corkboard.report(status.textContent);return;}
+    corkboard.close(false);
     const chapter:Chapter={number:state.groups.findIndex(g=>g.id===id)+1,title:scope.label,path:'',source:`__chapter__/${encodeURIComponent(id)}.md`,scenes:scope.scenePaths.map(path=>({path}))};
     if(await showDocument(chapter.source,false,()=>drafting.state?.revision===state.revision,chapter)){
       conversations.reset(scope);void threadSidebar.refresh();chatRail.refresh();
@@ -790,12 +794,18 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   writingChrome.setGoalVisible(!!loadAppearance().focusGoal);parked.append(writingChrome.hideButton);root.append(writingChrome.element,parked);
   const drafting = createDraftingPanel(core, {
     root, repository: () => standalone?.active?null:repository, run: runStructural, runOrganization: runLibraryOrganization, verify: verifyStructuralBuffer, selectedPath:()=>opened?.path??null,currentGroup:()=>{const match=currentChapter?/^__chapter__\/(.+)\.md$/.exec(currentChapter.chapter.source):null;return match?decodeURIComponent(match[1]):null;},
-    show: () => { renderPill(); draftingEntry.hidden = Boolean(drafting.state?.revision); outline.replaceChildren(drafting.element); if (drafting.state) void writing.setManuscript(core, repository!, drafting.state); },
+    show: () => { renderPill(); draftingEntry.hidden = Boolean(drafting.state?.revision); corkboard.place(); if (drafting.state) void writing.setManuscript(core, repository!, drafting.state); },
     selectGroup:id=>{void openChapterGroup(id);},
-    open: path => { void showDocument(path); }, changed: draftingChanged,
+    open: path => { corkboard.close(false); void showDocument(path); }, changed: draftingChanged,
     exportGroup: (core.exportManuscript||core.saveMarkdownExport) ? (id, title) => {void markdownExport.open(title, {kind:'group', id});} : undefined,
-    report: (message, error = false) => { status.textContent = message; status.classList.toggle('error', error); },
+    report: (message, error = false) => { status.textContent = message; status.classList.toggle('error', error); corkboard.report(message, error); },
   });
+  const corkboard = createCorkboard({root, panel: drafting.element, home: outline, project: () => repository?.name ?? 'Manuscript', returnFocus: () => activeWriter()?.view.contentDOM ?? null});
+  function canCorkboard() { return Boolean(repository && !standalone?.active && drafting.state?.revision && !drafting.state.recoveryRequired && drafting.state.scenes.length); }
+  function openCorkboard() {
+    if (canCorkboard()) corkboard.open();
+    else { status.textContent = 'Open a project with scenes first to see its corkboard.'; status.classList.remove('error'); }
+  }
   function markdownExportSnapshot() {
     if (!repository || standalone?.active || repositoryDetached || docSession.recoveryPending || selecting || operations.busy || docSession.guardPending) return null;
     const buffers = new Map<string, Document>();
@@ -1373,7 +1383,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     if(!repository||standalone?.active){drafting.clear();const message=el('p',standalone?.active?'This is a standalone draft. Choose a project manuscript, or place a copy later, to add chapters and scenes.':'Open a project and create or open its manuscript to add chapters and scenes.');message.id='manuscript-origin-reason';const actions=el('div','','drafting-actions');for(const label of ['Add scene','Add chapter']){const b=button(label,()=>{});b.disabled=true;b.setAttribute('aria-describedby',message.id);actions.append(b);}outline.replaceChildren(actions,message);return;}
     try {
       const state = await drafting.load();
-      if (state) { draftingEntry.hidden = Boolean(state.revision); currentBook = null; searchScopeRevision++; manuscriptSearch.invalidate(); outline.replaceChildren(drafting.element); void writing.setManuscript(core, repository, state); }
+      if (state) { draftingEntry.hidden = Boolean(state.revision); currentBook = null; searchScopeRevision++; manuscriptSearch.invalidate(); corkboard.place(); void writing.setManuscript(core, repository, state); }
       return state;
     } catch (error) { reportError(error); }
   }
@@ -1800,6 +1810,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       {key: 'goal', label: 'Set daily goal…', sub: writingSummary ? `Currently ${writingSummary.goal.toLocaleString()} words` : '', run: () => toggleGoal(true)},
       {key: 'navigation', label: 'Toggle navigation drawer', right: formatKeys('⌘\\'), run: () => navigation.toggle()},
       Boolean(repository) && {key: 'files', label: 'Show source files', run: () => { showNavView('files'); navigation.select(); }},
+      canCorkboard() && {key: 'corkboard', label: 'Corkboard', sub: 'Every scene as a card you can move', right: formatKeys('⌘⇧K'), run: () => openCorkboard()},
       {key: 'outline', label: 'Show project navigator', run: () => showProject()},
       Boolean(drafting.state?.scenes.length) && {key: 'prev-scene', label: 'Previous scene', run: () => stepScene(-1)},
       Boolean(drafting.state?.scenes.length) && {key: 'next-scene', label: 'Next scene', run: () => stepScene(1)},
@@ -1873,7 +1884,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   }
   function renderPill() {
     projectExport.hidden=!(repository&&!standalone?.active&&drafting.state?.revision&&(core.exportManuscript||core.saveMarkdownExport));
-    projectPublish.hidden=!canPublish();publishEntry.hidden=!canPublish();
+    projectPublish.hidden=!canPublish();publishEntry.hidden=!canPublish();corkboardEntry.hidden=!canCorkboard();
     if (newDraftButton) {
       newDraftButton.setAttribute('aria-keyshortcuts', 'Meta+N Control+N');
     }
@@ -1930,6 +1941,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     if (dialog.open) { if (newShortcut) event.preventDefault(); return; }
     if (key === 'n' && !event.shiftKey && newDraftButton) run(() => { if (!event.repeat) { void newStandaloneWriting(); } });
     else if (key === 'f' && event.shiftKey) run(openManuscriptSearch);
+    else if (key === 'k' && event.shiftKey) run(() => { if (!event.repeat) openCorkboard(); });
     else if (key === 'k') run(() => openPalette('scenes'));
     else if (key === 'p') run(() => openPalette(event.shiftKey ? 'commands' : 'files'));
     else if (key === '\\') run(() => { if (palette.isOpen()) palette.close(); navigation.toggle(); });
@@ -2060,7 +2072,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     showAllLabel.hidden = true;
     repositoryDetached = false;
     writing.clearManuscript();
-    drafting.clear(); proposals.clear(); changesWaiting = 0;
+    corkboard.close(false); drafting.clear(); proposals.clear(); changesWaiting = 0;
     proposalsEntry.hidden = !proposals.supported;
     draftingEntry.hidden = !drafting.supported;
     resetPreview();
@@ -2092,7 +2104,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     } else if (draftState?.revision || draftState?.recoveryRequired || (draftState && !selected.manifests.length)) {
       showAllLabel.hidden = !draftState.revision;
       draftingEntry.hidden = Boolean(draftState.revision);
-      outline.replaceChildren(drafting.element); void writing.setManuscript(core, selected, draftState);
+      corkboard.place(); void writing.setManuscript(core, selected, draftState);
       await showDirectory('');
       if (draftState.revision && !disposed && current === generation) showNavView('project');
     } else await Promise.all([showDirectory(''), selected.manifests[0] ? showManuscript(selected.manifests[0]) : Promise.resolve()]);

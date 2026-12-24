@@ -3,6 +3,8 @@ export interface LibraryDragSource {id: string; kind: 'scene' | 'group'}
 export interface LibraryDropTarget {
   parentId: string | null; beforeId: string | null;
   marker: HTMLElement; side: 'before' | 'after' | 'inside'; label: string;
+  /** Cards in a row: the landing mark stands upright at the side of the card. */
+  upright?: boolean;
   /** The destination alone, in a few words, for the sheet in the writer's hand. */
   place: string;
 }
@@ -45,8 +47,10 @@ export function libraryPointerDrag<T>(root: HTMLElement, options: Options<T>) {
   function carry() {
     if (!pending || !held) return;
     // Beside the pointer and clear of the landing bar, so the place it will land stays in sight.
-    const {sheet, bar} = held, x = Math.min(pending.x + 18, innerWidth - sheet.offsetWidth - 8), height = sheet.offsetHeight;
-    const mark = bar.hidden ? null : bar.getBoundingClientRect();
+    const {sheet, bar} = held, width = sheet.offsetWidth, height = sheet.offsetHeight;
+    const box = bar.hidden ? null : bar.getBoundingClientRect(), upright = bar.classList.contains('is-upright') ? box : null, mark = upright ? null : box;
+    let x = Math.max(pending.x, upright?.right ?? 0) + 18;
+    if (x + width + 8 > innerWidth) x = upright ? Math.min(pending.x, upright.left) - width - 18 : innerWidth - width - 8;
     const below = Math.max(pending.y, mark?.bottom ?? 0) + 18, above = Math.min(pending.y, mark?.top ?? Infinity) - height - 18;
     const y = below + height + 8 > innerHeight ? above : below;
     sheet.style.left = `${Math.max(8, x)}px`; sheet.style.top = `${Math.max(8, y)}px`;
@@ -59,7 +63,15 @@ export function libraryPointerDrag<T>(root: HTMLElement, options: Options<T>) {
     if (target.side === 'inside') { mark = target.marker; mark.classList.add('sheet-drop-inside'); }
     else if (held) {
       const b = target.marker.getBoundingClientRect(), {bar} = held; bar.hidden = false;
-      bar.style.left = `${b.left}px`; bar.style.width = `${b.width}px`; bar.style.top = `${target.side === 'before' ? b.top : b.bottom}px`;
+      bar.classList.toggle('is-upright', Boolean(target.upright));
+      if (target.upright) {
+        // In the middle of the gap, whose width is the list item's own padding.
+        const gap = b.left - (target.marker.parentElement?.getBoundingClientRect().left ?? b.left);
+        bar.style.left = `${target.side === 'before' ? b.left - gap : b.right + gap}px`; bar.style.width = '';
+        // A card can run under the edges of the scrolling area; its mark must not.
+        const view = root.parentElement?.getBoundingClientRect() ?? b, top = Math.max(b.top, view.top), bottom = Math.min(b.bottom, view.bottom, options.foot?.() ?? Infinity);
+        bar.style.top = `${top}px`; bar.style.height = `${Math.max(0, bottom - top)}px`;
+      } else { bar.style.left = `${b.left}px`; bar.style.width = `${b.width}px`; bar.style.top = `${target.side === 'before' ? b.top : b.bottom}px`; bar.style.height = ''; }
     }
     carry();
     if (target.label !== lastLabel) { lastLabel = target.label; options.announce(`${target.label}. Release to move; Escape cancels.`); }
