@@ -31,11 +31,7 @@ export function createNavigationDrawer(panel: HTMLElement, changed: (open: boole
       event.preventDefault(); event.stopPropagation(); setOpen(false, true);
     }
   });
-  const closeFromPage = (event: KeyboardEvent) => {
-    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || !open || !element.isConnected || element.contains(event.target as Node) || document.querySelector('dialog[open]')) return;
-    event.preventDefault(); setOpen(false, true);
-  };
-  document.addEventListener('keydown', closeFromPage);
+  // Escape on the page never closes navigation: it would move the keyboard off the words.
   function isVisible(){return open && !suspended && !focusHidden && !(narrowSuppressed && small?.matches);}
   function render() {
     // Read only while laid out: a hidden drawer reports zero. Keep the author's
@@ -80,5 +76,5 @@ export function createNavigationDrawer(panel: HTMLElement, changed: (open: boole
     render();
   };small?.addEventListener?.('change',resize);
   render();queueMicrotask(()=>{if(element.isConnected)render();});
-  return {element, focus(value:boolean){focusHidden=value;render();}, suspend(value: boolean) {if (suspended && !value && small?.matches) narrowSuppressed = true; suspended = value; render();}, close:()=>setOpen(false), destroy:()=>{document.removeEventListener('keydown', closeFromPage);small?.removeEventListener?.('change',resize);if(modal.open&&modal.close)modal.close();modal.remove();}, select: (focus = true) => setOpen(true, focus), toggle: () => setOpen(!isVisible(), true), visible: isVisible};
+  return {element, focus(value:boolean){focusHidden=value;render();}, suspend(value: boolean) {if (suspended && !value && small?.matches) narrowSuppressed = true; suspended = value; render();}, close:()=>setOpen(false), destroy:()=>{small?.removeEventListener?.('change',resize);if(modal.open&&modal.close)modal.close();modal.remove();}, select: (focus = true) => setOpen(true, focus), toggle: () => setOpen(!isVisible(), true), visible: isVisible};
 }

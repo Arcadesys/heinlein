@@ -26,7 +26,9 @@ export function createProjectNavigator(options: {
   const threads = createThreadsNav(options.threads);
   const navPanel = el('section', '', 'panel nav-panel');
   navPanel.setAttribute('aria-label', 'Project navigator');
-  navPanel.append(navSwitch.element, manuscriptPane, threads.element, files);
+  // Above the scene list: which project this is, and the quick jump to any scene.
+  const navTop = el('div', '', 'nav-top');
+  navPanel.append(navTop, navSwitch.element, manuscriptPane, threads.element, files);
 
   function refreshNavSwitch() { navSwitch.set(mode, threads.render()); }
   function showNavView(view: 'project' | 'files', focus = false) {
@@ -43,7 +45,7 @@ export function createProjectNavigator(options: {
     showNavView('project');
     options.select(focus);
   }
-  return {navPanel, showNavView, refreshNavSwitch, showProject};
+  return {navPanel, navTop, showNavView, refreshNavSwitch, showProject};
 }
 
 export function createWorkspaceLayout(core: LocalCore, options: {

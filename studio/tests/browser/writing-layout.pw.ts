@@ -53,21 +53,24 @@ test('menus preserve reference affinity; explicit view toggles activate the prim
  await page.evaluate(()=>{const f=(window as any).layoutFixture;f.holdNextSave();f.writerBeforeReference=f.view();});await page.locator('.cm-content').focus();await page.keyboard.type(' Draft');const dirty=await page.evaluate(()=>{const f=(window as any).layoutFixture,v=f.view();return{head:v.state.selection.main.head,text:v.state.doc.toString(),saved:f.fixture.documents['local-a'][f.paths[0]]};});await referenceB(page,/Unsaved|Saving/);expect(await page.evaluate(()=>{const f=(window as any).layoutFixture;return f.view()===f.writerBeforeReference;})).toBe(true);expect(await page.evaluate(()=>(window as any).layoutFixture.view().state.selection.main.head)).toBe(dirty.head);expect(await page.evaluate(()=>(window as any).layoutFixture.view().state.doc.toString())).toBe(dirty.text);expect(await page.evaluate(path=>(window as any).layoutFixture.fixture.documents['local-a'][path],first)).toBe(dirty.saved);await expect(page.getByRole('tab',{name:first,exact:true})).toHaveAttribute('aria-selected','true');await expect(page.locator('.status-pill .pill-save')).toHaveText('Saving');await page.evaluate(()=>(window as any).layoutFixture.releaseSave());await expect(page.locator('.status-pill .pill-save')).toHaveText('Saved');
 });
 
-for(const activation of ['click','ArrowDown'])for(const kind of ['chapter','scene'])test(`nested ${kind} menu via ${activation} stays accessible in More actions`,async({page},info)=>{
+// 1.21 took the chapter and scene pickers, the quick jump and the project picker out of More: Navigation already moves
+// between scenes, and a project sits above a book. This replaces four tests of the nested pickers inside More.
+test('More holds no chapter, scene or project pickers; Navigation moves between scenes',async({page})=>{
  await page.goto('/tests/browser/writing-layout.html?menus');await page.waitForFunction(()=>document.documentElement.dataset.layoutReady==='true');await page.evaluate(async()=>{document.documentElement.dataset.zoom='200';(window as any).layoutFixture.theme(true);await document.fonts.ready;});
- await openMore(page);const dialog=page.getByRole('dialog',{name:'More actions',exact:true});const trigger=dialog.locator(`.pill-${kind}`);await trigger.focus();if(activation==='click')await trigger.click();else await page.keyboard.press('ArrowDown');
- await expect(dialog).toBeVisible();await expect(trigger).toBeVisible();const menu=dialog.getByRole('menu',{name:kind==='chapter'?'Chapters':'Scenes',exact:true});await expect(menu).toBeVisible();await expect(menu.locator('[role=menuitem][aria-current=true]')).toBeFocused();
- const target=menu.getByRole('menuitem',{name:kind==='chapter'?/^Middle/:/^Meeting/});await target.focus();expect(await target.evaluate(e=>{const r=e.getBoundingClientRect();return r.height>=48&&r.width>0&&r.top>=0&&r.bottom<=innerHeight&&e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})).toBe(true);
- await page.screenshot({path:info.outputPath(`nested-${kind}-${activation}-hc200.png`)});await page.keyboard.press('Escape');await expect(menu).toHaveCount(0);await expect(trigger).toBeFocused();await expect(dialog).toBeVisible();await page.keyboard.press('ArrowDown');await dialog.getByRole('button',{name:'Return to writing',exact:true}).click();await expect(page.getByRole('menu')).toHaveCount(0);
- await openMore(page);await dialog.locator(`.pill-${kind}`).click();await dialog.getByRole('menuitem',{name:kind==='chapter'?/^Middle/:/^Meeting/}).click();await expect(dialog).toHaveCount(0);await expect(page.getByRole('tab',{name:kind==='chapter'?'Bridge':'Meeting',exact:true})).toHaveAttribute('aria-selected','true');expect(await page.evaluate(()=>(window as any).layoutFixture.fixture.externalCalls)).toEqual([]);
+ await openMore(page);const dialog=page.getByRole('dialog',{name:'More actions',exact:true});await expect(dialog).toBeVisible();
+ for(const gone of ['.pill-chapter','.pill-scene','.pill-key','.project-switcher'])await expect(dialog.locator(gone)).toHaveCount(0);
+ await dialog.getByRole('button',{name:'Return to writing',exact:true}).click();
+ const toggle=page.locator('.navigation-toggle');if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
+ const scene=page.locator('#navigation-drawer').getByRole('button',{name:'Meeting',exact:true});await scene.scrollIntoViewIfNeeded();
+ expect(await scene.evaluate(e=>{const r=e.getBoundingClientRect();return r.height>=44&&r.width>0&&e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})).toBe(true);
+ await scene.click();await expect(page.getByRole('tab',{name:'Meeting',exact:true})).toHaveAttribute('aria-selected','true');expect(await page.evaluate(()=>(window as any).layoutFixture.fixture.externalCalls)).toEqual([]);
 });
-
-test('project picker stays reachable in More at narrow widths and after resizing',async({page})=>{
+test('project picker stays reachable at the top of Navigation at narrow widths and after resizing',async({page})=>{
  await page.goto('/tests/browser/writing-layout.html');await page.waitForFunction(()=>document.documentElement.dataset.layoutReady==='true');
  for(const width of [320,480,1280,320]){
-  await page.setViewportSize({width,height:740});await page.waitForTimeout(100);
-  const nav=page.getByRole('dialog',{name:'Navigation'});if(await nav.isVisible())await page.keyboard.press('Escape');
-  const picker=page.locator('.project-switcher');await openMore(page);await picker.scrollIntoViewIfNeeded();await expect(picker).toBeVisible();
+  await page.setViewportSize({width,height:740});await page.waitForTimeout(100);await showControls(page);
+  const toggle=page.locator('.navigation-toggle');if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
+  const picker=page.locator('.nav-top .project-switcher');await picker.scrollIntoViewIfNeeded();await expect(picker).toBeVisible();
   expect(await picker.evaluate(el=>{const r=el.getBoundingClientRect();return r.x>=0&&r.right<=innerWidth&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})).toBe(true);
   await picker.click();await expect(page.getByRole('dialog',{name:'Projects',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Back to writing',exact:true}).click();

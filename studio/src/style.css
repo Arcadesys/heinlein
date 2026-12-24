@@ -398,6 +398,9 @@ dialog { color: var(--fg); }
 .tree-row > .manuscript-drop-label, .tree-footer > .manuscript-drop-label { display: none; }
 .tree-row.move-drop-active > .manuscript-drop-label, .tree-footer.move-drop-active > .manuscript-drop-label { display: block; flex-basis: 100%; }
 .tree-footer { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .75rem; padding-top: .75rem; border-top: 1px solid var(--border); }
+/* New scene stays in view however long the scene list is. */
+.nav-panel .tree-footer { position: sticky; bottom: -1rem; z-index: 1; padding-bottom: 1rem; background: var(--surface-solid, var(--surface)); }
+.nav-panel .tree-add { font-size: 1rem; min-height: 48px; }
 .tree-add { flex: 1; min-height: 2.75rem; font-size: .8125rem; padding: .3rem .6rem; text-align: center; }
 .tree-add::before { content: '+' / ''; color: var(--accent); margin-right: .3rem; }
 /* ⋯ menus hold everything that is not the tree itself. */
@@ -656,6 +659,15 @@ dialog { color: var(--fg); }
 .standalone-page { min-width: 0; width: 100%; }
 .standalone-page p, .standalone-dialog p, .standalone-dialog label { font-size: max(1rem, 20px); line-height: 1.6; overflow-wrap: anywhere; }
 .standalone-toolbar { display: flex; flex-wrap: wrap; gap: .65rem; margin-block: 1rem; }
+/* A draft goes quiet while typing, like a scene: only the words stay, and they do not move. */
+.studio.standalone-writing > .status-pill, .studio.standalone-writing .navigator, .standalone-page > h2, .standalone-page > p, .standalone-toolbar, .studio.standalone-writing > .corner-actions { transition: opacity .16s ease, visibility 0s; }
+:root[data-fade-chrome] .studio.standalone-writing.draft-typing > .status-pill:not(:has(.pill-save[data-state="error"])),
+:root[data-fade-chrome] .studio.standalone-writing.draft-typing .navigator,
+:root[data-fade-chrome] .studio.standalone-writing.draft-typing > .corner-actions,
+:root[data-fade-chrome] .studio.standalone-writing.draft-typing .standalone-page > h2,
+:root[data-fade-chrome] .studio.standalone-writing.draft-typing .standalone-page > p:not(.error),
+:root[data-fade-chrome] .studio.standalone-writing.draft-typing .standalone-toolbar { opacity: 0; visibility: hidden; transition: opacity .16s ease, visibility 0s .16s; }
+@media (prefers-reduced-motion: reduce) { .studio.standalone-writing > .status-pill, .studio.standalone-writing .navigator, .standalone-page > h2, .standalone-page > p, .standalone-toolbar { transition: none !important; } }
 .standalone-toolbar button, .standalone-dialog button, .standalone-dialog input, .standalone-dialog select { min-height: 44px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .standalone-editor { min-height: 50vh; min-width: 0; }
 .standalone-editor .cm-content { min-height: 45vh; }
@@ -991,8 +1003,18 @@ dialog { color: var(--fg); }
 .studio > .corner-actions[hidden] { display:none; }
 .studio:not(.standalone-writing):has(.document-workspace) > .status { grid-row:2; position:relative; inset:auto; transform:none; width:100%; max-width:none; height:4rem; margin:0; border-radius:0; padding:4px 12px; align-self:stretch; overflow:auto; font-size:1rem; }
 .studio:not(.standalone-writing):has(.document-workspace) > .workspace { grid-row:3; position:relative; inset:auto; display:grid; grid-template-columns:0 minmax(0,1fr); min-block-size:0; overflow:hidden; }
+/* The scene list lies over the left edge of the page instead of taking a column, so opening or
+   closing it never moves or rewraps the words. */
 .studio:not(.standalone-writing):has(.document-workspace) > .workspace.navigation-open { grid-template-columns:minmax(190px,min(32vw,19rem)) minmax(0,1fr); }
 .studio:not(.standalone-writing):has(.document-workspace) .navigator { grid-column:1; position:relative; inset:auto; width:100%; margin:0; min-block-size:0; padding:4px; overflow:hidden; }
+/* With room beside the text column, Navigation lies over the empty left margin instead of taking a column, so opening
+   or closing it never moves the words. Tabs and chat panes step aside for it. studio.ts sets .navigation-over. */
+@media(min-width:761px) {
+ .studio:not(.standalone-writing):has(.document-workspace) > .workspace.navigation-over.navigation-open { grid-template-columns:0 minmax(0,1fr); }
+ .studio:not(.standalone-writing):has(.document-workspace) > .workspace.navigation-over .navigator { grid-column:auto; position:absolute; inset:0 auto 0 0; width:clamp(190px,32vw,19rem); z-index:8; }
+ .studio:not(.standalone-writing) > .workspace.navigation-over.navigation-open .document-workspace .document-tabs,
+ .studio:not(.standalone-writing) > .workspace.navigation-over.navigation-open .chat-tab-pane { padding-inline-start:calc(clamp(190px,32vw,19rem) + 8px); }
+}
 .studio:not(.standalone-writing):has(.document-workspace) .navigator.navigation-closed { position:absolute; width:auto; z-index:8; top:4px; left:4px; overflow:visible; }
 .studio:not(.standalone-writing):has(.document-workspace) .navigator button { min-block-size:48px; }
 .studio:not(.standalone-writing):has(.document-workspace) .preview { grid-column:2; position:relative; inset:auto; min-block-size:0; min-inline-size:0; overflow:hidden; padding:0; scroll-padding:0; }
@@ -1027,7 +1049,6 @@ dialog { color: var(--fg); }
 .workspace-action-controls button.pill-key { font:400 1rem var(--font-ui, var(--ui-fallback)); font-family:var(--font-ui, var(--ui-fallback)) !important; text-align:start; }
 .workspace-action-controls kbd { margin-inline:.4rem; font-size:.875rem; }
 .workspace-action-controls button.ghost { border-color:var(--border); color:var(--fg); }
-.workspace-action-controls .pill-key::before { content:'Jump to scene, file or command: '; }
 .workspace-actions-dialog .menu { position:static; min-width:0; max-width:100%; max-height:none; box-sizing:border-box; }
 .document-full-path { overflow-wrap:anywhere !important; user-select:text; }
 @media(max-width:760px) {
@@ -1393,8 +1414,12 @@ body:has(.question-panel-integrated) .selection-ask-action, body:has(.question-p
 .cm-redpen-number { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 1.6rem; height: 1.6rem; border: 2px solid var(--redpen); border-radius: 50%; font: 700 .85rem/1 var(--font-ui, Inter, system-ui, sans-serif); }
 .cm-redpen-margin.collapsed { width: 2.6rem; padding-left: .5rem; }
 .cm-redpen-margin.collapsed .cm-redpen-note { left: .35rem; right: auto; padding: .15rem; }
-.cm-redpen-toggle { position: absolute; top: 0; left: .9rem; min-height: 2.25rem; padding: .25rem .7rem; border: 2px solid var(--redpen); border-radius: 4px; background: var(--bg); color: var(--redpen); font: 700 1rem/1 var(--font-ui, Inter, system-ui, sans-serif); cursor: pointer; white-space: nowrap; }
-.cm-redpen-margin.collapsed .cm-redpen-toggle { left: .35rem; width: 2.25rem; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 1.5rem; }
+.cm-redpen-head { position: absolute; top: 0; left: .9rem; right: 0; display: flex; flex-wrap: wrap; gap: .35rem; }
+.cm-redpen-margin.collapsed .cm-redpen-head { left: .35rem; right: auto; }
+.cm-redpen-step { min-height: 2.25rem; padding: .25rem .6rem; border: 2px solid var(--redpen); border-radius: 4px; background: var(--bg); color: var(--redpen); font: 700 1rem/1 var(--font-ui, Inter, system-ui, sans-serif); cursor: pointer; white-space: nowrap; }
+.cm-redpen-step:hover, .cm-redpen-step:focus-visible { background: var(--redpen); color: var(--bg); outline: none; }
+.cm-redpen-toggle { min-height: 2.25rem; padding: .25rem .7rem; border: 2px solid var(--redpen); border-radius: 4px; background: var(--bg); color: var(--redpen); font: 700 1rem/1 var(--font-ui, Inter, system-ui, sans-serif); cursor: pointer; white-space: nowrap; }
+.cm-redpen-margin.collapsed .cm-redpen-toggle { min-width: 2.25rem; display: inline-flex; align-items: center; justify-content: center; }
 .cm-redpen-toggle[aria-disabled="true"] { border-style: dashed; cursor: not-allowed; }
 .cm-redpen-toggle:hover, .cm-redpen-toggle:focus-visible { background: var(--redpen); color: var(--bg); outline: none; }
 .cm-redpen-words.muted { color: var(--fg-muted); font-style: italic; }
@@ -1423,6 +1448,10 @@ body:has(.question-panel-integrated) .selection-ask-action, body:has(.question-p
 .selection-hint-label { display: flex; align-items: center; gap: .5rem; white-space: nowrap; }
 .selection-hint:not(.explained) :is(kbd, .selection-hint-line) { display: none; }
 .selection-hint.explained { max-width: min(36rem, calc(100vw - 16px)); }
+/* In the margin the box is one column, so it stays narrow enough to sit clear of the words. */
+.selection-hint.in-margin { flex-direction: column; flex-wrap: nowrap; }
+.selection-hint.in-margin.explained { max-width: 20rem; }
+.selection-hint.in-margin button, .selection-hint.in-margin.explained button { flex: 0 0 auto; }
 .selection-hint.explained button { flex: 1 1 15rem; }
 .selection-hint .selection-hint-explain { justify-content: center; font: 600 1rem/1.3 var(--font-ui, var(--ui-fallback)); }
 .selection-hint[hidden], .selection-hint button[hidden] { display: none; }
@@ -1570,9 +1599,25 @@ button[aria-pressed="true"] { border-color: var(--accent); color: var(--fg); box
 .more-group-rest > summary { display:list-item; padding:.6rem .4rem; font-weight:600; cursor:pointer; }
 .more-group-main > .project-switcher { display:block; margin:0; padding:.4rem .8rem !important; font-size:1rem; }
 .more-group-main > .project-switcher::after { display:none; }
-.more-group-main > .project-switcher::before { content:'Switch project: '; white-space:pre; }
+.nav-top { display:flex; flex-direction:column; gap:.35rem; margin-block-end:.5rem; }
+.nav-top:empty { display:none; }
+.nav-top > button.pill-key { font-family:var(--font-ui, Inter, system-ui, sans-serif) !important; }
+.nav-top > button, .nav-top > button.pill-key { font:600 1rem/1.3 var(--font-ui, Inter, system-ui, sans-serif); letter-spacing:0; inline-size:100%; max-inline-size:none; min-block-size:48px; justify-content:flex-start; text-align:start; font-size:1rem; }
+.nav-top > .project-switcher::before { content:'Project: '; white-space:pre; font-weight:400; }
+.parked-controls { display:none !important; }
 .more-group-main > .pill-goal::before { content:'Daily goal: '; white-space:pre; }
 .workspace-actions-dialog .more-group-main > button:not(:disabled) { border-color:var(--control-edge) !important; }
 .more-group-main > .pill-goal { border-color:var(--control-edge); font-size:1rem; font-weight:600; }
 .more-group-main > .pill-goal .pill-bar { display:none; }
 .more-group-main > .pill-goal .pill-mono { font:inherit; color:var(--fg); }
+
+/* ---------- Nothing that must be read is under 16px (Dec 23 2026 review) ----------
+   Small grey text was the hardest thing on the screen to see. Text a writer has to read is at
+   least 1rem and full-strength; row menus are always visible, not only on hover. */
+.tree-count { font-size: 1rem; color: var(--fg); }
+.scene-open, .nav-panel .tree-toggle { font-size: 1rem; }
+.row-menu-items button { font-size: 1rem; }
+.row-menu-items .menu-label { font-size: 1rem; text-transform: none; letter-spacing: 0; color: var(--fg); font-weight: 700; }
+.row-menu > summary, .tree-row .row-menu > summary { opacity: 1; color: var(--fg); font-size: 1.25rem; font-weight: 700; }
+.status { color: var(--fg); }
+:root[data-fade-chrome] .studio.standalone-writing.draft-typing > .status:not(.error) { opacity: 0; visibility: hidden; }

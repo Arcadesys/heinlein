@@ -50,7 +50,8 @@ test('chapter revision reveals a scene left in Reading and keeps its exact selec
       const start = view.coordsAtPos(range.from), end = view.coordsAtPos(range.to);
       return {
         inside: menu.top >= pane.top && menu.bottom <= pane.bottom + 1 && menu.left >= 0 && menu.right <= innerWidth,
-        clear: menu.bottom <= start.top || menu.top >= end.bottom,
+        // Above or below the highlight, or (since 1.21) in the margin beside the text column.
+        clear: menu.bottom <= start.top || menu.top >= end.bottom || menu.left >= view.contentDOM.getBoundingClientRect().right,
         fits: element.scrollWidth <= element.clientWidth + 1,
       };
     })).toEqual({inside: true, clear: true, fits: true});

@@ -50,10 +50,10 @@ it('explains why New chat is unavailable instead of hiding it',()=>{
   expect(nav.element.textContent).toContain('Open a scene first.');
 });
 
-it('switch marks the selected side with aria-selected and a count of open threads',()=>{
+it('switch marks the selected side with aria-selected and speaks the count of open threads without showing it',()=>{
   const change=vi.fn();const nav=createNavSwitch(change);nav.set('threads',3);
   const [manuscript,threads]=[...nav.element.querySelectorAll<HTMLButtonElement>('[role=tab]')];
-  expect(threads.textContent).toBe('Threads (3)');expect(threads.getAttribute('aria-selected')).toBe('true');expect(manuscript.tabIndex).toBe(-1);
+  expect(threads.textContent).toBe('Threads');expect(threads.getAttribute('aria-label')).toBe('Threads, 3');expect(threads.getAttribute('aria-selected')).toBe('true');expect(manuscript.tabIndex).toBe(-1);
   manuscript.click();expect(change).toHaveBeenCalledWith('manuscript');
   expect(relativeTime(Date.now()-30_000)).toBe('just now');expect(relativeTime(Date.now()-26*3600_000)).toBe('yesterday');
 });

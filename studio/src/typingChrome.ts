@@ -44,7 +44,9 @@ export function createTypingChrome(options: {
     hidden = value;
     pointer = null;
     // Visibility (in CSS) also takes hidden controls out of the tab order and the accessibility tree.
+    // One switch: the bar, the tabs and the scene list hide and return together.
     root.classList.toggle('writing-only', value);
+    root.classList.toggle('typing', value);
   }
   const hasDialog = () => !!root.querySelector('dialog[open], [role="dialog"][aria-modal="true"]');
   function hide() {

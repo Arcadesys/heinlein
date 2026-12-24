@@ -21,7 +21,8 @@ export function createNavSwitch(change:(mode:NavMode)=>void){
     b.addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const other=mode==='manuscript'?threads:manuscript;change(other.dataset.mode as NavMode);other.focus();});return b;};
   const manuscript=make('manuscript','Manuscript'),threads=make('threads','Threads');element.append(manuscript,threads);
   return {element,set(mode:NavMode,count?:number){
-    threads.textContent=count?`Threads (${count})`:'Threads';
+    // The count is spoken, not shown: a number here read as something waiting.
+    threads.setAttribute('aria-label',count?`Threads, ${count}`:'Threads');
     for(const b of [manuscript,threads]){const on=b.dataset.mode===mode;b.setAttribute('aria-selected',String(on));b.tabIndex=on?0:-1;}
   }};
 }

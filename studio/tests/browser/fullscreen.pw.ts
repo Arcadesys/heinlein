@@ -2,7 +2,8 @@ import {openMore} from './heinlein';
 import {test,expect,type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
-async function hideControls(page:Page){const hide=page.getByRole('button',{name:'Hide controls',exact:true});if(!await hide.isVisible())await openMore(page);await hide.click();}
+/** Hide controls left More in 1.21; its shortcut and the Jump list still run it. */
+async function hideControls(page:Page){await page.keyboard.press('ControlOrMeta+Shift+KeyH');}
 
 test('full screen focus is a keyboard action with a clear exit and stable manuscript layout',async({page},info)=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('/tests/browser/projects.html?library');

@@ -126,6 +126,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   let reviewApplying = false;
   let currentChapter: AssembledChapter | null = null;
   let questionButton: HTMLButtonElement | null = null;
+  let waitingSuggestion: (() => void) | null = null;
   let inlineRevisionKey = '';
   let selectionAsk: ReturnType<typeof createSelectionAskAction> | null = null;
   let noteHint: ReturnType<typeof createSelectionHint> | null = null;
@@ -310,8 +311,8 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   const goalButton = el('button', '', 'pill-goal'); goalButton.type = 'button'; goalButton.append(goalBar, goalText);
   goalButton.setAttribute('aria-haspopup', 'dialog'); goalButton.setAttribute('aria-expanded', 'false');
   goalButton.addEventListener('click', () => toggleGoal());
-  const paletteButton = button(formatKeys('⌘K'), () => openPalette('scenes'), 'pill-key');
-  paletteButton.setAttribute('aria-label', 'Open command palette'); paletteButton.title = 'Jump to a scene, file or command (Cmd/Ctrl+K)';
+  const paletteButton = button(`Jump to… ${formatKeys('⌘K')}`, () => openPalette('scenes'), 'pill-key');
+  paletteButton.title = 'Jump to a scene, file or command (Cmd/Ctrl+K)';
   // Breadcrumb menus read live manuscript state when opened, so they never go stale.
   const currentScenePath = () => opened?.path ?? null;
   // The manifest's scene array is the reading order; chapters are labels on it.
@@ -621,7 +622,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   });
   const chatRail=createConversationRail(threadSidebar.element,()=>standalone?.active?standalone.writingElement:documentViews.readingElement()??(chapterEditor??editor)?.view.contentDOM??null,returnFromQuestions,modal=>navigation.suspend(modal));
   // The sidebar does double duty: Manuscript (the binder) or Threads (Heinlein chats and reviews, opened as tabs).
-  const {navPanel, showNavView, refreshNavSwitch, showProject} = createProjectNavigator({
+  const {navPanel, navTop, showNavView, refreshNavSwitch, showProject} = createProjectNavigator({
     manuscriptPane, files, backToProject, projectMenu, standalone: () => Boolean(standalone?.active),
     refreshThreads: () => { void threadSidebar.refresh(); },
     select: focus => navigation.select(focus),
@@ -701,6 +702,24 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
 
   const navigation = createNavigationDrawer(navPanel, open => {layout.classList.toggle('navigation-open', open);chatRail.refresh();});
   layout.append(navigation.element, preview);
+  // Navigation lies over the empty left margin when the text column leaves room for it, so opening or closing it never
+  // moves the words. When it would cover them (a tight window, large text) it takes its own column, as before.
+  const fitNavigation = () => {
+    const page = activeDocumentPane.querySelector<HTMLElement>('.page');
+    const measure = page ? parseFloat(getComputedStyle(page).maxWidth) : NaN;
+    if (!Number.isFinite(measure)) return;
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const drawer = Math.min(Math.max(190, innerWidth * .32), 19 * rem);
+    const over = (layout.clientWidth - measure) / 2 >= drawer + 8;
+    if (layout.classList.contains('navigation-over') === over) return;
+    // Changing how the list is placed rebuilds its box, which would drop the author's place in a long list.
+    const top = navPanel.scrollTop, left = navPanel.scrollLeft;
+    layout.classList.toggle('navigation-over', over);
+    navPanel.scrollTop = top; navPanel.scrollLeft = left;
+  };
+  window.addEventListener('resize', fitNavigation);
+  const navigationFit = typeof MutationObserver === 'undefined' ? null : new MutationObserver(fitNavigation);
+  navigationFit?.observe(document.documentElement, {attributes: true, attributeFilter: ['style', 'data-zoom']});
   chromeReady = true;
   resetPreview();
   if(core.fullscreen)fullScreenControl=createFullScreenControl(core.fullscreen,{entered:()=>writingChrome?.hide(),exited:()=>writingChrome?.show(),focusWriting:focusWriterView,report:error=>{status.textContent=`Could not change full screen: ${String(error)}`;status.classList.add('error');}});
@@ -709,24 +728,32 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   const pickCorner=(...names:string[])=>names.map(name=>cornerActions.find(node=>node.textContent===name||node.classList.contains(name))).filter((node):node is HTMLElement=>!!node);
   const appMain=[...(fullScreenControl?[fullScreenControl.button]:[]),appearance,helpButton,updateEntry];
   const bookMain=[countButton,goalButton,...pickCorner('Drafts'),githubEntry];
-  const bookRest=[...pickCorner('New draft'),openGitHubEntry,firstStoryEntry,publishEntry,editQueueEntry,pillChapter,pillScene,pillWords];
+  const bookRest=[...pickCorner('New draft'),openGitHubEntry,publishEntry,editQueueEntry];
   moreMenu.set('book',bookMain,bookRest);
-  moreMenu.set('app',appMain,[...cornerActions.filter(node=>![...appMain,...bookMain,...bookRest].includes(node)),paletteButton]);
+  moreMenu.set('app',appMain,[firstStoryEntry,...cornerActions.filter(node=>![...appMain,...bookMain,...bookRest,firstStoryEntry].includes(node))]);
+  // Controls that still work from shortcuts, the palette and the scene list, but no longer take a line in More.
+  const parked=el('div','','parked-controls');parked.hidden=true;parked.append(pillChapter,pillScene);
+  // Moving between scenes and projects belongs with the scene list.
+  navTop.append(pillProject,paletteButton);
   pill.replaceChildren(navigation.element.querySelector('.navigation-toggle')!,pillProject,pillTitle,pillSave,proposalsEntry,documentCommandBar,moreMenu.button,moreMenu.storage);corner.hidden=true;
   /** The open document's own commands: everyday ones in the order a writer reaches for them, the rest folded. */
   function setSceneActions(nodes:HTMLElement[]){
     if(!moreMenu)return;
     if(!nodes.length){moreMenu.set('scene',[],[]);return;}
-    const everyday=['Find','address-notes-action','↓ Next note','Split scene at cursor','review-chapter-action','Revise'];
+    // Notes are stepped through in their margin and fixed from Heinlein or the highlight box.
+    const elsewhere=nodes.filter(node=>node.classList.contains('note-step')||node.classList.contains('address-notes-action'));
+    parked.append(...elsewhere);
+    const everyday=['Find','Split scene at cursor','review-chapter-action','Revise'];
     const main=everyday.map(name=>nodes.find(node=>node.textContent===name||node.classList.contains(name))).filter((node):node is HTMLElement=>!!node);
-    moreMenu.set('scene',[...main,documentTabs.actions.read,documentTabs.actions.details],nodes.filter(node=>!main.includes(node)),currentChapter?'This chapter':'This scene');
+    moreMenu.set('scene',[...main,documentTabs.actions.read],[...nodes.filter(node=>!main.includes(node)&&!elsewhere.includes(node)),documentTabs.actions.details,pillWords],currentChapter?'This chapter':'This scene');
   }
   let changesWaiting=0;
   function refreshHeaderLayout(){
+    fitNavigation();
     if(!moreMenu||moreMenu.isOpen())return;
     const writing=preview.contains(documentWorkspace)&&!standalone?.active;
     // With a scene open, switching projects is an occasional command. Before that, it is the way in.
-    if(writing)moreMenu.first('book',pillProject);else pill.insertBefore(pillProject,pillTitle);
+    if(writing){if(pillProject.parentElement!==navTop)navTop.prepend(pillProject);}else pill.insertBefore(pillProject,pillTitle);
     pillTitle.hidden=!writing;
     pill.insertBefore(pillSave,proposalsEntry.parentElement===pill?proposalsEntry:documentCommandBar);
     // Decisions take a place in the bar only while there is something to decide.
@@ -750,7 +777,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   root.replaceChildren(glow, ...(projectLibrary.supported ? [pill, layout] : [layout, pill]), noticeSlot, goalCard, wordCounts.element, corner, firstStory.element, github.element, updates.element, updates.notice, projectLibrary.element,mcpAccess.element,chatRail.element);
 
   writingChrome=createWritingChrome(root,{focusWriting:()=>{if(standalone?.active){(root.querySelector<HTMLElement>('.standalone-page .markdown-reader:not([hidden])')??root.querySelector<HTMLElement>('.standalone-page .cm-content'))?.focus();}else focusWriterView();},changed:hidden=>{navigation.focus(hidden);chatRail.focus(hidden);},canHide:()=>!root.inert&&!docSession.recoveryPending&&!repositoryDetached});
-  writingChrome.setGoalVisible(!!loadAppearance().focusGoal);moreMenu.append('app',writingChrome.hideButton);root.append(writingChrome.element);
+  writingChrome.setGoalVisible(!!loadAppearance().focusGoal);parked.append(writingChrome.hideButton);root.append(writingChrome.element,parked);
   const drafting = createDraftingPanel(core, {
     root, repository: () => standalone?.active?null:repository, run: runStructural, runOrganization: runLibraryOrganization, verify: verifyStructuralBuffer, selectedPath:()=>opened?.path??null,currentGroup:()=>{const match=currentChapter?/^__chapter__\/(.+)\.md$/.exec(currentChapter.chapter.source):null;return match?decodeURIComponent(match[1]):null;},
     show: () => { renderPill(); draftingEntry.hidden = Boolean(drafting.state?.revision); outline.replaceChildren(drafting.element); if (drafting.state) void writing.setManuscript(core, repository!, drafting.state); },
@@ -898,11 +925,14 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
         const signature = JSON.stringify(markers.map(({id, from, to, label, active}) => [id, from, to, label, active]));
         if (signature !== questionMarkerSignature) {questionMarkerSignature = signature; target.setPassages(markers);}
         const asking = draftingQuestions.activity() === 'Asking…'; const suggestions = items.filter(item => /suggestion/.test(item.label)).length;
-        const activity = draftingQuestions.activity(); const count = suggestions || items.length;
+        // The number counts changes waiting for a decision, and nothing else, so pressing it can lead to one.
+        const activity = draftingQuestions.activity(); const count = suggestions;
+        const first = available.find(item => /suggestion/.test(item.label));
+        waitingSuggestion = first ? () => draftingQuestions?.activatePassage(first.id) : null;
         // The state replaces the name in a box of fixed width, so an answer arriving never re-wraps the bar or moves the page.
         if (questionButton) {
           questionButton.textContent = asking ? activity : count ? `Heinlein · ${count}` : activity || 'Heinlein';
-          questionButton.setAttribute('aria-label', asking || (!count && activity) ? `Heinlein: ${activity}` : questionButton.textContent);
+          questionButton.setAttribute('aria-label', asking || (!count && activity) ? `Heinlein: ${activity}` : count ? `Heinlein. ${count} change${count === 1 ? '' : 's'} waiting. Shows the next one.` : 'Heinlein');
         }
       },
     },
@@ -1771,6 +1801,15 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   /** The one door: what do you want help with? Shortcuts skip it. */
   function openHelp() {
     if (refuseReferenceAction()) return;
+    // A number on the button means a change is waiting: go to it. Pressing again, from there, asks for something new.
+    const card = activeWriter()?.view.dom.querySelector<HTMLElement>('.cm-inline-revision-card');
+    const again = card && card.dataset.shown === 'true'; if (card) card.dataset.shown = again ? '' : 'true';
+    if (card && !again) {
+      card.scrollIntoView?.({block: 'center'}); card.querySelector<HTMLElement>('button')?.focus({preventScroll: true});
+      status.textContent = 'Heinlein’s change is here. Accept it, or keep your words. Press Heinlein again to ask for something else.'; status.classList.remove('error');
+      return;
+    }
+    if (!card && waitingSuggestion && !root.querySelector('.conversation-rail-dialog[open]')) { waitingSuggestion(); return; }
     // Reading view has no editing selection, so there the choices are about the whole scene.
     const writer = activeWriter(); const text = writer?.view.state.doc.toString() ?? '';
     const range = writer?.view.state.selection.main; const picked = !readingActive() && range && !range.empty && writer?.view.state.selection.ranges.length === 1 ? text.slice(range.from, range.to) : '';
@@ -1889,21 +1928,12 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     else if (key === 'o' && !event.shiftKey) run(() => { if (!open.disabled) open.click(); });
   };
   document.addEventListener('keydown', zoomKeyHandler, true);
-  // The scene list slides away with the bar while typing, and returns with it.
-  const wake = () => { if (root.classList.contains('typing')) root.classList.remove('typing'); };
-  let restingPointer = '';
-  const wakeFromPointer = (event: MouseEvent) => {
-    const at = `${event.screenX},${event.screenY}`;
-    if (at !== restingPointer) { restingPointer = at; wake(); }
-  };
-  document.addEventListener('mousemove', wakeFromPointer);
   // Keyboard writers get the menus back with Escape, Tab or a command shortcut. Editing chords
   // (save, undo, redo, clipboard, select all, word/line movement) keep the page clear.
   const writingChords = new Set(['s', 'z', 'y', 'a', 'c', 'v', 'x', 'backspace', 'delete', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'meta', 'control', 'shift', 'alt']);
   const wakeFromKeys = (event: KeyboardEvent) => {
     const command = (event.metaKey || event.ctrlKey) && !writingChords.has(event.key.toLowerCase());
     if (command) typingChrome.reveal();
-    if (command || event.key === 'Escape' || event.key === 'Tab') wake();
   };
   document.addEventListener('keydown', wakeFromKeys, true);
   // Routine status messages fade after a few seconds (text stays for assistive tech); errors stay put.
@@ -2164,7 +2194,6 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
           drafting.updateBuffer(doc.path, raw);
           noteEditing();
           writing.changed(previous, raw, origin);
-          if (origin === 'user') root.classList.add('typing');
           edits++;
           docSession.resumeAfterEdit();
           setDirty(raw !== opened?.text);
@@ -2376,6 +2405,6 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   }
   const unbindPreferences=bindPreferenceStatus(root,settingsNote);
   return { showDirectory, showDocument, showManuscript, selectRepository, saveCurrent,
-    destroy: () => { wordCounts?.destroy();typingChrome.destroy();unbindPreferences();clearInterval(waitingTimer);window.removeEventListener('focus',refreshWaiting);moreMenu?.destroy();fullScreenControl?.destroy();writingChrome?.destroy();documentViews.clear();navigation.destroy();markdownExport.destroy();bookPublish.destroy();reference.clear();documentTabs.destroy();projectLifecycle.cancelPosition();projectLibrary.destroy();chatRail.destroy();threadSidebar.destroy();mcpAccess.destroy();pillMenus.forEach(menu => menu.destroy());busyObserver.disconnect();repositoryHome.destroy(); standalone?.destroy(); updates.destroy(); github.destroy(); firstStory.destroy(); themeBuilder.destroy(); reviewPanel?.destroy(); chapterEditor?.destroy(); manuscriptSearch.close(); questions?.destroy(); selectionAsk?.destroy(); noteHint?.destroy(); draftingQuestions?.destroy(); proposals.destroy(); drafting.destroy(); dropUnlisten?.(); dropErrorUnlisten?.(); writing.destroy(); disposed = true; docSession.reset(); composing = false; editor?.destroy(); closeUnlisten?.(); quitRefusedUnlisten?.(); checkUpdatesUnlisten?.();menuCommandUnlisten?.(); root.inert=false; window.removeEventListener('beforeunload', unload); if (zoomKeyHandler) document.removeEventListener('keydown', zoomKeyHandler, true); document.removeEventListener('mousemove', wakeFromPointer); document.removeEventListener('keydown', wakeFromKeys, true); statusQuiet.disconnect(); noticeResize?.disconnect(); if (statusTimer) clearTimeout(statusTimer); palette.close(); helpLayer?.remove(); root.classList.remove('studio', 'typing'); }
+    destroy: () => { window.removeEventListener('resize',fitNavigation);navigationFit?.disconnect();wordCounts?.destroy();typingChrome.destroy();unbindPreferences();clearInterval(waitingTimer);window.removeEventListener('focus',refreshWaiting);moreMenu?.destroy();fullScreenControl?.destroy();writingChrome?.destroy();documentViews.clear();navigation.destroy();markdownExport.destroy();bookPublish.destroy();reference.clear();documentTabs.destroy();projectLifecycle.cancelPosition();projectLibrary.destroy();chatRail.destroy();threadSidebar.destroy();mcpAccess.destroy();pillMenus.forEach(menu => menu.destroy());busyObserver.disconnect();repositoryHome.destroy(); standalone?.destroy(); updates.destroy(); github.destroy(); firstStory.destroy(); themeBuilder.destroy(); reviewPanel?.destroy(); chapterEditor?.destroy(); manuscriptSearch.close(); questions?.destroy(); selectionAsk?.destroy(); noteHint?.destroy(); draftingQuestions?.destroy(); proposals.destroy(); drafting.destroy(); dropUnlisten?.(); dropErrorUnlisten?.(); writing.destroy(); disposed = true; docSession.reset(); composing = false; editor?.destroy(); closeUnlisten?.(); quitRefusedUnlisten?.(); checkUpdatesUnlisten?.();menuCommandUnlisten?.(); root.inert=false; window.removeEventListener('beforeunload', unload); if (zoomKeyHandler) document.removeEventListener('keydown', zoomKeyHandler, true);  document.removeEventListener('keydown', wakeFromKeys, true); statusQuiet.disconnect(); noticeResize?.disconnect(); if (statusTimer) clearTimeout(statusTimer); palette.close(); helpLayer?.remove(); root.classList.remove('studio', 'typing'); }
   };
 }
