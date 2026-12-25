@@ -1,7 +1,8 @@
 use super::*;
+#[cfg(unix)]
+use std::os::unix::fs::{symlink, PermissionsExt};
 use std::{
     fs,
-    os::unix::fs::{symlink, PermissionsExt},
     sync::{Arc, Barrier},
     thread,
 };
@@ -20,7 +21,8 @@ impl Fixture {
     fn new() -> Self {
         // macOS temp_dir can traverse /var -> /private/var. The Core
         // deliberately rejects symlink ancestors, so use the real temp root.
-        let dir = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let dir =
+            tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         let root = dir.path().join("repository");
         fs::create_dir(&root).unwrap();
         fs::write(root.join("scene.md"), BEFORE).unwrap();
@@ -562,6 +564,7 @@ fn malicious_proposal_approval_fields_and_mismatched_hashes_are_rejected() {
         assert_eq!(f.text(), BEFORE);
     }
 }
+#[cfg(unix)]
 #[test]
 fn receipt_files_are_private_immutable_and_repo_storage_is_rejected() {
     let f = Fixture::new();
@@ -580,6 +583,7 @@ fn receipt_files_are_private_immutable_and_repo_storage_is_rejected() {
     symlink(f._dir.path().join("receipts"), &link).unwrap();
     assert!(ReceiptStore::open(link).is_err());
 }
+#[cfg(unix)]
 #[test]
 fn partial_receipt_and_forged_result_fail_closed_without_source_writes() {
     let f = Fixture::new();
@@ -874,6 +878,7 @@ fn applied_proposal_cannot_be_rejected() {
     assert_eq!(f.text(), AFTER);
 }
 
+#[cfg(unix)]
 #[test]
 fn malformed_rejection_blocks_apply_instead_of_being_ignored() {
     let f = Fixture::new();
@@ -1089,7 +1094,7 @@ fn seeded_review_authority_state_machine_never_writes_without_matching_confirmat
 #[test]
 fn standalone_review_proposal_apply_revert_and_release_use_only_draft_store() {
     use repository_core::standalone::DraftStore;
-    let t = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+    let t = tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
     let drafts = Arc::new(DraftStore::open(t.path().join("drafts")).unwrap());
     let (lease, draft) = drafts.create(BEFORE).unwrap();
     let lease = Arc::new(lease);

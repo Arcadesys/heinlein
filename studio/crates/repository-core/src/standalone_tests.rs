@@ -1,7 +1,7 @@
 use super::*;
 use std::{fs, process::Command};
 fn fixture() -> (tempfile::TempDir, DraftStore) {
-    let t = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+    let t = tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
     let store = DraftStore::open(t.path().join("drafts")).unwrap();
     (t, store)
 }
@@ -131,6 +131,7 @@ fn lease_process_helper() {
         .unwrap();
     assert_eq!(kept.text, "From child — 🐺\r\n");
 }
+#[cfg(unix)]
 #[test]
 fn symlink_or_changed_lock_cannot_write_outside_or_gain_a_second_writer() {
     use std::os::unix::fs::symlink;
@@ -228,6 +229,7 @@ fn drafts_exceed_project_limit_without_truncation_and_corruption_does_not_hide_s
         large.text.len()
     );
 }
+#[cfg(unix)]
 #[test]
 fn interrupted_temporaries_are_reclaimed_only_under_their_own_lease_and_missing_current_stays_findable(
 ) {

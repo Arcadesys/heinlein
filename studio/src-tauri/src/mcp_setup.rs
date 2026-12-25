@@ -1,7 +1,6 @@
 //! Fixed-argument MCP client registration for Codex, Claude Code and Claude
 //! Desktop. No shell, auth changes or manuscript writes.
 use serde::{Deserialize, Serialize};
-use std::os::unix::process::CommandExt;
 use std::{
     ffi::OsString,
     io::{Read, Seek, SeekFrom, Write},
@@ -47,19 +46,52 @@ const SERVER: &str = "heinlein";
 /// state, so the file can be large; reads stay bounded.
 const CONFIG_LIMIT: u64 = 32 * 1024 * 1024;
 fn stop(child: &mut std::process::Child) {
+    #[cfg(unix)]
     if let Some(pid) = rustix::process::Pid::from_raw(child.id() as i32) {
         let _ = rustix::process::kill_process_group(pid, rustix::process::Signal::KILL);
     }
     let _ = child.kill();
     let _ = child.wait();
 }
+/// Keep a helper program from flashing a console window over the writing window.
+#[cfg(windows)]
+pub(crate) fn hide_console(command: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    command.creation_flags(CREATE_NO_WINDOW);
+}
+/// Windows paths cannot contain a double quote, so quoting them needs no escapes.
+#[cfg(windows)]
+fn quote(value: &str) -> String {
+    format!("\"{value}\"")
+}
+#[cfg(not(windows))]
 fn quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
 }
+#[cfg(windows)]
 fn executable(path: &Path) -> bool {
+    path.is_file()
+}
+#[cfg(not(windows))]
+fn executable(path: &Path) -> bool {
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
     std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
+/// The native installer, npm and Cargo each have one usual place on Windows.
+#[cfg(windows)]
+fn find(home: Option<&Path>, name: &str, _extra: &[&str]) -> Option<PathBuf> {
+    let home = home?;
+    [
+        home.join(".local/bin").join(format!("{name}.exe")),
+        home.join("AppData/Roaming/npm").join(format!("{name}.cmd")),
+        home.join(".cargo/bin").join(format!("{name}.exe")),
+    ]
+    .into_iter()
+    .find(|path| executable(path))
+}
+#[cfg(not(windows))]
 fn find(home: Option<&Path>, name: &str, extra: &[&str]) -> Option<PathBuf> {
     let mut candidates = vec![
         PathBuf::from("/opt/homebrew/bin").join(name),
@@ -96,7 +128,7 @@ fn read_json(path: &Path) -> Result<Option<serde_json::Value>, ()> {
 }
 impl Launch {
     pub fn current(selection: PathBuf) -> Result<Self, String> {
-        let home = std::env::var_os("HOME")
+        let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
             .map(PathBuf::from)
             .filter(|root| root.is_absolute());
         let codex = find(home.as_deref(), "codex", &[]);
@@ -145,9 +177,13 @@ impl Launch {
         self.home.as_ref().map(|root| root.join(".claude.json"))
     }
     fn desktop_dir(&self) -> Option<PathBuf> {
-        self.home
-            .as_ref()
-            .map(|root| root.join("Library/Application Support/Claude"))
+        self.home.as_ref().map(|root| {
+            root.join(if cfg!(windows) {
+                "AppData/Roaming/Claude"
+            } else {
+                "Library/Application Support/Claude"
+            })
+        })
     }
     fn desktop_config(&self) -> Option<PathBuf> {
         self.desktop_dir()
@@ -326,9 +362,13 @@ impl Launch {
     // unlinked private temporary file, never log or return it, and discard it.
     fn run(&self, program: Option<&Path>, args: &[OsString]) -> Result<Vec<u8>, ()> {
         let mut output = tempfile::tempfile().map_err(|_| ())?;
-        let mut child = Command::new(program.ok_or(())?)
+        let mut command = Command::new(program.ok_or(())?);
+        #[cfg(unix)]
+        std::os::unix::process::CommandExt::process_group(&mut command, 0);
+        #[cfg(windows)]
+        hide_console(&mut command);
+        let mut child = command
             .args(args)
-            .process_group(0)
             .stdin(Stdio::null())
             .stdout(Stdio::from(output.try_clone().map_err(|_| ())?))
             .stderr(Stdio::null())
@@ -374,6 +414,7 @@ impl Launch {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
     fn launch() -> Launch {
         Launch {
@@ -384,6 +425,7 @@ mod tests {
             claude: None,
         }
     }
+    #[cfg(unix)]
     fn script(path: &Path, body: &str) {
         std::fs::write(path, body).unwrap();
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -427,6 +469,7 @@ mod tests {
             json!(["codex", "claudeCode", "claudeDesktop"])
         );
     }
+    #[cfg(unix)]
     #[test]
     fn fake_codex_setup_is_verified_without_using_real_configuration() {
         let tmp = tempfile::tempdir().unwrap();
@@ -450,6 +493,7 @@ mod tests {
         script(&fake, "#!/bin/sh\nexit 1\n");
         assert!(l.connect(Client::Codex).is_err());
     }
+    #[cfg(unix)]
     #[test]
     fn fake_claude_code_setup_replaces_a_stale_entry_and_verifies_user_config() {
         let tmp = tempfile::tempdir().unwrap();
@@ -492,6 +536,7 @@ mod tests {
         l.connect(Client::ClaudeCode).unwrap();
         assert_eq!(std::fs::read_to_string(&log).unwrap(), calls);
     }
+    #[cfg(unix)]
     #[test]
     fn claude_code_setup_that_writes_nothing_is_not_reported_as_configured() {
         let tmp = tempfile::tempdir().unwrap();
@@ -560,6 +605,7 @@ mod tests {
             assert_eq!(std::fs::read_to_string(&path).unwrap(), invalid);
         }
     }
+    #[cfg(unix)]
     #[test]
     fn client_output_is_bounded_and_never_becomes_ui_status_text() {
         let t = tempfile::tempdir().unwrap();

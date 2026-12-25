@@ -1,6 +1,8 @@
 use super::*;
 use crate::fuzz_support::{campaign, Case};
-use std::{collections::BTreeMap, fs, os::unix::fs::PermissionsExt};
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
+use std::{collections::BTreeMap, fs};
 use tempfile::TempDir;
 
 type Files = BTreeMap<String, (Vec<u8>, u32)>;
@@ -15,7 +17,7 @@ fn files(root: &Path) -> Files {
                     path.strip_prefix(root).unwrap().to_str().unwrap().into(),
                     (
                         fs::read(&path).unwrap(),
-                        fs::metadata(path).unwrap().mode() & 0o777,
+                        platform_fs::stat(path).unwrap().mode() & 0o777,
                     ),
                 );
             }
@@ -32,7 +34,8 @@ struct Fixture {
 }
 impl Fixture {
     fn new() -> Self {
-        let temp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let temp =
+            tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         fs::create_dir(temp.path().join("repo")).unwrap();
         let repo = Repository::open(temp.path().join("repo")).unwrap();
         let recovery = RecoveryStore::open(temp.path().join("private")).unwrap();
@@ -58,11 +61,14 @@ impl Fixture {
             recovery,
         }
     }
+    #[cfg_attr(windows, allow(unused_variables))]
     fn put(&self, path: &str, text: &str, mode: u32) {
         let path = self.repo.root().join(path);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, text).unwrap();
-        fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+        // Windows has no Unix permission bits; every file there reads as 0o600.
+        #[cfg(unix)]
+        fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
     }
     fn preview(&self, change: DraftingChange) -> Result<DraftingPlan> {
         self.repo.preview_drafting(
@@ -299,7 +305,8 @@ fn seeded_structure_state_machine() {
                     assert_eq!(files(f.repo.root()), before);
                     f.apply(DraftingChange::Reconcile {});
                     capture_new(&f, &mut model, &path);
-                    contents.insert(path, (text.into_bytes(), 0o640));
+                    let mode = if cfg!(windows) { 0o600 } else { 0o640 };
+                    contents.insert(path, (text.into_bytes(), mode));
                 }
                 10 => {
                     let plan = f.preview(moving(&scene, &target)).unwrap();

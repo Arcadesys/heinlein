@@ -1679,9 +1679,9 @@ version = "0.1.0"
 dependencies = [
  "git2",
  "keyring",
+ "platform-fs",
  "repository-core",
  "reqwest",
- "rustix",
  "security-framework 3.7.0",
  "serde",
  "serde_json",
@@ -1863,8 +1863,8 @@ dependencies = [
  "base64 0.22.1",
  "jsonwebtoken",
  "keyring",
+ "platform-fs",
  "reqwest",
- "rustix",
  "serde",
  "serde_json",
  "sha2",
@@ -1893,6 +1893,7 @@ version = "1.5.0"
 dependencies = [
  "drafting-questions",
  "futures",
+ "platform-fs",
  "proposal-store",
  "repository-core",
  "rmcp",
@@ -1931,6 +1932,7 @@ dependencies = [
  "heinlein-local-mcp",
  "image",
  "objc2-foundation",
+ "platform-fs",
  "proposal-store",
  "raw-window-handle",
  "repository-core",
@@ -1944,6 +1946,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
  "tempfile",
  "tokio",
  "url",
@@ -2567,11 +2570,13 @@ version = "3.6.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eebcc3aff044e5944a8fbaf69eb277d11986064cba30c468730e8b9909fb551c"
 dependencies = [
+ "byteorder",
  "dbus-secret-service",
  "log",
  "secret-service",
  "security-framework 2.11.1",
  "security-framework 3.7.0",
+ "windows-sys 0.60.2",
  "zeroize",
 ]
 
@@ -3436,6 +3441,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
+name = "platform-fs"
+version = "0.1.0"
+dependencies = [
+ "rustix",
+ "tempfile",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "plist"
 version = "1.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3608,8 +3622,8 @@ dependencies = [
 name = "proposal-store"
 version = "0.1.0"
 dependencies = [
+ "platform-fs",
  "repository-core",
- "rustix",
  "serde",
  "serde_json",
  "sha2",
@@ -3858,8 +3872,8 @@ dependencies = [
  "ignore",
  "image",
  "percent-encoding",
+ "platform-fs",
  "pulldown-cmark",
- "rustix",
  "serde",
  "serde_json",
  "sha2",
@@ -5038,6 +5052,22 @@ dependencies = [
  "thiserror 2.0.21",
  "url",
  "windows",
+ "zbus 5.19.0",
+]
+
+[[package]]
+name = "tauri-plugin-single-instance"
+version = "2.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "726b6da0dd5bd1344f84f4108a622c07d01923baacb5c803a605189672c5352f"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "windows-sys 0.61.2",
  "zbus 5.19.0",
 ]
 

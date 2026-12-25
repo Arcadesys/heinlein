@@ -859,7 +859,7 @@ mod tests {
         String,
         repository_core::standalone::Draft,
     ) {
-        let t = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let t = tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         let store = DraftStore::open(t.path().join("isolated-drafts")).unwrap();
         let (lease, d) = store.create("Synthetic — text\r\n").unwrap();
         let handle = id();
@@ -1003,6 +1003,7 @@ mod tests {
         );
         host.leases.clear();
     }
+    #[cfg(unix)]
     #[test]
     fn reopening_a_copy_never_follows_a_replaced_symlink() {
         let (t, _host, _h, d) = fixture();

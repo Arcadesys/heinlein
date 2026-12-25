@@ -769,7 +769,7 @@ fn atomic(path: &Path, value: &serde_json::Value) -> Result<(), String> {
         .and_then(|_| file.sync_all())
         .map_err(|_| "Update status unavailable")?;
     std::fs::rename(&temp, path)
-        .and_then(|_| File::open(parent)?.sync_all())
+        .and_then(|_| platform_fs::sync_directory(parent))
         .map_err(|_| "Update status unavailable".into())
 }
 #[cfg(any(target_os = "macos", test))]

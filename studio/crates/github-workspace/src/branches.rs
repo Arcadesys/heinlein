@@ -547,7 +547,7 @@ fn finish(
             return Err(Error::Recovery);
         }
         fs::rename(&root, &backup)?;
-        fs::File::open(registry.sources_root())?.sync_all()?;
+        platform_fs::sync_directory(registry.sources_root())?;
         hook(1)?;
     }
     if stage.exists() {
@@ -555,7 +555,7 @@ fn finish(
             return Err(Error::Recovery);
         }
         fs::rename(&stage, &root)?;
-        fs::File::open(registry.sources_root())?.sync_all()?;
+        platform_fs::sync_directory(registry.sources_root())?;
         hook(2)?;
     }
     let target = transport::tree_files(repo, r.after.head_oid.parse()?)?;
@@ -586,7 +586,7 @@ fn finish(
     let prior = transport::tree_files(repo, r.before.head_oid.parse()?)?;
     clean_root(&backup, &prior).map_err(|_| Error::Recovery)?;
     fs::remove_dir_all(&backup)?;
-    fs::File::open(registry.sources_root())?.sync_all()?;
+    platform_fs::sync_directory(registry.sources_root())?;
     hook(5)?;
     dir.write(JOURNAL, &Option::<Record>::None)?;
     Ok(r.after.clone())

@@ -359,6 +359,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
 
 [[package]]
+name = "platform-fs"
+version = "0.1.0"
+dependencies = [
+ "rustix",
+ "windows-sys",
+]
+
+[[package]]
 name = "png"
 version = "0.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -384,9 +392,9 @@ dependencies = [
 name = "proposal-authority-test-harness"
 version = "0.1.0"
 dependencies = [
+ "platform-fs",
  "proposal-store",
  "repository-core",
- "rustix",
  "serde",
  "serde_json",
  "tempfile",
@@ -397,8 +405,8 @@ dependencies = [
 name = "proposal-store"
 version = "0.1.0"
 dependencies = [
+ "platform-fs",
  "repository-core",
- "rustix",
  "serde",
  "serde_json",
  "sha2",
@@ -461,8 +469,8 @@ dependencies = [
  "ignore",
  "image",
  "percent-encoding",
+ "platform-fs",
  "pulldown-cmark",
- "rustix",
  "serde",
  "serde_json",
  "sha2",

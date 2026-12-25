@@ -41,7 +41,7 @@ fn noise(size: usize, mut state: u64) -> Vec<u8> {
 #[test]
 fn initial_open_above_old_transfer_cap_and_offline_reopen_preserve_full_history() {
     let temp = tempfile::tempdir().unwrap();
-    let root = temp.path().canonicalize().unwrap();
+    let root = platform_fs::canonicalize(temp.path()).unwrap();
     let remote = Repository::init_bare(root.join("remote.git")).unwrap();
     let files = Files::from([(
         "story.md".into(),
@@ -242,7 +242,7 @@ fn invalid_private_storage_is_rejected_before_transport() {
 #[test]
 fn failed_opens_remove_staging_and_preserve_existing_writing_and_persisted_identity() {
     let temp = tempfile::tempdir().unwrap();
-    let root = temp.path().canonicalize().unwrap();
+    let root = platform_fs::canonicalize(temp.path()).unwrap();
     let registry = Registry::open(&root.join("private"), &root.join("sources")).unwrap();
     let existing = registry
         .register(info(1), 9, BINDING, |repo| {
@@ -317,7 +317,7 @@ fn failed_opens_remove_staging_and_preserve_existing_writing_and_persisted_ident
 #[test]
 fn compressed_transfer_must_also_pass_post_fetch_actual_disk_budget_before_publication() {
     let temp = tempfile::tempdir().unwrap();
-    let root = temp.path().canonicalize().unwrap();
+    let root = platform_fs::canonicalize(temp.path()).unwrap();
     let remote = Repository::init_bare(root.join("remote.git")).unwrap();
     asset_tip(&remote, &vec![0; 128 * 1024]);
     let registry = Registry::open(&root.join("private"), &root.join("sources")).unwrap();

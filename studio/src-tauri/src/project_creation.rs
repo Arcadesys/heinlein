@@ -195,7 +195,7 @@ mod tests {
     #[test]
     fn create_is_complete_empty_no_overwrite_and_cancellable() {
         let temp = tempfile::tempdir().unwrap();
-        let parent = temp.path().canonicalize().unwrap();
+        let parent = platform_fs::canonicalize(temp.path()).unwrap();
         let recovery = RecoveryStore::open(parent.join("private-recovery")).unwrap();
         let target = DraftDestination::open(&parent.join("New story")).unwrap();
         assert!(
@@ -231,7 +231,7 @@ mod tests {
     #[test]
     fn private_and_symlink_destinations_are_not_adopted() {
         let temp = tempfile::tempdir().unwrap();
-        let root = temp.path().canonicalize().unwrap();
+        let root = platform_fs::canonicalize(temp.path()).unwrap();
         let private = root.join("private");
         std::fs::create_dir(&private).unwrap();
         assert!(guard_destination(&private.join("project"), &private).is_err());

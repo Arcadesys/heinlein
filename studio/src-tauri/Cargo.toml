@@ -35,6 +35,7 @@ sha2 = "0.10"
 uuid = { version = "1", features = ["v4"] }
 fontdb = "0.24"
 github-workspace = { path = "../crates/github-workspace" }
+platform-fs = { path = "../crates/platform-fs" }
 repository-core = { path = "../crates/repository-core" }
 proposal-store = { path = "../crates/proposal-store" }
 heinlein-local-mcp = { path = "../crates/local-mcp" }
@@ -49,6 +50,9 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["fs", "process"] }
+
+[target.'cfg(windows)'.dependencies]
+tauri-plugin-single-instance = "2"
 
 [dev-dependencies]
 image = {version="0.25", default-features=false, features= ["jpeg", "png"] }

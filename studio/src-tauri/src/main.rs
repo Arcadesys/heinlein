@@ -49,7 +49,7 @@ mod markdown_export;
 mod mcp_access;
 mod mcp_cli;
 mod mcp_setup;
-#[cfg(all(test, unix))]
+#[cfg(all(test, any(unix, windows)))]
 mod persistence_tests;
 mod preferences;
 mod preferences_store;
@@ -165,6 +165,7 @@ fn writing_home(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(resolved_future_path(&documents)?.join("Heinlein"))
 }
 fn ensure_writing_home(path: &Path) -> Result<(), String> {
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
     {
@@ -213,8 +214,7 @@ fn resolved_future_path(path: &Path) -> Result<PathBuf, String> {
             return Err("Private account storage is unavailable".into());
         }
     }
-    let mut resolved = existing
-        .canonicalize()
+    let mut resolved = platform_fs::canonicalize(&existing)
         .map_err(|_| "Private account storage is unavailable")?;
     for name in suffix.into_iter().rev() {
         resolved.push(name);
@@ -894,7 +894,17 @@ fn production_main() {
             return;
         }
     };
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // macOS brings the running app forward by itself. Windows would open a second one,
+    // which could not edit the scenes the first already holds.
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+    }));
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(runtime)

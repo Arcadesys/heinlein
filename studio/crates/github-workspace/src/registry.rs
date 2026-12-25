@@ -1,7 +1,7 @@
 use crate::{uuid_id, Error, RepoInfo, Result};
-#[cfg(unix)]
-use rustix::fs::{
-    flock, mkdirat, open, openat, renameat, unlinkat, AtFlags, FlockOperation, Mode, OFlags,
+use platform_fs::{FileExt, MetadataExt};
+use platform_fs::fs::{
+    flock, mkdirat, openat, renameat, unlinkat, AtFlags, FlockOperation, Mode, OFlags,
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::{
@@ -16,18 +16,15 @@ pub struct StateDir {
 }
 pub struct Lock {
     file: File,
-    #[cfg(unix)]
     _local: local_lock::Lease,
 }
 // Native commands run on separate worker threads. Queue contention inside this
 // process before attempting the nonblocking OS lock; another process must still
 // be refused. Key by inode so separately opened directories and hard links agree.
-#[cfg(unix)]
 mod local_lock {
     use super::*;
-    use std::{
+use std::{
         collections::HashMap,
-        os::unix::fs::MetadataExt,
         sync::{Arc, Condvar, Mutex, OnceLock, Weak},
         thread::{self, ThreadId},
         time::{Duration, Instant},
@@ -42,7 +39,7 @@ mod local_lock {
         pub(super) fn acquire(file: &File) -> Result<Self> {
             type Gates = Mutex<HashMap<(u64, u64), Weak<Gate>>>;
             static GATES: OnceLock<Gates> = OnceLock::new();
-            let metadata = file.metadata()?;
+            let metadata = file.stat()?;
             let gate = {
                 let mut gates = GATES
                     .get_or_init(Default::default)
@@ -100,29 +97,23 @@ pub struct WorkspaceLock {
 mod metadata;
 impl Drop for Lock {
     fn drop(&mut self) {
-        #[cfg(unix)]
         let _ = flock(&self.file, FlockOperation::Unlock);
     }
 }
 impl StateDir {
-    #[cfg(unix)]
     pub fn open(path: &Path) -> Result<Self> {
         if !path.is_absolute() {
             return Err(Error::Storage);
         }
         let mut fd = File::from(
-            open(
-                "/",
-                OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
-                Mode::empty(),
-            )
+            platform_fs::open_root(path, OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC)
             .map_err(|_| Error::Storage)?,
         );
         for part in path.components() {
             if let std::path::Component::Normal(name) = part {
                 match mkdirat(&fd, name, Mode::from_bits_truncate(0o700)) {
                     Ok(()) => {}
-                    Err(e) if e == rustix::io::Errno::EXIST => {}
+                    Err(e) if e == platform_fs::io::Errno::EXIST => {}
                     _ => return Err(Error::Storage),
                 }
                 fd = File::from(
@@ -143,10 +134,6 @@ impl StateDir {
         value.check()?;
         Ok(value)
     }
-    #[cfg(not(unix))]
-    pub fn open(_: &Path) -> Result<Self> {
-        Err(Error::Unsupported)
-    }
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -156,18 +143,12 @@ impl StateDir {
         Self::open(&self.path.join(id))
     }
     pub fn check(&self) -> Result<()> {
-        #[cfg(unix)]
         {
-            use std::os::unix::fs::MetadataExt;
-            let a = self.fd.metadata()?;
+            let a = self.fd.stat()?;
             // Re-open every ancestor without following symlinks, not just the
             // leaf. Keep all reads/writes bound to the originally opened inode.
             let mut current = File::from(
-                open(
-                    "/",
-                    OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
-                    Mode::empty(),
-                )
+                platform_fs::open_root(&self.path, OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC)
                 .map_err(|_| Error::Storage)?,
             );
             for part in self.path.components() {
@@ -183,11 +164,11 @@ impl StateDir {
                     );
                 }
             }
-            let b = current.metadata()?;
+            let b = current.stat()?;
             if !b.is_dir()
                 || a.ino() != b.ino()
                 || a.dev() != b.dev()
-                || b.uid() != rustix::process::geteuid().as_raw()
+                || b.uid() != platform_fs::process::geteuid().as_raw()
                 || b.mode() & 0o077 != 0
             {
                 return Err(Error::Storage);
@@ -209,7 +190,6 @@ impl StateDir {
             Ok(())
         }
     }
-    #[cfg(unix)]
     pub fn lock(&self, name: &str) -> Result<Lock> {
         Self::name(name)?;
         self.check()?;
@@ -226,12 +206,12 @@ impl StateDir {
             )
             .map_err(|_| Error::Storage)?,
         );
-        if !fd.metadata()?.is_file() {
+        if !fd.stat()?.is_file() {
             return Err(Error::Storage);
         }
         let local = local_lock::Lease::acquire(&fd)?;
         flock(&fd, FlockOperation::NonBlockingLockExclusive).map_err(|error| {
-            if error == rustix::io::Errno::WOULDBLOCK {
+            if error == platform_fs::io::Errno::WOULDBLOCK {
                 Error::Busy
             } else {
                 Error::Storage
@@ -243,11 +223,6 @@ impl StateDir {
             _local: local,
         })
     }
-    #[cfg(not(unix))]
-    pub fn lock(&self, _: &str) -> Result<Lock> {
-        Err(Error::Unsupported)
-    }
-    #[cfg(unix)]
     pub fn read<T: DeserializeOwned>(&self, name: &str) -> Result<Option<T>> {
         Self::name(name)?;
         self.check()?;
@@ -258,10 +233,10 @@ impl StateDir {
             Mode::empty(),
         ) {
             Ok(f) => File::from(f),
-            Err(e) if e == rustix::io::Errno::NOENT => return Ok(None),
+            Err(e) if e == platform_fs::io::Errno::NOENT => return Ok(None),
             _ => return Err(Error::Storage),
         };
-        if !fd.metadata()?.is_file() || fd.metadata()?.len() > 8 * 1024 * 1024 {
+        if !fd.stat()?.is_file() || fd.stat()?.len() > 8 * 1024 * 1024 {
             return Err(Error::Storage);
         }
         let mut bytes = Vec::new();
@@ -272,14 +247,9 @@ impl StateDir {
         }
         Ok(Some(serde_json::from_slice(&bytes)?))
     }
-    #[cfg(not(unix))]
-    pub fn read<T: DeserializeOwned>(&self, _: &str) -> Result<Option<T>> {
-        Err(Error::Unsupported)
-    }
     pub fn write<T: Serialize>(&self, name: &str, value: &T) -> Result<()> {
         self.write_bytes(name, &serde_json::to_vec(value)?)
     }
-    #[cfg(unix)]
     pub fn write_bytes(&self, name: &str, bytes: &[u8]) -> Result<()> {
         Self::name(name)?;
         self.check()?;
@@ -305,17 +275,13 @@ impl StateDir {
             f.sync_all()?;
             self.check()?;
             renameat(&self.fd, temp.as_str(), &self.fd, name).map_err(|_| Error::Storage)?;
-            self.fd.sync_all()?;
+            self.fd.sync_directory()?;
             Ok(())
         })();
         if result.is_err() {
             let _ = unlinkat(&self.fd, temp.as_str(), AtFlags::empty());
         }
         result
-    }
-    #[cfg(not(unix))]
-    pub fn write_bytes(&self, _: &str, _: &[u8]) -> Result<()> {
-        Err(Error::Unsupported)
     }
 }
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Eq)]
@@ -436,9 +402,9 @@ impl Registry {
                     fs::remove_dir_all(path)?;
                 }
             }
-            fs::File::open(&self.sources)?.sync_all()?;
+            platform_fs::sync_directory(&self.sources)?;
             fs::remove_dir_all(dir.path())?;
-            fs::File::open(self.state.path())?.sync_all()?;
+            platform_fs::sync_directory(self.state.path())?;
         }
         Ok(())
     }

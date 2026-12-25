@@ -13,7 +13,7 @@ impl Fixture {
     fn new() -> Self {
         let temp = TempDir::new().unwrap();
         // macOS /var is a symlink; Repository rejects symlinked roots.
-        let root = temp.path().canonicalize().unwrap();
+        let root = platform_fs::canonicalize(temp.path()).unwrap();
         Self {
             preferences: root.join("preferences/recents.json"),
             private_storage: root.join("private-auth"),

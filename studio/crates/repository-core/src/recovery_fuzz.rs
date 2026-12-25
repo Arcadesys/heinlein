@@ -22,7 +22,8 @@ fn stage_exact(
 #[test]
 fn seeded_saves_and_recovery_state_machine() {
     campaign("saves-recovery", |case| {
-        let temp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let temp =
+            tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         let root = temp.path().join("repo");
         let private = temp.path().join("private");
         fs::create_dir(&root).unwrap();

@@ -465,7 +465,7 @@ mod tests {
     #[test]
     fn write_book_creates_only_a_new_folder_outside_source_and_private() {
         let t = tempfile::tempdir().unwrap();
-        let root = t.path().canonicalize().unwrap();
+        let root = platform_fs::canonicalize(t.path()).unwrap();
         let (source, private, parent) = (
             root.join("source"),
             root.join("private"),
