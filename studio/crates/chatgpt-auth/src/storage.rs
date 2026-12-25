@@ -364,7 +364,7 @@ mod private {
             ] {
                 let metadata = fs::metadata(entry).unwrap();
                 assert_eq!(metadata.mode() & 0o7777, mode);
-                assert_eq!(metadata.uid(), rustix::process::geteuid().as_raw());
+                assert_eq!(metadata.uid(), platform_fs::process::geteuid().as_raw());
             }
             assert_eq!(fs::read_dir(&path).unwrap().count(), 2);
             drop(store);

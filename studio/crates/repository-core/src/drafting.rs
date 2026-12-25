@@ -4335,7 +4335,7 @@ mod tests {
     #[test]
     fn portable_permission_bits_preserve_every_allowed_mode() {
         for mode in 0u32..=0o777 {
-            let native = rustix::fs::Mode::from_bits_truncate(mode as _);
+            let native = platform_fs::fs::Mode::from_bits_truncate(mode as _);
             assert_eq!(u64::from(native.bits()), u64::from(mode));
         }
     }
