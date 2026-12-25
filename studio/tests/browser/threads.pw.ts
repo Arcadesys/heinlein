@@ -1,8 +1,8 @@
 import {test,expect,type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import {openHistory,openMore} from './heinlein';
+import {openNavigation,openHistory,openMore} from './heinlein';
 const shape=(page:Page)=>page.locator('.cm-content').evaluate(node=>({width:node.getBoundingClientRect().width,lines:[...node.children].map(line=>({width:line.getBoundingClientRect().width,height:line.getBoundingClientRect().height}))}));
-const showNav=async(page:Page)=>{const toggle=page.locator('.navigation-toggle');if(await toggle.getAttribute('aria-expanded')==='false')await toggle.click();};
+const showNav=async(page:Page)=>{await openNavigation(page);};
 const showChats=async(page:Page)=>{const nav=page.locator('.navigation-modal[open]');if(await nav.count())await nav.getByRole('button',{name:'Return to writing'}).click();await openHistory(page);};
 for(const zoom of [100,200])test(`right rail aggregates chapter threads and keeps scene navigation separate at ${zoom}%`,async({page},info)=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});

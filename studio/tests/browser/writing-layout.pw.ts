@@ -1,4 +1,4 @@
-import {openMore,showControls,moreDoor} from './heinlein';
+import {openNavigation,openMore,showControls,moreDoor} from './heinlein';
 import {test,expect,type Page} from '@playwright/test';import AxeBuilder from '@axe-core/playwright';
 const first='invented-archive/lantern-survey/chapters/first-garden/opening.md',second='invented-archive/lantern-survey/chapters/second-river/opening.md';
 async function documentAction(page:Page,label:string){await showControls(page);const target=page.getByRole('button',{name:label,exact:true});if(!await target.isVisible())await openMore(page);await target.click();}
@@ -60,7 +60,7 @@ test('More holds no chapter, scene or project pickers; Navigation moves between 
  await openMore(page);const dialog=page.getByRole('dialog',{name:'More actions',exact:true});await expect(dialog).toBeVisible();
  for(const gone of ['.pill-chapter','.pill-scene','.pill-key','.project-switcher'])await expect(dialog.locator(gone)).toHaveCount(0);
  await dialog.getByRole('button',{name:'Return to writing',exact:true}).click();
- const toggle=page.locator('.navigation-toggle');if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
+ const toggle=page.locator('.navigation-toggle');await openNavigation(page);
  const scene=page.locator('#navigation-drawer').getByRole('button',{name:'Meeting',exact:true});await scene.scrollIntoViewIfNeeded();
  expect(await scene.evaluate(e=>{const r=e.getBoundingClientRect();return r.height>=44&&r.width>0&&e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})).toBe(true);
  await scene.click();await expect(page.getByRole('tab',{name:'Meeting',exact:true})).toHaveAttribute('aria-selected','true');expect(await page.evaluate(()=>(window as any).layoutFixture.fixture.externalCalls)).toEqual([]);
@@ -69,7 +69,7 @@ test('project picker stays reachable at the top of Navigation at narrow widths a
  await page.goto('/tests/browser/writing-layout.html');await page.waitForFunction(()=>document.documentElement.dataset.layoutReady==='true');
  for(const width of [320,480,1280,320]){
   await page.setViewportSize({width,height:740});await page.waitForTimeout(100);await showControls(page);
-  const toggle=page.locator('.navigation-toggle');if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
+  const toggle=page.locator('.navigation-toggle');await openNavigation(page);
   const picker=page.locator('.nav-top .project-switcher');await picker.scrollIntoViewIfNeeded();await expect(picker).toBeVisible();
   expect(await picker.evaluate(el=>{const r=el.getBoundingClientRect();return r.x>=0&&r.right<=innerWidth&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})).toBe(true);
   await picker.click();await expect(page.getByRole('dialog',{name:'Projects',exact:true})).toBeVisible();

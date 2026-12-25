@@ -1,4 +1,4 @@
-import {openMore,showControls,openMenu} from './heinlein';
+import {openNavigation,openMore,showControls,openMenu} from './heinlein';
 import {test,expect,type Page} from '@playwright/test';
 /**
  * Core-flow regression suite (@regression). One synthetic project ("Novel A") with
@@ -260,7 +260,9 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await expect(toggle).toHaveAttribute('aria-expanded','true');await expect(list).toBeVisible();await expect(editor(page)).toBeFocused();expect(await line()).toEqual(before);
   // With room beside the text column, closing and opening Navigation does not move the words either.
   await toggle.click();await expect(toggle).toHaveAttribute('aria-expanded','false');expect(await line()).toEqual(before);
-  await toggle.click();await expect(toggle).toHaveAttribute('aria-expanded','true');expect(await line()).toEqual(before);
+  // The button leaves the bar with the drawer, and the keyboard goes back to the words.
+  await expect(toggle).toBeHidden();await expect(editor(page)).toBeFocused();
+  await openNavigation(page);await expect(toggle).toHaveAttribute('aria-expanded','true');expect(await line()).toEqual(before);
   // And it never lies over them.
   expect(await page.evaluate(()=>document.querySelector('.navigator')!.getBoundingClientRect().right<=document.querySelector('.cm-content')!.getBoundingClientRect().left)).toBe(true);
  });
@@ -268,7 +270,7 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await openProject(page);await openScene(page,'Arrival');
   await page.getByRole('button',{name:'Close navigation'}).click();
   const shown=()=>page.locator('.studio button:visible').allTextContents();
-  await expect.poll(async()=>(await page.locator('.status-pill button:visible').allTextContents()).map(name=>name.trim())).toEqual(['Home','Plan','Write','Edit','Navigation','Reading','Heinlein',expect.stringMatching(/^Find or do/)]);
+  await expect.poll(async()=>(await page.locator('.status-pill button:visible').allTextContents()).map(name=>name.trim())).toEqual(['Home','Plan','Write','Edit','Reading','Heinlein',expect.stringMatching(/^Find or do/)]);
   // The strip names the open scene, so the bar does not say it twice.
   await expect(page.locator('.pill-title')).toBeHidden();await expect(page.locator('.spine [aria-current]')).toHaveText('Arrival');await expect(page.locator('.document-tabs')).toBeHidden();
   const line=()=>page.locator('.cm-line').first().evaluate(el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height];});
@@ -283,7 +285,7 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await expect(more.getByRole('region',{name:'This book'}).locator('button:visible').first()).toHaveText(/^Word counts/);await expect(more.locator('.project-switcher')).toHaveCount(0);
   await expect(more.getByRole('region',{name:'The app'}).getByRole('button',{name:/^Appearance/})).toBeVisible();
   await page.keyboard.press('Escape');await openMore(page);await expect(more.getByRole('button',{name:'Undo',exact:true})).toBeVisible();await page.keyboard.press('Escape');
-  await save(page);await page.getByRole('button',{name:'Navigation'}).click();await openScene(page,'Bridge');
+  await save(page);await openNavigation(page);await openScene(page,'Bridge');
   await expect(page.locator('.document-tabs').getByRole('tab')).toHaveCount(2);await expect(page.locator('.document-tabs')).toBeVisible();
  });
 
@@ -560,11 +562,11 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await control.focus();await page.keyboard.press('Shift+Tab');await page.keyboard.press('Tab');
   await expect(control).toBeFocused();
   await expect(tip).toHaveText('Actions for Arrival');
-  // Escape dismisses a tip (here on the navigation toggle, once the drawer is closed).
+  // Escape dismisses a tip (here on a place in the bar).
   await page.keyboard.press('Escape');
   await expect(drawer(page)).toHaveAttribute('aria-hidden','true');
-  await page.locator('.navigation-toggle').hover();
-  await expect(tip).toHaveText(/^Open navigation/);
+  await page.locator('.place[data-place=plan]').hover();
+  await expect(tip).toHaveText(/^Every scene as a card/);
   await page.keyboard.press('Escape');
   await expect(tip).toBeHidden();
  });

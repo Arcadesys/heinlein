@@ -82,7 +82,7 @@ test('large text keeps whole titles, big targets, and no accessibility faults',a
 });
 test('in a narrow window the board opens over the navigator and closes back to it',async({page})=>{
  await page.setViewportSize({width:320,height:740});
- const nav=page.getByRole('dialog',{name:'Navigation',exact:true});if(!await nav.isVisible())await page.locator('.navigation-toggle').click();
+ const nav=page.getByRole('dialog',{name:'Navigation',exact:true});if(!await nav.isVisible())await page.keyboard.press('ControlOrMeta+\\');
  await page.getByRole('button',{name:'Corkboard',exact:true}).click();await expect(board(page)).toBeVisible();
  expect(await board(page).evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(0);
  await cards(page).filter({hasText:'Meeting'}).click();await expect(board(page)).toHaveCount(0);await expect(page.locator('.pill-title')).toHaveText('Meeting');

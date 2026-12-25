@@ -7,6 +7,8 @@ import {withReferenceSheets} from './sheetManagement';
 import './referenceSheets.css';
 import {sheetPreview} from './sheetPreview';
 import {readSummary} from './cardSummary';
+import {readingScenes, spineBook} from './spine';
+import {wordCount} from './writingFeedback';
 import {libraryPointerDrag, type LibraryDragSource, type LibraryDropTarget} from './libraryPointerDrag';
 
 export const REPOSITORY_DRAG_TYPE = 'application/x-heinlein-repository-entry';
@@ -32,6 +34,8 @@ interface DraftingHooks {
   show(): void;
   open(path: string): void;
   selectGroup?(id:string):void;
+  /** Every scene has been read, so the plan can say how long the book is. */
+  counted?(): void;
   /** Save the writer's own summary of a scene. Resolves to a message when it could not be saved. */
   saveSummary?(path: string, summary: string): Promise<string | null>;
   exportGroup?(id: string, title: string): void;
@@ -59,9 +63,27 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
   const excerpts = new Map<string, string>();
   /** Summaries the writer wrote. A card shows one in place of the scene's opening lines. */
   const summaries = new Map<string, string>();
+  /** Words in each scene, for the cards on the board. The open scene is counted when the board needs it, never while typing. */
+  const lengths = new Map<string, number>();
+  let waiting: ReadonlyMap<string, number> = new Map();
   let excerptGeneration = 0;
   let excerptLoading = false;
-  function resetExcerpts() { excerptGeneration++; excerpts.clear(); summaries.clear(); excerptLoading = false; }
+  function resetExcerpts() { excerptGeneration++; excerpts.clear(); summaries.clear(); lengths.clear(); excerptLoading = false; }
+  const plenty = (count: number, thing: string) => `${count.toLocaleString()} ${thing}${count === 1 ? '' : 's'}`;
+  function paintLength(node: HTMLElement) {
+    const path = node.dataset.path ?? '', words = lengths.get(path), decide = waiting.get(path) ?? 0;
+    // Each part breaks between lines as a whole.
+    const text = [words === undefined ? '' : words ? plenty(words, 'word') : 'Not written yet', decide ? `${decide} to decide` : ''].filter(Boolean).map(part => part.replaceAll(' ', '\u00a0')).join(' · ');
+    if (node.textContent !== text) node.textContent = text;
+  }
+  /** The board opens, or a decision was made: bring every card up to date. Resolves to the line over the whole plan. */
+  function tally(decisions: ReadonlyMap<string, number>): string {
+    waiting = decisions;
+    if (activeBuffer) lengths.set(activeBuffer.path, wordCount(activeBuffer.text));
+    for (const node of element.querySelectorAll<HTMLElement>('.scene-length')) paintLength(node);
+    const scenes = state ? readingScenes(state) : [], known = scenes.filter(scene => lengths.has(scene.path)), empty = known.filter(scene => !lengths.get(scene.path)).length;
+    return [plenty(scenes.length, 'scene'), known.length === scenes.length ? plenty(known.reduce((sum, scene) => sum + lengths.get(scene.path)!, 0), 'word') : '', empty ? `${empty} not written yet` : ''].filter(Boolean).join(' · ');
+  }
   const paintExcerpt = (node: HTMLElement, text: string) => {
     const summary = summaries.get(node.dataset.path ?? '');
     if (summary) node.replaceChildren(el('strong', 'Summary: '), document.createTextNode(summary)); else node.textContent = text || 'No text yet';
@@ -83,7 +105,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
         let text: string, summary = '';
         try {
           const source = (await core.readDocument(repositoryId, path)).text;
-          text = sheetPreview(source); summary = readSummary(source);
+          text = sheetPreview(source); summary = readSummary(source); if (isCurrent() && activeBuffer?.path !== path) lengths.set(path, wordCount(source));
         } catch { text = 'Preview unavailable'; }
         if (!isCurrent()) return;
         // A live editor update takes precedence over an earlier disk read.
@@ -91,6 +113,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
         for (const node of element.querySelectorAll<HTMLElement>('.scene-excerpt')) {
           if (node.dataset.path === path) paintExcerpt(node, excerpts.get(path)!);
         }
+        for (const node of element.querySelectorAll<HTMLElement>('.scene-length')) if (node.dataset.path === path) paintLength(node);
       }
     };
     // Managed projects use an exclusive workspace lock, including for reads.
@@ -99,6 +122,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
       if (current === excerptGeneration) {
         excerptLoading = false;
         if (isCurrent() && state?.scenes.some(scene => !excerpts.has(scene.path))) await hydrateExcerpts();
+        else if (isCurrent()) hooks.counted?.();
       }
     }
   }
@@ -106,7 +130,9 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
     excerpts.set(path, text); if (summary) summaries.set(path, summary); else summaries.delete(path);
   }
   function updateBuffer(path: string, text: string) {
-    const previous = activeBuffer?.path; activeBuffer = {path, text};
+    const previous = activeBuffer?.path;
+    if (activeBuffer && previous !== path) lengths.set(activeBuffer.path, wordCount(activeBuffer.text));
+    activeBuffer = {path, text};
     const scene = state?.scenes.find(item => item.path === path);
     if (scene) {
       const excerpt = sheetPreview(text), summary = readSummary(text);
@@ -868,7 +894,9 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
         const label = el('span', 'Book', 'tree-book-label'); label.setAttribute('aria-hidden', 'true');
         toggle.replaceChildren(label, el('span', group.title, 'tree-book-title')); toggle.setAttribute('aria-label', `Book: ${group.title}`);
       }
-      line.prepend(expand,toggle, badge, rowMenu(`Actions for ${group.title}`, [
+      // The same number as on the strip. The sidebar has no room for it, so only the board shows it.
+      const number = numbers.get(group.id), place = el('span', number ? `${number}.` : '', 'tree-number'); place.setAttribute('aria-hidden', 'true');
+      line.prepend(expand, place, toggle, badge, rowMenu(`Actions for ${group.title}`, [
         ...(isBook ? [] : [button('New scene here', () => { selectedGroup = group.id; newSheet(); })]),
         button('New chapter inside', () => { selectedGroup = group.id; createLibraryGroup(); }),
         ...(hooks.exportGroup ? [button(`Export ${noun}…`, () => hooks.exportGroup!(group.id, group.title))] : []),
@@ -878,8 +906,19 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
         button(`Delete ${noun}…`, () => deleteGroup(group.id)),
       ]));
       row.append(line);
-      if (expanded) { const children = el('ul'); draw(group.id, children, depth + 1); if (children.childElementCount) row.append(children); }
+      if (expanded) { const children = el('ul'); draw(group.id, children, depth + 1); if (!isBook) children.append(newCard(group)); if (children.childElementCount) row.append(children); }
       return row;
+    };
+    const numbers = new Map<string, number>(), counted = new Set<string>();
+    for (const scene of readingScenes(state)) {
+      if (counted.has(scene.path)) continue;
+      const book = spineBook(state, scene.path); counted.add(scene.path);
+      for (const chapter of book.chapters) { if (chapter.id && chapter.number) numbers.set(chapter.id, chapter.number); for (const other of chapter.scenes) counted.add(other.path); }
+    }
+    /** On the board, every chapter ends with a place for its next scene. */
+    const newCard = (group: {id: string; title: string}) => {
+      const card = el('li', '', 'tree-new'), add = withIcon(button('New scene', () => { selectedGroup = group.id; newSheet(); }, 'tree-new-scene'), 'add');
+      add.setAttribute('aria-label', `New scene in ${group.title}`); card.append(add); return card;
     };
     const sceneRow = (scene: DraftingScene, depth: number) => {
       const index = state!.scenes.findIndex(item => item.id === scene.id);
@@ -922,6 +961,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
       pointerMoves.bind(excerpt, {kind: 'scene', id: scene.id});
       excerpt.addEventListener('click', () => hooks.open(scene.path));
       line.append(excerpt);
+      const length = el('p', '', 'scene-length'); length.dataset.path = scene.path; paintLength(length); line.append(length);
       if (hooks.saveSummary) { const edit = button('Write summary', () => editSummary(scene), 'card-summary-edit'); edit.dataset.title = scene.title || 'Untitled scene'; edit.setAttribute('aria-label', `Write summary for ${edit.dataset.title}`); line.append(edit); }
       if (excerpts.has(scene.path)) paintExcerpt(excerpt, excerpts.get(scene.path)!); else excerpt.classList.add('is-pending');
       row.append(line); sceneDropTarget(row, line, scene, entries);
@@ -985,7 +1025,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
     if (current?.parentId === target.parentId && nextId === target.beforeId) { hooks.report('Already in that position.'); return; }
     await moveLibraryItems([source.id], target.parentId, target.beforeId);
   }
-  return { element, supported, clear, load, refreshSelection,menuItems, initialize, importExternal, splitScene, splitFile, renameFile, bindMoveSource, bindMoveTarget: moveDrop, updateBuffer, get state() { return state; },
+  return { element, supported, clear, load, tally, refreshSelection,menuItems, initialize, importExternal, splitScene, splitFile, renameFile, bindMoveSource, bindMoveTarget: moveDrop, updateBuffer, get state() { return state; },
     /** The same previewed, confirmed reorder as the ↑/↓ buttons. Resolves once the change settles. */
     async reorderScene(sceneId: string, delta: -1 | 1) { const scene = state?.scenes.find(item => item.id === sceneId); if (scene && state?.revision && !dialogs.size) await (state.library ? reorderLibraryItem(sceneId, delta) : reorder(scene, delta)); },
     newScene() { if (state?.revision && !dialogs.size) newScene(); },

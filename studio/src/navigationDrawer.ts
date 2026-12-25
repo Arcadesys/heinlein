@@ -3,7 +3,7 @@ import {preferenceStorage} from './preferences';
 const STORAGE_KEY = 'heinlein-studio-navigation-v1';
 
 /** One non-modal drawer holding the project navigator; closing it retains the live panel and its state. */
-export function createNavigationDrawer(panel: HTMLElement, changed: (open: boolean) => void) {
+export function createNavigationDrawer(panel: HTMLElement, changed: (open: boolean) => void, returnFocus?: () => void) {
   /** The writer has opened or closed the drawer since the chapter strip arrived. Until then the drawer steps aside for it. */
   let chosen = false;
   let open = !window.matchMedia?.('(max-width: 760px)').matches;
@@ -70,7 +70,11 @@ export function createNavigationDrawer(panel: HTMLElement, changed: (open: boole
   function setOpen(value: boolean, focus = false) {
     const containedFocus = drawer.contains(document.activeElement);
     narrowSuppressed = false; open = value; chosen = true; render(); save();
-    if (focus || containedFocus) (open ? panel : toggle).focus({preventScroll: true});
+    if (focus || containedFocus) {
+      (open ? panel : toggle).focus({preventScroll: true});
+      // With a book open the button leaves the bar with the drawer, so the keyboard goes back to the words.
+      if (!open && document.activeElement !== toggle) returnFocus?.();
+    }
   }
   const resize=()=>{
     // A desktop preference must not open a modal over an active writer when

@@ -46,7 +46,7 @@ unchanged until the author adjusts it. Sound choices and volume are remembered.
 
 ## One bar, one menu
 
-The bar holds what every page needs and nothing else: the places, **Navigation**,
+The bar holds what every page needs and nothing else: the places,
 the save state, **Reading**, **Heinlein** and **Find or do**.
 
 - **Home** is the first tab, and what a relaunch opens to. It shows where you stopped,
@@ -61,12 +61,18 @@ the save state, **Reading**, **Heinlein** and **Find or do**.
   or with large text, the strip shows only the open scene, its number, and a button
   for the scene before and after.
 - **Find or do** (**Cmd+K**) is one box for every scene and every command. Type part of a
-  name and press **Return**.
+  name and press **Return**. It and **Heinlein** stand in the same corner in Plan, Edit
+  and Publish.
+- **The page** opens with its chapter and scene name. They are not part of your text, so
+  they are never copied, counted or printed.
+- **In Plan**, chapters are numbered, and each card says how long its scene is. Every
+  chapter ends with a **New scene** card.
 - **In Edit**, press **A** to accept a change or **K** to keep your words, or choose
   **Decide later**. The strip says how many decisions wait in each scene. **Hear it**
   reads the new words aloud with your computer's own voice.
 - **Navigation** starts closed, because the strip and Plan hold the scenes. It still has
-  files, threads and projects, and it stays open once you open it.
+  files, threads and projects. Open it from Find or do or with **Cmd+\\**. Its button is in
+  the bar while it is open.
 - **While you type**, the bar and the scene list disappear and only your words are
   left. Move the pointer, press **Escape** or **Tab**, or use a command shortcut to
   bring them back. The bar and the strip keep their space, so the text never moves or rewraps. A

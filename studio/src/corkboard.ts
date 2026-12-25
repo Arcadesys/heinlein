@@ -9,6 +9,8 @@ interface CorkboardHooks {
   /** The tabs above the page and the strip below it. The board borrows both, so Plan looks like a place and not a pop-up. */
   chrome: {places: HTMLElement; spine: HTMLElement; restore(): void; changed(): void};
   project(): string;
+  /** Brings the cards' word counts up to date, and says how long the whole plan is. */
+  tally(): string;
   /** Where the keyboard goes when the board closes without opening a scene. */
   returnFocus(): HTMLElement | null;
 }
@@ -21,7 +23,9 @@ export function createCorkboard(hooks: CorkboardHooks) {
   // The usual status line is under the board, so results of a move are shown here too.
   const notice = document.createElement('p'); notice.className = 'corkboard-notice'; notice.setAttribute('role', 'status');
   const body = document.createElement('div'); body.className = 'corkboard-body';
-  head.append(title, notice); element.append(head, body);
+  const total = document.createElement('p'); total.className = 'corkboard-total';
+  head.append(title, notice, total); element.append(head, body);
+  function count() { if (!element.open) return; const text = hooks.tally(); if (total.textContent !== text) total.textContent = text; }
   const HINT = 'Click a card to open it. Drag a card to move it, or use its ⋯ menu.';
   let opener: HTMLElement | null = null;
 
@@ -31,7 +35,7 @@ export function createCorkboard(hooks: CorkboardHooks) {
     title.textContent = `Plan: ${hooks.project()}`; report(HINT);
     body.append(hooks.panel); head.prepend(hooks.chrome.places); element.append(hooks.chrome.spine); hooks.root.append(element);
     if (element.showModal) element.showModal(); else element.setAttribute('open', '');
-    hooks.chrome.changed();
+    hooks.chrome.changed(); count();
     const card = body.querySelector<HTMLElement>('.scene-open[aria-current]') ?? body.querySelector<HTMLElement>('.scene-open');
     if (card) { card.focus({preventScroll: true}); card.closest('.tree-scene')?.scrollIntoView?.({block: 'center'}); } else hooks.chrome.places.querySelector<HTMLElement>('button')?.focus();
   }
@@ -46,7 +50,7 @@ export function createCorkboard(hooks: CorkboardHooks) {
   }
   function report(message: string, error = false) {
     if (notice.textContent !== message) notice.textContent = message;
-    notice.classList.toggle('error', error);
+    notice.classList.toggle('error', error); notice.classList.toggle('is-hint', message === HINT);
   }
   /** Plain arrows walk from card to card, by where the cards are on screen. */
   function walk(event: KeyboardEvent) {
@@ -71,9 +75,9 @@ export function createCorkboard(hooks: CorkboardHooks) {
   });
   element.addEventListener('cancel', event => { if (event.target !== element) return; event.preventDefault(); close(); });
   return {
-    element, open, close, report,
+    element, open, close, report, count,
     get isOpen() { return element.open; },
     /** Put the scene list wherever it belongs right now: on the board, or in the sidebar. */
-    place() { if (element.open) { if (hooks.panel.parentElement !== body) body.replaceChildren(hooks.panel); } else hooks.home.replaceChildren(hooks.panel); },
+    place() { if (element.open) { if (hooks.panel.parentElement !== body) body.replaceChildren(hooks.panel); count(); } else hooks.home.replaceChildren(hooks.panel); },
   };
 }

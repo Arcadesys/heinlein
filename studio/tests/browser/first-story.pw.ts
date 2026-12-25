@@ -1,4 +1,4 @@
-import {moreDoor,openMenu,openMore,unfoldMore} from './heinlein';
+import {openNavigation,moreDoor,openMenu,openMore,unfoldMore} from './heinlein';
 import {test,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 async function openGuide(page: import('@playwright/test').Page) { if(await page.getByRole('dialog',{name:'Navigation',exact:true}).isVisible()) await page.keyboard.press('Escape'); const button=page.getByRole('button',{name:'First story',exact:true}); if(!await button.isVisible()) await openMore(page); await button.click(); }
@@ -52,7 +52,7 @@ test('global guide action remains clickable over navigation with enlarged platfo
   // A 960px desktop window at 200% reliably overlaps the expanded drawer and
   // global action bar, including on hosts whose default monospace font is narrower.
   await page.setViewportSize({width:960,height:740});
-  if(await page.locator('.navigation-toggle').getAttribute('aria-expanded')==='false')await page.getByRole('button',{name:'Navigation',exact:true}).click();
+  await openNavigation(page);
   for(let i=0;i<8 && await page.locator('.zoom-level').textContent()!=='200%';i++)await page.keyboard.press('Control+=');
   await expect(page.locator('.zoom-level')).toHaveText('200%');
   await expect(page.locator('.workspace')).toHaveClass(/navigation-open/);

@@ -162,7 +162,7 @@ export function createEditor(parent: HTMLElement, source: string, changed: (raw:
       // Colors and type come from Appearance tokens on :root, so themes restyle the editor live.
       EditorView.theme({
         '&': {color: 'var(--fg)', backgroundColor: 'transparent', minHeight: '24rem'},
-        '.cm-content': {fontFamily: 'var(--font-text, var(--text-fallback))', fontSize: 'var(--type-body)', lineHeight: 'var(--leading-body)', padding: '0 0 40vh', caretColor: 'var(--accent)'},
+        '.cm-content': {fontFamily: 'var(--font-text, var(--text-fallback))', fontSize: 'var(--type-body)', lineHeight: 'var(--leading-body)', padding: 'var(--page-heading-room,0px) 0 40vh', caretColor: 'var(--accent)'},
         '.cm-line': {padding: '0', transition: 'opacity .3s'},
         '.cm-cursor, .cm-dropCursor': {borderLeftColor: 'var(--accent)', borderLeftWidth: '2px'},
         // Matches CodeMirror's own focused-selection specificity so the base light theme can't win.

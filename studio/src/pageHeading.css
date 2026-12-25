@@ -1,0 +1,17 @@
+/* Beside the words, over the room the editor keeps free above them. A click there lands on the first line. */
+.cm-scroller > .page-heading { position:absolute; inset-block-start:0; inset-inline:0; pointer-events:none; }
+.page-heading { padding:0 0 1.5rem; font-family:var(--font-ui,var(--ui-fallback)); color:var(--fg); overflow-wrap:anywhere; cursor:default; }
+.page-heading > span { display:block; }
+.page-heading > span::before { content:attr(data-text); }
+.page-heading-over { font-size:1.125rem; font-weight:500; line-height:1.4; }
+.page-heading-title { font-size:2rem; font-weight:800; line-height:1.2; }
+
+/* The page is a sheet of its own on the desk. It is painted behind the words, so it cannot move them. */
+@media (min-width:1100px) {
+  .studio.has-spine:not(.standalone-writing) .document-reading-panes:not(.reference-open) > .active-document-pane {
+    --sheet:calc(var(--measure) + 6rem);
+    background:linear-gradient(var(--border-strong),var(--border-strong)) calc(50% - var(--sheet) / 2) 0 / 2px 100% no-repeat,
+      linear-gradient(var(--border-strong),var(--border-strong)) calc(50% + var(--sheet) / 2) 0 / 2px 100% no-repeat,
+      linear-gradient(var(--surface-solid,var(--surface)),var(--surface-solid,var(--surface))) 50% 0 / var(--sheet) 100% no-repeat;
+  }
+}
