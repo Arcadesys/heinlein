@@ -62,6 +62,10 @@ export function createMoreMenu(root: HTMLElement, closed: () => void) {
   menu.button.addEventListener('click', () => { showAll = false; tidy(); }, true);
   return {
     ...menu, tidy,
+    /** Every command that can be used now, for Find or do. */
+    commands: () => [...groups.values()].flatMap(({heading, everyday, rest}) => [...everyday.children, ...rest.children]
+      .filter((node): node is HTMLButtonElement => node instanceof HTMLButtonElement && !node.hidden && !node.disabled)
+      .map(node => ({node, group: heading.textContent ?? ''}))),
     set(id: MoreGroupId, everyday: HTMLElement[], rest: HTMLElement[], title?: string) {
       const group = groups.get(id)!;
       [...everyday, ...rest].forEach(decorate);

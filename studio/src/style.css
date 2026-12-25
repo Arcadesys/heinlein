@@ -242,20 +242,21 @@ summary { min-height: 2.75rem; padding: .6rem 0; font-weight: 500; }
 .palette-scope { min-width: 5.5rem; font: 600 .875rem var(--font-mono); text-transform: uppercase; letter-spacing: .08em; color: var(--accent); }
 .palette-input { flex: 1; min-width: 0; border: 0 !important; outline: 0 !important; background: transparent !important; font: 400 1.25rem var(--font-ui, var(--ui-fallback)) !important; padding: .5rem 0 !important; }
 .palette-scopes { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 .9rem .6rem; }
-.palette-chip { display: inline-flex; gap: .5rem; align-items: center; min-height: 2rem; padding: .2rem .7rem; border-radius: var(--radius-sm); font-size: .9375rem; font-weight: 500; color: var(--fg-muted); }
+.palette-chip { display: inline-flex; gap: .5rem; align-items: center; min-height: 48px; padding: .2rem .9rem; border-radius: var(--radius-sm); font-size: 1.0625rem; font-weight: 600; color: var(--fg); }
 .palette-chip kbd { font-size: .875rem; }
-.palette-chip[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+.palette-chip[aria-pressed="true"] { border-color: var(--fg); text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: .3em; }
 .palette-rule { height: 1px; background: var(--border); }
 .palette-list { flex: 1; min-height: 0; overflow-y: auto; padding: 6px; }
 .palette-item { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; align-items: center; gap: .75rem; padding: .55rem .75rem; border-radius: var(--radius-sm); cursor: pointer; }
 .palette-item[aria-selected="true"] { background: var(--surface-hover); box-shadow: inset 5px 0 0 var(--accent); }
-.palette-item[aria-selected="true"] .palette-label { color: var(--accent); font-weight: 700; }
-.palette-num, .palette-right { font: 400 .9375rem var(--font-mono); color: var(--fg-muted); }
+.palette-item[aria-selected="true"] .palette-label { font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .2em; }
+.palette-num, .palette-right { font: 500 1.0625rem var(--font-ui, var(--ui-fallback)); color: var(--fg); }
 .palette-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.palette-label { font-size: 1.125rem; overflow-wrap: anywhere; }
-.palette-sub { font: 400 .9375rem var(--font-ui, var(--ui-fallback)); color: var(--fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-label { font-size: 1.25rem; overflow-wrap: anywhere; }
+.palette-sub { font: 400 1.0625rem/1.35 var(--font-ui, var(--ui-fallback)); color: var(--fg); overflow-wrap: anywhere; }
+.palette-group { margin:.75rem .75rem .25rem; font:700 1rem/1.4 var(--font-ui,var(--ui-fallback)); color:var(--fg); }
 .palette-empty { padding: 1.1rem .75rem; color: var(--fg-muted); font-size: .9rem; }
-.palette-hints { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; padding: .6rem 1.1rem; border-top: 1px solid var(--border); font: 400 .875rem var(--font-mono); color: var(--fg-muted); }
+.palette-hints { display: flex; flex-wrap: wrap; gap: .4rem 1.1rem; padding: .6rem 1.1rem; border-top: 1px solid var(--border); font: 500 1rem var(--font-ui, var(--ui-fallback)); color: var(--fg); }
 
 /* ---------- Keyboard shortcuts sheet ---------- */
 .help-sheet { position: absolute; top: 5rem; left: 50%; transform: translateX(-50%); width: min(48rem, calc(100vw - 2rem)); max-height: calc(100vh - 6rem); overflow-y: auto; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border-strong); box-shadow: var(--shadow-strong); }

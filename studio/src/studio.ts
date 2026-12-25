@@ -317,9 +317,9 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   const goalButton = el('button', '', 'pill-goal'); goalButton.type = 'button'; goalButton.append(goalBar, goalText);
   goalButton.setAttribute('aria-haspopup', 'dialog'); goalButton.setAttribute('aria-expanded', 'false');
   goalButton.addEventListener('click', () => toggleGoal());
-  const paletteButton = withIcon(button('Jump to… ', () => openPalette('scenes'), 'pill-key'), 'find');
+  const paletteButton = withIcon(button('Find or do ', () => openPalette('all'), 'pill-key'), 'find');
   paletteButton.append(el('kbd', formatKeys('⌘K')));
-  paletteButton.title = 'Jump to a scene, file or command (Cmd/Ctrl+K)';
+  paletteButton.title = 'Find a scene, or say what to do (Cmd/Ctrl+K)';
   // Breadcrumb menus read live manuscript state when opened, so they never go stale.
   const currentScenePath = () => opened?.path ?? null;
   // The manifest's scene array is the reading order; chapters are labels on it.
@@ -803,6 +803,8 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     pillTitle.hidden=!writing;
     placeBefore(pill,pillSave,changesWaiting>0&&proposalsEntry.parentElement===pill?proposalsEntry:documentCommandBar);
     refreshPlaces();
+    // With a book open, Find or do is one of the few things always in the bar. Before that it waits in Navigation.
+    if(places.element.hidden){if(paletteButton.parentElement!==navTop)navTop.append(paletteButton);}else if(moreMenu.button.previousSibling!==paletteButton)moreMenu.button.before(paletteButton);
     // Decisions wait behind Edit. Without a book there is no Edit, so they take a place in the bar themselves.
     if(changesWaiting>0&&places.element.hidden)placeBefore(pill,proposalsEntry,documentCommandBar);else moreMenu.append('book',proposalsEntry);
     moreMenu.tidy();
@@ -1725,7 +1727,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       'reveal-source':()=>{if(repository&&!standalone?.active&&core.revealRepository)void revealSourceFolder();else menuNotice('Open a project first to show its folder.');},
       'find-in-manuscript':openManuscriptSearch,
       'toggle-sidebar':()=>{if(palette.isOpen())palette.close();navigation.toggle();},
-      'go-to-scene':()=>openPalette('scenes'),
+      'go-to-scene':()=>openPalette('all'),
       'go-to-file':()=>openPalette('files'),
       'all-commands':()=>openPalette('commands'),
       'source-files':()=>needsProject(()=>showNavView('files',true),'Open a project first to see its source files.'),
@@ -1822,7 +1824,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     palette.open(scope, query);
   }
   function paletteItems(scope: PaletteScope): PaletteItem[] {
-    if (scope === 'scenes') return [...sceneItems(), ...breakItems()];
+    if (scope === 'all') return [...[...sceneItems(), ...breakItems()].map(item => ({...item, group: 'Go to'})), ...otherPaletteItems('commands').map(item => ({...item, group: 'Do'}))];
     return otherPaletteItems(scope);
   }
   /** --- breaks inside the open document, so passages stay one ⌘K away. */
@@ -1901,7 +1903,18 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       Boolean(drafting.state?.scenes.length) && {key: 'next-scene', label: 'Next scene', run: () => stepScene(1)},
       {key: 'shortcuts', label: 'Keyboard shortcuts', right: formatKeys('⌘/'), run: () => toggleHelp(true)},
     ];
-    return commands.filter((item): item is PaletteItem => Boolean(item));
+    const listed = commands.filter((item): item is PaletteItem => Boolean(item));
+    // Everything in More is here too, under the same name, unless the list above already has it.
+    const plain = (label: string) => label.replace(/[….]+$/, '').trim().toLowerCase(), known = new Set(listed.map(item => plain(item.label)));
+    // The same commands under a shorter name.
+    for (const name of ['find', 'shortcuts', 'new draft', 'fix my notes']) known.add(name);
+    const rest = (moreMenu?.commands() ?? []).flatMap(({node, group}): PaletteItem[] => {
+      const label = [...node.childNodes].filter(child => !(child instanceof HTMLElement && child.tagName === 'KBD')).map(child => child.textContent).join('').trim();
+      if (!label || node === goalButton || known.has(plain(label))) return [];
+      known.add(plain(label));
+      return [{key: `more:${plain(label)}`, label, sub: node.getAttribute('aria-description') || node.title || group, run: () => node.click()}];
+    });
+    return listed.concat(rest);
   }
   // Cmd/Ctrl+J: capture a highlighted passage, otherwise open or close Questions.
   /** The one door: what do you want help with? Shortcuts skip it. */
@@ -2027,7 +2040,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     if (key === 'n' && !event.shiftKey && newDraftButton) run(() => { if (!event.repeat) { void newStandaloneWriting(); } });
     else if (key === 'f' && event.shiftKey) run(openManuscriptSearch);
     else if (key === 'k' && event.shiftKey) run(() => { if (!event.repeat) openCorkboard(); });
-    else if (key === 'k') run(() => openPalette('scenes'));
+    else if (key === 'k') run(() => openPalette('all'));
     else if (key === 'p') run(() => openPalette(event.shiftKey ? 'commands' : 'files'));
     else if (key === '\\') run(() => { if (palette.isOpen()) palette.close(); navigation.toggle(); });
     else if (key === '/' || (key === '?' && event.shiftKey)) run(() => toggleHelp());
@@ -2094,7 +2107,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     if(!repository&&projectLibrary.supported)welcome.append(button('Open Projects',()=>void projectLibrary.open()));
     if (!repository && core.available()&&!projectLibrary.supported) welcome.append(button('Choose a GitHub repository…', () => {void github.open(true);}, 'primary github-welcome-entry'),button('Open a local folder…',()=>{void selectRepository(()=>core.pickRepository());}));
     const keys = el('dl', '', 'welcome-keys');
-    for (const [shortcut, label] of [['⌘K', 'Jump to a scene'], ['⌘P', 'Browse files'], ['⌘⇧P', 'Every command'], ['⌘,', 'Theme, fonts and size'], ['⌘/', 'All shortcuts']]) {
+    for (const [shortcut, label] of [['⌘K', 'Find or do'], ['⌘P', 'Browse files'], ['⌘⇧P', 'Every command'], ['⌘,', 'Theme, fonts and size'], ['⌘/', 'All shortcuts']]) {
       const term = el('dt'); term.append(el('kbd', formatKeys(shortcut))); keys.append(term, el('dd', label));
     }
     welcome.append(keys);

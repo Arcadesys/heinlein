@@ -2,7 +2,7 @@
 // Every shortcut the app shows anywhere must be listed here: shortcuts.test.ts checks studio.ts against it.
 export const SHORTCUT_GROUPS: {name: string; items: {label: string; keys: string}[]}[] = [
   {name: 'Navigate', items: [
-    {label: 'Jump to scene', keys: '⌘K'}, {label: 'Plan: every scene as a card', keys: '⌘⇧K'}, {label: 'Files', keys: '⌘P'}, {label: 'Commands', keys: '⌘⇧P'}, {label: 'Open folder', keys: '⌘O'},
+    {label: 'Find or do: any scene or command', keys: '⌘K'}, {label: 'Plan: every scene as a card', keys: '⌘⇧K'}, {label: 'Files', keys: '⌘P'}, {label: 'Commands', keys: '⌘⇧P'}, {label: 'Open folder', keys: '⌘O'},
     {label: 'Show or hide navigation', keys: '⌘\\'}, {label: 'Show or hide writing controls', keys: '⌘⇧H'}, {label: 'Move scene up or down in a list', keys: '⌥↑ ⌥↓'}, {label: 'Step back / close', keys: 'esc'},
   ]},
   {name: 'Write', items: [

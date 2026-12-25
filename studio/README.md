@@ -47,7 +47,7 @@ unchanged until the author adjusts it. Sound choices and volume are remembered.
 ## One bar, one menu
 
 The bar holds what every page needs and nothing else: the places, **Navigation**,
-the save state, **Reading**, **Heinlein** and **More**.
+the save state, **Reading**, **Heinlein**, **Find or do** and **More**.
 
 - **Places** come first: **Plan** shows every scene as a card, **Write** is the page,
   **Edit** puts one change at a time beside its scene and says how many wait, and
@@ -57,6 +57,8 @@ the save state, **Reading**, **Heinlein** and **More**.
   it. Drag one to move it, or press **Alt+Left** and **Alt+Right**. In a narrow window
   or with large text, the strip shows only the open scene, its number, and a button
   for the scene before and after.
+- **Find or do** (**Cmd+K**) is one box for every scene and every command. Type part of a
+  name and press **Return**.
 - **In Edit**, press **A** to accept a change or **K** to keep your words, or choose
   **Decide later**. The strip says how many decisions wait in each scene. **Hear it**
   reads the new words aloud with your computer's own voice.

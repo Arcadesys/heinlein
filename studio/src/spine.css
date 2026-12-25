@@ -5,6 +5,10 @@
 .studio .places > .place:hover { background:var(--control-bg-hover); }
 /* Where you are: a filled tab with reversed text. */
 .studio .places > .place[aria-current], .studio .places > .place[aria-current]:hover { background:var(--fg); color:var(--bg); }
+/* Find or do reads like its neighbours in the bar. */
+.studio > .status-pill > button.pill-key { display:inline-flex; align-items:center; gap:.5rem; min-block-size:48px; margin:0; padding:4px .75rem; border:0; background:transparent; box-shadow:none; color:var(--fg); font:600 1rem/1.2 var(--font-ui,var(--ui-fallback)) !important; white-space:nowrap; }
+.studio > .status-pill > button.pill-key:hover { background:var(--control-bg-hover); }
+.studio > .status-pill > button.pill-key kbd { padding:0; border:0; background:none; font:inherit; color:inherit; }
 .place > span { min-inline-size:0; }
 /* The number keeps its room when nothing waits, so the bar never shifts. */
 .place[data-place="edit"] { min-inline-size:7.25rem; }

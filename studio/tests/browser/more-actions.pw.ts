@@ -12,11 +12,10 @@ test('@smoke More actions lists labelled commands without header fragments', asy
   const words = dialog.locator('.pill-words');
   await expect(words).toBeVisible();
   expect(await words.evaluate(el => getComputedStyle(el, '::before').content)).toContain('Current scene');
-  // Since 1.21 the quick jump sits at the top of Navigation, named in words, and no longer in More.
+  // Find or do is in the bar beside More while a book is open, named in words.
   await expect(dialog.locator('.pill-key')).toHaveCount(0);
   await page.keyboard.press('Escape');
-  const palette = page.locator('.nav-top').getByRole('button', {name: /^Jump to…/});
-  if (!await palette.isVisible()) await page.getByRole('button', {name: 'Navigation'}).click();
+  const palette = page.locator('.status-pill').getByRole('button', {name: /^Find or do/});
   await expect(palette).toBeVisible();
 });
 

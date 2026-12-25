@@ -72,4 +72,17 @@ test.describe('places and strip',{tag:'@regression'},()=>{
   await strip(page).getByRole('button',{name:'Next scene: Meeting'}).click();await expect(strip(page).locator('.spine-here')).toHaveText('Meeting3 of 6');
   expect((await new AxeBuilder({page}).include('.places').include('.spine').analyze()).violations).toEqual([]);
  });
+ test('Find or do opens a scene or runs any command in More, from one box',async({page})=>{
+  const box=page.getByRole('dialog',{name:'Find or do',exact:true}),rows=box.getByRole('option');
+  await page.getByRole('button',{name:/^More/}).click();
+  const more=page.getByRole('dialog',{name:'More actions',exact:true});await more.getByRole('button',{name:'Show all commands',exact:true}).click();
+  const names=(await more.locator('.more-group-main > button:visible:enabled:not(.pill-goal)').evaluateAll(nodes=>nodes.map(node=>[...node.childNodes].filter(child=>(child as Element).tagName!=='KBD').map(child=>child.textContent).join('').replace(/…$/,'').trim())));
+  await page.keyboard.press('Escape');expect(names.length).toBeGreaterThan(10);
+  await page.getByRole('button',{name:/^Find or do/}).click();await expect(box.locator('.palette-group')).toHaveText(['Go to','Do']);
+  expect((await new AxeBuilder({page}).include('.palette').analyze()).violations).toEqual([]);
+  const labels=(await rows.locator('.palette-label').allTextContents()).map(name=>name.toLowerCase());
+  for(const name of names)expect(labels.some(label=>name.toLowerCase().split(' ').every(word=>label.includes(word))),`${name} is in Find or do`).toBe(true);
+  await page.keyboard.type('brid');await expect(rows.first()).toContainText('Bridge');await page.keyboard.press('Enter');await expect(scene(page,'Bridge')).toHaveAttribute('aria-current','true');
+  await page.keyboard.press('ControlOrMeta+k');await page.keyboard.type('word count');await page.keyboard.press('Enter');await expect(page.getByRole('dialog',{name:/word counts/i})).toBeVisible();
+ });
 });

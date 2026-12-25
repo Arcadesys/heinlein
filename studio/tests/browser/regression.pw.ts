@@ -248,7 +248,7 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await page.setViewportSize({width:1440,height:900});await openProject(page);await openScene(page,'Arrival');
   const toggle=page.locator('.navigation-toggle'),list=page.locator('#navigation-drawer');
   await expect(toggle).toHaveAttribute('aria-expanded','true');
-  await expect(page.locator('.nav-top button:visible')).toHaveText([/^Novel A/,/^Jump to…/]);
+  await expect(page.locator('.nav-top button:visible')).toHaveText([/^Novel A/]);
   const line=()=>page.locator('.cm-line').first().evaluate(el=>{const r=el.getBoundingClientRect();return [r.x,r.width];});
   await editor(page).focus();await page.keyboard.press('ControlOrMeta+End');const before=await line();
   // Typing hides the bar and the scene list together; one Escape brings both back.
@@ -268,7 +268,7 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await openProject(page);await openScene(page,'Arrival');
   await page.getByRole('button',{name:'Close navigation'}).click();
   const shown=()=>page.locator('.studio button:visible').allTextContents();
-  await expect.poll(async()=>(await page.locator('.status-pill button:visible').allTextContents()).map(name=>name.trim())).toEqual(['Plan','Write','Edit','Navigation','Reading','Heinlein','More']);
+  await expect.poll(async()=>(await page.locator('.status-pill button:visible').allTextContents()).map(name=>name.trim())).toEqual(['Plan','Write','Edit','Navigation','Reading','Heinlein',expect.stringMatching(/^Find or do/),'More']);
   // The strip names the open scene, so the bar does not say it twice.
   await expect(page.locator('.pill-title')).toBeHidden();await expect(page.locator('.spine [aria-current]')).toHaveText('Arrival');await expect(page.locator('.document-tabs')).toBeHidden();
   const line=()=>page.locator('.cm-line').first().evaluate(el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height];});
