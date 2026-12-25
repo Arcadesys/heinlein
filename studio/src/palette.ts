@@ -7,6 +7,8 @@ interface PaletteHooks {
   items(scope: PaletteScope): PaletteItem[];
   /** Scenes only, the items with a number: move the highlighted scene one place; resolves to the new list when it moved. */
   reorder?(key: string, direction: -1 | 1): Promise<boolean> | boolean;
+  /** Browse every command in groups instead of typing. */
+  browse?(): void;
   closed(): void;
 }
 export const PALETTE_SCOPES: {id: PaletteScope; label: string; keys: string; glyph: string}[] = [
@@ -164,6 +166,12 @@ export function createPalette(host: HTMLElement, hooks: PaletteHooks) {
     list = node('div', 'palette-list'); list.id = `${id}-list`; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Results');
     const hints = node('div', 'palette-hints');
     for (const hint of ['↑↓ move', '↵ open', '⇥ files or commands', `${formatKeys('⌥↑↓')} move a scene`, 'esc close']) hints.append(node('span', '', hint));
+    if (hooks.browse) {
+      const browse = node('button', 'palette-browse', 'More actions'); browse.type = 'button';
+      browse.addEventListener('mousedown', event => event.preventDefault());
+      browse.addEventListener('click', () => { close(); hooks.browse?.(); });
+      hints.append(browse);
+    }
     panel.append(head, chips, node('div', 'palette-rule'), list, hints);
     element.append(backdrop, panel);
     host.append(element);

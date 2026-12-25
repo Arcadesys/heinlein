@@ -1,4 +1,4 @@
-import {openMore} from './heinlein';
+import {openMore,moreDoor} from './heinlein';
 import {test,expect,type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
@@ -29,7 +29,7 @@ test('full screen focus is a keyboard action with a clear exit and stable manusc
 test('controls can slide away without full screen and the word goal preference survives reload',async({page})=>{
  await page.goto('/tests/browser/projects.html');const editor=page.locator('.cm-content');await expect(editor).toBeVisible();const text=await editor.innerText(),width=(await editor.boundingBox())!.width;
  await hideControls(page);await expect(page.locator('.status-pill')).toBeHidden();await expect(page.locator('.standalone-toolbar')).toBeHidden();await expect(editor).toBeFocused();expect((await editor.boundingBox())!.width).toBeCloseTo(width,0);expect(await editor.innerText()).toBe(text);
- await page.keyboard.press('Tab');const show=page.getByRole('button',{name:'Show controls',exact:true});await expect(show).toBeFocused();await expect(show).toBeInViewport();await page.keyboard.press('Enter');await expect(await page.getByRole('button',{name:'Hide controls',exact:true}).isVisible()?page.getByRole('button',{name:'Hide controls',exact:true}):page.getByRole('button',{name:'More actions'})).toBeFocused();
+ await page.keyboard.press('Tab');const show=page.getByRole('button',{name:'Show controls',exact:true});await expect(show).toBeFocused();await expect(show).toBeInViewport();await page.keyboard.press('Enter');await expect(await page.getByRole('button',{name:'Hide controls',exact:true}).isVisible()?page.getByRole('button',{name:'Hide controls',exact:true}):moreDoor(page)).toBeFocused();
  const appearance=async()=>{await openMore(page);await page.getByRole('button',{name:'Appearance',exact:false}).click();await page.getByRole('button',{name:'Editor',exact:true}).click();};
  await appearance();const goal=page.getByRole('switch',{name:'Show word goal while controls are hidden',exact:true});await expect(goal).toHaveAttribute('aria-checked','false');await goal.click();await page.keyboard.press('Escape');await hideControls(page);await expect(page.locator('.focus-word-goal')).toBeVisible();await expect(page.locator('.focus-word-goal')).toContainText('words');
  await page.keyboard.press('ControlOrMeta+,');await expect(page.getByRole('dialog',{name:'Appearance'})).toBeVisible();await expect(page.locator('.status-pill')).toBeVisible();await page.keyboard.press('Escape');await page.reload();await appearance();await expect(goal).toHaveAttribute('aria-checked','true');

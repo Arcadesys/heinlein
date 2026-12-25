@@ -1,10 +1,11 @@
+import {openMenu} from './heinlein';
 import {test,expect,type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 async function project(page:Page,name:string){const navigation=page.getByRole('dialog',{name:'Navigation',exact:true});if(await navigation.isVisible())await navigation.getByRole('button',{name:'Return to writing',exact:true}).click();await page.locator('.project-switcher').focus();await page.keyboard.press('Enter');await page.getByRole('button',{name:`Open ${name}`,exact:true}).focus();await page.keyboard.press('Enter');await expect(page.locator('.project-library')).not.toBeVisible();await expect(page.locator('.files .project-connection-entry')).toBeVisible();}
 async function connection(page:Page){
   const direct=page.locator('.files .project-connection-entry');
   if(await direct.isVisible()){await direct.focus();await page.keyboard.press('Enter');}
-  else{await page.getByRole('button',{name:'More actions',exact:true}).focus();await page.keyboard.press('Enter');const entry=page.getByRole('button',{name:'AI connections…',exact:true});await entry.focus();await page.keyboard.press('Enter');}
+  else{await openMenu(page);const entry=page.getByRole('button',{name:'AI connections…',exact:true});await entry.focus();await page.keyboard.press('Enter');}
   await expect(page.getByRole('dialog',{name:'AI connections',exact:true})).toBeVisible();
 }
 for(const high of [false,true])test(`one connection grants projects with easy setup and revokes without changing writing (${high?'contrast':'default'})`,async({page},info)=>{

@@ -1,4 +1,4 @@
-import {openMore,showControls} from './heinlein';
+import {openMore,showControls,openMenu} from './heinlein';
 import {test,expect,type Page} from '@playwright/test';
 /**
  * Core-flow regression suite (@regression). One synthetic project ("Novel A") with
@@ -268,7 +268,7 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await openProject(page);await openScene(page,'Arrival');
   await page.getByRole('button',{name:'Close navigation'}).click();
   const shown=()=>page.locator('.studio button:visible').allTextContents();
-  await expect.poll(async()=>(await page.locator('.status-pill button:visible').allTextContents()).map(name=>name.trim())).toEqual(['Plan','Write','Edit','Navigation','Reading','Heinlein',expect.stringMatching(/^Find or do/),'More']);
+  await expect.poll(async()=>(await page.locator('.status-pill button:visible').allTextContents()).map(name=>name.trim())).toEqual(['Plan','Write','Edit','Navigation','Reading','Heinlein',expect.stringMatching(/^Find or do/)]);
   // The strip names the open scene, so the bar does not say it twice.
   await expect(page.locator('.pill-title')).toBeHidden();await expect(page.locator('.spine [aria-current]')).toHaveText('Arrival');await expect(page.locator('.document-tabs')).toBeHidden();
   const line=()=>page.locator('.cm-line').first().evaluate(el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height];});
@@ -277,7 +277,7 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await expect.poll(shown).toEqual([]);expect(await line()).toEqual(before);
   await page.keyboard.press('Escape');await expect(page.locator('.status-pill')).toBeVisible();await expect(editor(page)).toBeFocused();expect(await line()).toEqual(before);
   await page.keyboard.type('.');await expect(page.locator('.status-pill')).toBeHidden();await showControls(page);
-  await page.getByRole('button',{name:'More actions',exact:true}).click();
+  await openMenu(page);
   const more=page.getByRole('dialog',{name:'More actions'});
   await expect(more.getByRole('region',{name:'This scene'}).locator('.more-group-main > button:visible')).toHaveText(['Find','Split scene at cursor','Read beside…']);
   await expect(more.getByRole('region',{name:'This book'}).locator('button:visible').first()).toHaveText(/^Word counts/);await expect(more.locator('.project-switcher')).toHaveCount(0);
@@ -456,8 +456,11 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await select(page,'Marlo counted the crates twice.');
   await page.mouse.move(5,5);
   await page.locator('.heinlein-launch:visible').first().click();
-  const door=page.getByRole('dialog',{name:'What do you want help with?'});
+  const door=page.getByRole('region',{name:'What do you want help with?'});
   await expect(door).toBeVisible();
+  // It is Heinlein's own panel, at the side, and the choice opens in the same place.
+  const panel=page.locator('#conversation-rail');await expect(panel.locator('.heinlein-door')).toBeVisible();
+  expect((await panel.boundingBox())!.x).toBeGreaterThan(300);
   await expect(door.locator('.heinlein-door-using')).toContainText('Highlighted words');
   await expect(door.locator('.heinlein-door-choice strong')).toHaveText(['Ask a question','Revise these words','Review the scene or chapter']);
   for(const row of await door.locator('.heinlein-door-choice').all())expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -467,6 +470,9 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await expect(page.locator('.heinlein-verb[data-verb="revise"]:visible')).toHaveAttribute('aria-pressed','true');
   await expect(page.locator('[data-send="revise"]')).toContainText('Revise these words');
   await expect(page.locator('[data-send="ask"]')).toBeHidden();
+  // Back returns to the choices; clicking the page puts the panel away.
+  await panel.getByRole('button',{name:'Back',exact:true}).click();await expect(door).toBeVisible();
+  await page.mouse.click(60,400);await expect(panel).toBeHidden();await expect(editor(page)).toBeFocused();
   expect(await providerCalls(page)).toEqual([]);
   expect(await stored(page)).toBe(opening);
  });

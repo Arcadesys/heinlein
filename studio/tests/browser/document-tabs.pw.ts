@@ -1,4 +1,4 @@
-import {showControls} from './heinlein';
+import {showControls,openMenu} from './heinlein';
 import {test,expect} from '@playwright/test';import AxeBuilder from '@axe-core/playwright';
 for(const high of [false,true])test(`document tabs and saved reading panes ${high?'high contrast':'default'}`,async({page},info)=>{
  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
@@ -45,7 +45,7 @@ for(const high of [false,true])test(`document tabs and saved reading panes ${hig
   expect(await page.evaluate(()=>(window as any).documentFixture.view().state.selection.main.head)).toBe(position.head);
   expect(await page.locator('.active-document-pane').evaluate(el=>el.scrollTop)).toBeCloseTo(position.top,0);
   await page.waitForTimeout(650);expect(await page.evaluate(()=>(window as any).documentFixture.fixture.projects[0].resume.scrollTop)).toBe(Math.round(position.top));
-  const documents=page.getByRole('button',{name:'More actions',exact:true}); if(await documents.isVisible()) await documents.click();
+  await openMenu(page);
   await page.getByRole('button',{name:'Read beside…',exact:true}).click(); await page.getByRole('button',{name:`Read beside active document: ${paths[0]}`,exact:true}).click();await expect(reference.locator('.reference-path')).toHaveText(paths[0]);
   await page.evaluate(()=>{(window as any).documentFixture.view().focus();});
   const stable=await page.evaluate(()=>{const v=(window as any).documentFixture.view(),at=v.coordsAtPos(v.state.selection.main.head);return{top:at.top,width:v.contentDOM.getBoundingClientRect().width,head:v.state.selection.main.head};});

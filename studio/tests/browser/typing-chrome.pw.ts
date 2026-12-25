@@ -1,4 +1,4 @@
-import {openMore} from './heinlein';
+import {moreDoor,openMenu,openMore} from './heinlein';
 import {expect, test, type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 const chrome = (page:Page) => page.locator('.studio');
@@ -99,10 +99,10 @@ test('scrolled passage and reference width remain steady, including reduced moti
 
 test('wrapped tools remain reachable after restore and typing in Questions leaves them visible', async ({page},info) => {
   await open(page);await type(page);await page.keyboard.press('Escape');
-  const actions=page.getByRole('button',{name:'More actions',exact:true});await actions.focus();
+  const actions=moreDoor(page);await actions.focus();
   await expect.poll(()=>actions.evaluate(el=>{const r=el.getBoundingClientRect();return r.height>=48 && el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));})).toBe(true);
   await page.screenshot({path:info.outputPath('restored-editing-actions-focus.png')});
-  await page.keyboard.press('Enter');const dialog=page.getByRole('dialog',{name:'More actions',exact:true});await expect(dialog).toBeVisible();await page.keyboard.press('Escape');await expect(actions).toBeFocused();
+  await openMenu(page);const dialog=page.getByRole('dialog',{name:'More actions',exact:true});await expect(dialog).toBeVisible();await page.keyboard.press('Escape');await expect(actions).toBeFocused();
   const text=(await sample(page)).text;
   await page.locator('.heinlein-launch:visible').first().click();await page.locator('.heinlein-door [data-choice="ask"]').click();
   const question=page.locator('.question-panel textarea').first();await expect(question).toBeVisible();await question.fill('Only a synthetic question, not sent.');

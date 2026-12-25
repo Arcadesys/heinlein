@@ -79,7 +79,7 @@ import { attachMenu, type MenuItem } from './menu';
 import { createBinderTree } from './binderTree';
 import { createPalette, type PaletteItem, type PaletteScope } from './palette';
 import { formatKeys, shortcutSheet } from './shortcuts';
-import { openHelpSheet } from './helpSheet';
+import { createHelpStart, type HelpSheetOptions } from './helpSheet';
 import { ZOOM_STEPS, loadZoom, saveZoom, nextZoom, shortcutAction, type ZoomAction } from './zoom';
 
 const basename = (path: string) => path.split('/').pop() || path;
@@ -630,7 +630,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     rendered:()=>refreshNavSwitch(),
     create:scope=>{void openWriterThread(undefined,scope).catch(reportError);}
   });
-  const chatRail=createConversationRail(threadSidebar.element,()=>standalone?.active?standalone.writingElement:documentViews.readingElement()??(chapterEditor??editor)?.view.contentDOM??null,returnFromQuestions,modal=>navigation.suspend(modal));
+  const chatRail=createConversationRail(threadSidebar.element,()=>standalone?.active?standalone.writingElement:documentViews.readingElement()??(chapterEditor??editor)?.view.contentDOM??null,returnFromQuestions,modal=>navigation.suspend(modal),()=>activeWriter()||readingActive()?createHelpStart(helpOptions()):null);
   // The sidebar does double duty: Manuscript (the binder) or Threads (Heinlein chats and reviews, opened as tabs).
   const {navPanel, navTop, showNavView, refreshNavSwitch, showProject} = createProjectNavigator({
     manuscriptPane, files, backToProject, projectMenu, standalone: () => Boolean(standalone?.active),
@@ -655,7 +655,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       focusWriter: () => { focusWriterView(); if (!editor && !chapterEditor) activeDocumentPane.focus(); },
     },
     tabs: {open: tab=>workspaceTabs.openDocumentTab(tab), close: tab=>workspaceTabs.closeDocumentTab(tab),
-      menu: () => moreMenu && {root, button: moreMenu.button}, focusWriting: () => focusWriterView()},
+      menu: () => moreMenu && {root, button: moreMenu.button.hidden ? paletteButton : moreMenu.button}, focusWriting: () => focusWriterView()},
     canHide: () => loadAppearance().fade && !disposed && !operations.busy && !selecting && !repositoryDetached && !docSession.recoveryPending && !root.inert && !readingActive(),
   });
   const documentViews = createDocumentView(core, {
@@ -740,7 +740,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   chromeReady = true;
   resetPreview();
   if(core.fullscreen)fullScreenControl=createFullScreenControl(core.fullscreen,{entered:()=>writingChrome?.hide(),exited:()=>writingChrome?.show(),focusWriting:focusWriterView,report:error=>{status.textContent=`Could not change full screen: ${String(error)}`;status.classList.add('error');}});
-  moreMenu=createMoreMenu(root,refreshHeaderLayout);
+  moreMenu=createMoreMenu(root,refreshHeaderLayout,()=>paletteButton);
   const cornerActions=[...corner.children] as HTMLElement[];
   const pickCorner=(...names:string[])=>names.map(name=>cornerActions.find(node=>node.textContent===name||node.classList.contains(name))).filter((node):node is HTMLElement=>!!node);
   const appMain=[...(fullScreenControl?[fullScreenControl.button]:[]),appearance,helpButton,updateEntry];
@@ -803,7 +803,8 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     pillTitle.hidden=!writing;
     placeBefore(pill,pillSave,changesWaiting>0&&proposalsEntry.parentElement===pill?proposalsEntry:documentCommandBar);
     refreshPlaces();
-    // With a book open, Find or do is one of the few things always in the bar. Before that it waits in Navigation.
+    // With a book open, Find or do is in the bar and holds every command, so More steps out of it. Before that, More is in the bar and Find or do waits in Navigation.
+    if(moreMenu.button.hidden===places.element.hidden)moreMenu.button.hidden=!places.element.hidden;
     if(places.element.hidden){if(paletteButton.parentElement!==navTop)navTop.append(paletteButton);}else if(moreMenu.button.previousSibling!==paletteButton)moreMenu.button.before(paletteButton);
     // Decisions wait behind Edit. Without a book there is no Edit, so they take a place in the bar themselves.
     if(changesWaiting>0&&places.element.hidden)placeBefore(pill,proposalsEntry,documentCommandBar);else moreMenu.append('book',proposalsEntry);
@@ -1774,6 +1775,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       await drafting.reorderScene(key, direction);
       return order() !== before;
     },
+    browse: () => moreMenu?.button.click(),
     closed: () => focusEditor(),
   });
   let searchNavigation = 0;
@@ -1864,6 +1866,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     const commands: (PaletteItem | false)[] = [
       Boolean(writingChrome) && {key:'hide-controls',label:writingChrome?.hidden?'Show writing controls':'Hide writing controls',right:formatKeys('⌘⇧H'),run:()=>writingChrome?.toggle()},
       Boolean(fullScreenControl) && {key:'fullscreen',label:fullScreenControl?.active?'Exit full screen':'Full screen focus mode',run:()=>{void fullScreenControl?.toggle();}},
+      Boolean(moreMenu) && {key: 'more-actions', label: 'More actions', sub: 'Every command, sorted by scene, book and app', run: () => moreMenu?.button.click()},
       Boolean(newDraftButton) && {key: 'new-draft', label: 'New Markdown draft', right: formatKeys('⌘N'), run: () => newDraftButton?.click()},
       canPublish()&&{key:'publish-book',label:'Publish book…',sub:'Designed PDF, EPUB and DOCX from your current text',run:()=>{bookPublish.open(drafting.state!.project);}},
       Boolean(repository&&!standalone?.active&&drafting.state?.revision&&(core.exportManuscript||core.saveMarkdownExport))&&{key:'export-manuscript',label:'Export manuscript…',sub:'PDF, EPUB, Markdown, HTML or DOCX',run:()=>{void markdownExport.open(drafting.state!.project,{kind:'project'});}},
@@ -1929,6 +1932,11 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       return;
     }
     if (!card && waitingSuggestion && !root.querySelector('.conversation-rail-dialog[open]')) { waitingSuggestion(); return; }
+    if (chatRail.startShowing()) {chatRail.hide(); return;}
+    chatRail.showStart();
+  }
+  /** What Heinlein can do with the highlighted words, or with the whole scene. */
+  function helpOptions(): HelpSheetOptions {
     // Reading view has no editing selection, so there the choices are about the whole scene.
     const writer = activeWriter(); const text = writer?.view.state.doc.toString() ?? '';
     const range = writer?.view.state.selection.main; const picked = !readingActive() && range && !range.empty && writer?.view.state.selection.ranges.length === 1 ? text.slice(range.from, range.to) : '';
@@ -1936,9 +1944,8 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     const quote = picked.replace(/\s+/g, ' ').trim(); const short = quote.length > 60 ? `${quote.slice(0, 57)}…` : quote;
     const notes = editor && !standalone?.active ? findAuthorComments(text).length : 0;
     const ai = aiConnected();
-    openHelpSheet(root, {
+    return {
       using: picked ? `Highlighted words · “${short}” · ${count(picked)}` : `This scene · ${count(text)}`,
-      cancel: () => focusWriterView(),
       choices: [
         {id: 'ask', title: 'Ask a question', keys: formatKeys('⌘J'), detail: `Get advice about ${picked ? 'these words' : 'this scene'}. Nothing in your writing changes.`, run: () => {void openHeinlein('passage', 'ask');}},
         {id: 'revise', title: 'Revise these words', keys: formatKeys('⌘⇧J'), detail: 'Heinlein proposes a rewrite. You see old and new on the page, then accept or keep yours.',
@@ -1947,8 +1954,8 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
           unavailable: !ai ? 'Connect Claude or ChatGPT first. Choose Ask to set it up.' : null, run: () => {void addressNotes();}}] : []),
         {id: 'review', title: 'Review the scene or chapter', detail: 'Reviewers read the whole thing and give you a list of fixes to decide on.', run: () => {void openHeinlein('scene');}},
       ],
-      history: () => {chatRail.showList(); chatRail.show();},
-    });
+      history: open => chatRail.toggleList(open),
+    };
   }
   function askShortcut() {
     if(refuseReferenceAction()||refuseReadingAction())return;

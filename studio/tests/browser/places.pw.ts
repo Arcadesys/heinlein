@@ -74,7 +74,9 @@ test.describe('places and strip',{tag:'@regression'},()=>{
  });
  test('Find or do opens a scene or runs any command in More, from one box',async({page})=>{
   const box=page.getByRole('dialog',{name:'Find or do',exact:true}),rows=box.getByRole('option');
-  await page.getByRole('button',{name:/^More/}).click();
+  // Every command is one press further on, sorted into groups, for a writer who would rather look than type.
+  await expect(page.locator('.status-pill .more-actions')).toBeHidden();
+  await page.getByRole('button',{name:/^Find or do/}).click();await box.getByRole('button',{name:'More actions',exact:true}).click();
   const more=page.getByRole('dialog',{name:'More actions',exact:true});await more.getByRole('button',{name:'Show all commands',exact:true}).click();
   const names=(await more.locator('.more-group-main > button:visible:enabled:not(.pill-goal)').evaluateAll(nodes=>nodes.map(node=>[...node.childNodes].filter(child=>(child as Element).tagName!=='KBD').map(child=>child.textContent).join('').replace(/…$/,'').trim())));
   await page.keyboard.press('Escape');expect(names.length).toBeGreaterThan(10);

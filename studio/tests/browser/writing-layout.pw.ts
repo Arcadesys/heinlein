@@ -1,4 +1,4 @@
-import {openMore,showControls} from './heinlein';
+import {openMore,showControls,moreDoor} from './heinlein';
 import {test,expect,type Page} from '@playwright/test';import AxeBuilder from '@axe-core/playwright';
 const first='invented-archive/lantern-survey/chapters/first-garden/opening.md',second='invented-archive/lantern-survey/chapters/second-river/opening.md';
 async function documentAction(page:Page,label:string){await showControls(page);const target=page.getByRole('button',{name:label,exact:true});if(!await target.isVisible())await openMore(page);await target.click();}
@@ -20,8 +20,8 @@ for(const high of [false,true])test(`writing gets remaining space ${high?'200 hi
   await page.locator('.cm-content').focus();await page.keyboard.press(process.platform==='darwin'?'Meta+ArrowDown':'Control+End');await expect.poll(async()=>(await caret(page)).visible).toBe(true);
  }
  // Hidden status actions are intentionally absent; required visible chrome must still exist.
- await expect(page.getByRole('button',{name:'More actions',exact:true})).toBeVisible();await expect(active).toBeVisible();
- await expect(page.getByRole('button',{name:'More actions',exact:true})).toBeVisible();
+ await expect(moreDoor(page)).toBeVisible();await expect(active).toBeVisible();
+ await expect(moreDoor(page)).toBeVisible();
  for(const selector of ['.status-pill > button:visible',...(high?['.document-tabs button:visible']:[]),'.document-command-bar button:visible']){
   const controls=page.locator(selector);expect(await controls.count(),`${selector} must contain controls`).toBeGreaterThan(0);
   for(const c of await controls.all())expect(await c.evaluate(e=>e.getBoundingClientRect().height)).toBeGreaterThanOrEqual(48);

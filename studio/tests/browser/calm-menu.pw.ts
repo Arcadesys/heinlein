@@ -1,3 +1,4 @@
+import {moreDoor,openMenu} from './heinlein';
 import {expect,test,type Page} from '@playwright/test';
 
 async function open(page:Page){
@@ -13,7 +14,7 @@ test.describe('calm menu',{tag:'@regression'},()=>{
   await page.setViewportSize({width:1440,height:900});await open(page);
   await page.evaluate(zoom=>{document.documentElement.dataset.zoom=zoom;},zoom);await page.waitForTimeout(100);
   const before=await lines(page);
-  const more=page.getByRole('button',{name:'More actions',exact:true});await more.click();
+  const more=moreDoor(page);await openMenu(page);
   const menu=page.getByRole('dialog',{name:'More actions',exact:true});
   await menu.getByRole('button',{name:'Show all commands',exact:true}).click();
   await expect(menu.getByRole('button',{name:'Undo',exact:true})).toBeVisible();
@@ -32,14 +33,14 @@ test.describe('calm menu',{tag:'@regression'},()=>{
   await menu.evaluate(el=>{el.scrollTop=el.scrollHeight;});
   const corner=await menu.evaluate(el=>{const box=el.getBoundingClientRect(),x=el.querySelector('.workspace-actions-close')!.getBoundingClientRect();return{right:box.right-x.right,top:x.top-box.top};});
   expect(corner.right).toBeLessThan(60);expect(corner.top).toBeGreaterThanOrEqual(0);expect(corner.top).toBeLessThan(60);
-  // A press beside the menu closes it and hands the keyboard back to More.
+  // A press beside the menu closes it and hands the keyboard back to Find or do, which led to it.
   await page.mouse.click(3,890);await expect(menu).toHaveCount(0);await expect(more).toBeFocused();
  });
 
  test('the bar keeps every name in a narrow window, in no more than two lines',async({page})=>{
   await page.setViewportSize({width:1440,height:900});await open(page);await page.setViewportSize({width:640,height:800});
   const buttons=page.locator('.status-pill button:visible');
-  await expect(buttons).toHaveText(['Plan','Write','Edit','Navigation','Reading','Heinlein',/^Find or do/,'More']);
+  await expect(buttons).toHaveText(['Plan','Write','Edit','Navigation','Reading','Heinlein',/^Find or do/]);
   expect(new Set(await buttons.evaluateAll(nodes=>nodes.map(node=>Math.round(node.getBoundingClientRect().y)))).size).toBeLessThanOrEqual(2);
  });
 });

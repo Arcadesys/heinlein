@@ -47,7 +47,7 @@ unchanged until the author adjusts it. Sound choices and volume are remembered.
 ## One bar, one menu
 
 The bar holds what every page needs and nothing else: the places, **Navigation**,
-the save state, **Reading**, **Heinlein**, **Find or do** and **More**.
+the save state, **Reading**, **Heinlein** and **Find or do**.
 
 - **Places** come first: **Plan** shows every scene as a card, **Write** is the page,
   **Edit** puts one change at a time beside its scene and says how many wait, and
@@ -69,7 +69,8 @@ the save state, **Reading**, **Heinlein**, **Find or do** and **More**.
   bring them back. The bar and the strip keep their space, so the text never moves or rewraps. A
   save problem still shows. To keep the bar in view, turn off **Appearance → Editor
   → Hide everything but the words while typing**.
-- **More** sorts every other command by what it acts on: **This scene**, **This
+- **More** opens from the foot of Find or do, as **More actions**. (Without a book open,
+  it is in the bar.) It sorts every other command by what it acts on: **This scene**, **This
   book** and **The app**. Each command is an icon and a name. Less
   common commands are one step further, under **Show all commands**. Press **Escape**
   or click beside the menu to close it.
@@ -718,7 +719,9 @@ tag to read its note. **Hide marks** at the top gives a clean page, without
 notes, X marks or suggestions, and is remembered.
 
 **One Heinlein button.** It is in the top bar of every scene and chapter, and in every draft.
-**Past conversations** in its window opens earlier chats and reviews.
+It opens one panel at the side: choose what you want help with, and the answer comes in
+the same place. **Back** returns to the choices. **Past conversations** lists earlier chats
+and reviews. Press **Escape** or click the page to put the panel away.
 
 **Have Heinlein address notes.** Save the scene, then choose **More → Fix my notes**
 (the button shows how many notes the scene has), the command palette entry, or

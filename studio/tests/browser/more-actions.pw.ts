@@ -1,4 +1,4 @@
-import {openMore} from './heinlein';
+import {moreDoor,openMore} from './heinlein';
 import {expect, test} from '@playwright/test';
 
 test('@smoke More actions lists labelled commands without header fragments', async ({page}) => {
@@ -22,8 +22,8 @@ test('@smoke More actions lists labelled commands without header fragments', asy
 test('the bar shows quiet names with icons, and fills in the one under the pointer', async ({page}) => {
   await page.goto('/tests/browser/document-tabs.html');
   await page.waitForFunction(() => document.documentElement.dataset.tabsReady === 'true');
-  const more = page.getByRole('button', {name: 'More actions', exact: true});
-  await expect(more).toBeVisible(); await expect(more).toHaveText('More'); await expect(more).toHaveAttribute('data-icon', 'more');
+  const more = moreDoor(page);
+  await expect(more).toBeVisible(); 
   const face = () => more.evaluate(el => getComputedStyle(el).backgroundColor);
   await page.mouse.move(0, 700); await expect.poll(face).toBe('rgba(0, 0, 0, 0)');
   await more.hover(); await expect.poll(face).not.toBe('rgba(0, 0, 0, 0)');

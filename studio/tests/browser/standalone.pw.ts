@@ -1,7 +1,7 @@
-import {openMore,unfoldMore} from './heinlein';
+import {openMore,unfoldMore,openMenu,moreDoor} from './heinlein';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-const activate = async (l: import('@playwright/test').Locator) => { if(!await l.isVisible()){const nav=l.page().getByRole('dialog',{name:'Navigation'});if(await nav.isVisible())await l.page().keyboard.press('Escape');await l.page().getByRole('button',{name:'More actions'}).click();await unfoldMore(l.page());} await l.focus(); await l.page().keyboard.press('Enter'); };
+const activate = async (l: import('@playwright/test').Locator) => { if(!await l.isVisible()){const nav=l.page().getByRole('dialog',{name:'Navigation'});if(await nav.isVisible())await l.page().keyboard.press('Escape');await openMenu(l.page());await unfoldMore(l.page());} await l.focus(); await l.page().keyboard.press('Enter'); };
 const writing = (p: import('@playwright/test').Page) => p.locator('.standalone-editor .cm-content');
 test('start without setup, local keep/restart/find/resume/discard/restore by keyboard', {tag: '@smoke'}, async ({ page }) => {
     await page.goto('/tests/browser/standalone.html');
@@ -134,7 +134,7 @@ test('Cmd+N keeps writing and opens a focused blank Markdown draft with discover
   await activate(appearance);await activate(page.getByRole('button',{name:'High contrast',exact:true}));await page.keyboard.press('Escape');
   // The native dialog close event restores focus asynchronously. Finish that
   // transition before beginning a separate keyboard action in the editor.
-  await expect(page.getByRole('button',{name:'More actions'})).toBeFocused();
+  await expect(moreDoor(page)).toBeFocused();
   for(let i=0;i<5;i++)await page.keyboard.press('Meta+=');
   await expect(page.locator('html')).toHaveAttribute('data-zoom','200');
   await writing(page).focus();await page.keyboard.insertText('Keyboard draft — café 🦊');

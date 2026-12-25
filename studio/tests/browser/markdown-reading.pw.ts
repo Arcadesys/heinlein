@@ -1,4 +1,4 @@
-import {openMore,showControls} from './heinlein';
+import {openMore,showControls,openMenu} from './heinlein';
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 // Invented text and a simulated backend, through the production panel, reader and writer.
@@ -214,7 +214,7 @@ test('Approving from Reading stays in Reading and removes only resolved marks, w
 test('A saved reference reads as formatted text with no marks, and stays exact in Source', async ({ page }) => {
   await start(page);
   await closeReview(page);
-  const documents=page.getByRole('button',{name:'More actions',exact:true});if(await documents.isVisible())await documents.click();
+  await openMenu(page);
   await page.getByRole('button',{name:'Read beside…',exact:true}).click();await page.getByRole('button', { name: 'Read beside active document: opening.md', exact: true }).click();
   const pane = page.getByRole('region', { name: 'Saved source reference', exact: true });
   const raw = await baseline(page);
