@@ -17,6 +17,7 @@
     "allow-export-manuscript",
     "allow-reveal-repository",
     "allow-publish-book",
+    "allow-has-book-design",
     "allow-load-manuscript",
     "allow-list-system-fonts",
     "allow-illustration-request",

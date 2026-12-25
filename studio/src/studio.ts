@@ -754,15 +754,16 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   navTop.append(pillProject,paletteButton);
   // The four places of a book, and the book itself along the bottom of the window.
   const places=createPlaces(place=>{
+    if(place==='publish'){if(!canPublish()||bookPublish.isOpen)return;proposals.close();corkboard.close(false);bookPublish.open(drafting.state!.project);return;}
+    bookPublish.close(false);
     if(place==='edit'){corkboard.close(false);void openRevisions();return;}
     proposals.close();
     if(place==='plan'){openCorkboard();return;}
     corkboard.close(false);
-    if(place==='write')focusWriterView();
-    else if(canPublish())bookPublish.open(drafting.state!.project);
+    focusWriterView();
   });
   const spine=createSpine({
-    open:path=>{if(proposals.editing){proposals.show(path);return;}corkboard.close(false);if(opened?.path===path)focusWriterView();else void showDocument(path);},
+    open:path=>{if(bookPublish.isOpen){bookPublish.showScene(path);return;}if(proposals.editing){proposals.show(path);return;}corkboard.close(false);if(opened?.path===path)focusWriterView();else void showDocument(path);},
     report:message=>{status.textContent=message;status.classList.remove('error');corkboard.report(message);},
     entries:()=>drafting.entries(),beginMove:()=>drafting.beginMove(),
     move:(source,target,guard)=>drafting.dropItem(source,target,guard),step:(id,delta)=>drafting.reorderScene(id,delta),
@@ -770,12 +771,14 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   let stripShown=false;
   /** While Edit is open: the scene being decided, and what waits in each scene. */
   let deciding:{path:string|null;counts:ReadonlyMap<string,number>}|null=null;
+  /** While Publish is open: the scene on the page being shown. */
+  let printing:string|null=null;
   /** Runs on every keystroke, like the bar it belongs to. Each part writes only what changed. */
   function refreshPlaces(){
     if(!draftingStarted)return;
     const book=canCorkboard();
-    places.set({shown:book,here:corkboard.isOpen?'plan':deciding?'edit':'write',waiting:changesWaiting,edit:proposals.supported,publish:canPublish()});
-    spine.set(book?drafting.state:null,deciding?deciding.path:opened?.path??null,deciding?.counts);
+    places.set({shown:book,here:corkboard.isOpen?'plan':deciding?'edit':bookPublish.isOpen?'publish':'write',waiting:changesWaiting,edit:proposals.supported,publish:canPublish()});
+    spine.set(book?drafting.state:null,deciding?deciding.path:bookPublish.isOpen?printing??opened?.path??null:opened?.path??null,deciding?.counts);
     if(root.classList.contains('has-spine')===spine.element.hidden)root.classList.toggle('has-spine',!spine.element.hidden);
     if(book&&!stripShown&&root.classList.contains('document-open')){stripShown=true;if(navigation.stepAside())queueMicrotask(()=>focusWriterView());}
     if(!book)stripShown=false;
@@ -839,7 +842,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     exportGroup: (core.exportManuscript||core.saveMarkdownExport) ? (id, title) => {void markdownExport.open(title, {kind:'group', id});} : undefined,
     report: (message, error = false) => { status.textContent = message; status.classList.toggle('error', error); corkboard.report(message, error); },
   });
-  /** Plan and Edit borrow the tabs and the strip. This puts them back around the page. */
+  /** Plan, Edit and Publish borrow the tabs and the strip. This puts them back around the page. */
   function restoreChrome() { pill.prepend(places.element); layout.after(spine.element); }
   const corkboard = createCorkboard({root, panel: drafting.element, home: outline,
     chrome: {places: places.element, spine: spine.element, restore: restoreChrome, changed: () => { refreshPlaces(); spine.center(); }},
@@ -887,7 +890,13 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     report: (message, error = false) => {status.textContent = message; status.classList.toggle('error', error);},
   });
   // Publish shares Export's guarded snapshot: current editor text, no saves.
-  const bookPublish = createBookPublish(core, {root, snapshot: markdownExportSnapshot, report: (message, error = false) => {status.textContent = message; status.classList.toggle('error', error);}});
+  const bookPublish = createBookPublish(core, {root, snapshot: markdownExportSnapshot, report: (message, error = false) => {status.textContent = message; status.classList.toggle('error', error);}, place: {
+    enter: node => { node.prepend(places.element); node.append(spine.element); },
+    leave: restore => { printing = null; restoreChrome(); refreshPlaces(); spine.center(); if (restore) queueMicrotask(() => { if (!root.querySelector('dialog[open]')) focusWriterView(); }); },
+    current: () => opened?.path ?? null, waiting: () => changesWaiting, decide: () => { void openRevisions(); },
+    turned: path => { printing = path; refreshPlaces(); spine.center(); },
+    write: path => { if (opened?.path === path) focusWriterView(); else void showDocument(path); },
+  }});
   const sceneName = (path: string) => drafting.state?.scenes.find(scene => scene.path === path)?.title || path.split('/').pop() || path;
   function canPublish() {return Boolean(repository&&!standalone?.active&&drafting.state?.revision&&core.publishBook);}
   draftingStarted = true;

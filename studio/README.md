@@ -487,17 +487,26 @@ the source project; existing files are never replaced. No source edits or automa
 uploads occur. Conversion failures and canceled location pickers leave a retryable
 dialog. Local image attachments are not bundled in this version.
 
-**Publish book…** builds the designed book (PDF, EPUB and DOCX by default; HTML
-and plain text optional) straight from the live manuscript. It is a button in
-the Library header, a More actions entry and a command-palette entry. It uses
-current editor text in Library order, leaves out reference sheets and private
-notes, and runs the same `heinlein.build` pipeline as `heinlein build`. If the
-Studio project has its own `heinlein.yaml`, its page size, accents, styles and
-cover apply; Studio's title, author and rights win. The author approves the book
-design and imprint branding once; Studio remembers that and the metadata per
-project, so later publishes are one click plus a folder choice. Each publish
-writes a NEW dated folder outside the project. Nothing is replaced and no source
-file is written. Needs the Heinlein Python publisher and Pandoc; PDF needs Chrome.
+**Publish** is a place, like Plan and Edit. It shows the book as printed pages,
+laid out from current editor text at the real page size, and opens at the scene
+you were writing. The strip turns to a scene. **Turn the page**, **Back** and the
+arrow keys turn pages, and **Look closer** fills the width with one page. The page
+count is close, not promised: the finished file comes from the publisher.
+
+- **Edition:** Paperback (5 by 8 inches), Large print (6 by 9 inches, 16 point) or
+  E-reader (EPUB).
+- **Style:** Plain, Free Play (with its imprint page), or the project's own design
+  when it has a `heinlein.yaml`. The pages show the plain style for an own design.
+- **Before you print** lists edits to decide, scenes not written yet and a missing
+  author name, each with a button that goes there.
+- **More choices:** a break mark or the scene's title between scenes, and other
+  files to make as well.
+
+In a project of several books, Publish makes the book the open scene is in.
+**Make the book** runs the same `heinlein.build` pipeline as `heinlein build` and
+writes a NEW dated folder outside the project. Reference sheets and private notes
+stay out, nothing is replaced and no source file is written. Choices are remembered
+per book. Needs the Heinlein Python publisher and Pandoc; PDF needs Chrome.
 
 Markdown requires no converter. Other formats use the bundled Heinlein publishing
 adapter plus a locally installed Python runtime with Heinlein's dependencies and

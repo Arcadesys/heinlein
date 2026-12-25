@@ -111,6 +111,8 @@ export interface LocalCore {
   /** Opens the project's folder in Finder. Native resolves the root; no path is returned. */
   revealRepository?(repositoryId:string):Promise<void>;
   /** Build the designed book from live text into a NEW folder; null when the author cancels the folder picker. */
+  /** Whether the project has its own heinlein.yaml book design. */
+  hasBookDesign?(repositoryId:string):Promise<boolean>;
   publishBook?(repositoryId:string,spec:PublishSpec):Promise<PublishResult|null>;
   preferencesRequest?(request:PreferenceRequest):Promise<PreferenceSnapshot>;
   saveMarkdownExport?(repositoryId: string, filename: string, text: string): Promise<boolean>;
@@ -202,6 +204,7 @@ export const localCore: LocalCore = {
   available: isTauri,
   exportManuscript:(repositoryId,filename,spec)=>invoke('export_manuscript',{repositoryId,filename,spec}),
   revealRepository:repositoryId=>invoke('reveal_repository',{repositoryId}),
+  hasBookDesign:repositoryId=>invoke('has_book_design',{repositoryId}),
   publishBook:(repositoryId,spec)=>invoke('publish_book',{repositoryId,spec}),
   preferencesRequest:request=>invoke('preferences_request',{request}),
   saveMarkdownExport: (repositoryId, filename, text) => invoke('save_markdown_export', {repositoryId, filename, text}),

@@ -325,6 +325,7 @@ def build(cfg: HeinleinConfig, *, debug_dir: Path | None = None) -> dict[str, Pa
     body_html = _mark_story_openers(body_html)
     body_html = _insert_major_section_blank_leaves(body_html)
 
+    points = cfg.page.body_points or (15 if cfg.page.large_print else 11)
     pdf_ctx = {
         "templates_dir": templates,
         "title": title,
@@ -340,9 +341,9 @@ def build(cfg: HeinleinConfig, *, debug_dir: Path | None = None) -> dict[str, Pa
         "sheet_h": cfg.page.height_in + 2 * cfg.page.bleed_in,
         "margin_top": cfg.page.margin_top,
         "margin_side": cfg.page.margin_side,
-        "body_font_size": 15 if cfg.page.large_print else 11,
+        "body_font_size": points,
         "body_line_height": 1.65 if cfg.page.large_print else 1.55,
-        "prose_font_size": 15 if cfg.page.large_print else 11,
+        "prose_font_size": points,
         "prose_line_height": 1.65 if cfg.page.large_print else 1.6,
         "local_fonts": cfg.pdf.reproducible,
         "font_css": _local_font_css(templates) if cfg.pdf.reproducible else "",

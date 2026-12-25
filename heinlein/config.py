@@ -93,6 +93,8 @@ class PageConfig:
     margin_side: str = "0.7in"
     bleed: str = "0in"
     large_print: bool = False
+    # Exact prose size for a Studio edition; otherwise large_print decides.
+    body_points: float | None = None
 
     @property
     def width_in(self) -> float:

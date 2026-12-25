@@ -14,14 +14,21 @@ export function readingScenes(state: DraftingState): DraftingScene[] {
     state.library!.filter(entry => entry.parentId === parent).flatMap(entry => entry.kind === 'group' ? under(entry.id) : byId.get(entry.id) ?? []);
   return under(null);
 }
+/** The book a scene is in, when the project holds several. */
+export function bookOf(state: DraftingState, path: string | null): {id: string; title: string} | null {
+  const entries = new Map((state.library && !state.libraryLegacy ? state.library : []).map(entry => [entry.id, entry]));
+  const open = readingScenes(state).find(scene => scene.path === path); let top: string | null = null;
+  for (let id = open ? entries.get(open.id)?.parentId ?? null : null; id; id = entries.get(id)?.parentId ?? null) top = id;
+  if (!top || ![...entries.values()].some(entry => entry.kind === 'group' && entry.parentId === top)) return null;
+  return {id: top, title: state.groups.find(group => group.id === top)?.title ?? ''};
+}
 /** The strip shows one book. In a project of several, that is the book the open scene is in. */
 export function spineBook(state: DraftingState, path: string | null): {scenes: DraftingScene[]; chapters: SpineChapter[]} {
   let scenes = readingScenes(state);
   const entries = new Map((state.library && !state.libraryLegacy ? state.library : []).map(entry => [entry.id, entry]));
   const parentOf = (scene: DraftingScene) => entries.size ? entries.get(scene.id)?.parentId ?? null : scene.groupId;
   const topOf = (scene: DraftingScene) => { let top: string | null = null; for (let id = parentOf(scene); id; id = entries.get(id)?.parentId ?? null) top = id; return top; };
-  const open = scenes.find(scene => scene.path === path), top = open ? topOf(open) : null;
-  const book = top && [...entries.values()].some(entry => entry.kind === 'group' && entry.parentId === top) ? top : null;
+  const book = bookOf(state, path)?.id ?? null;
   if (book) scenes = scenes.filter(scene => topOf(scene) === book);
   const chapters: SpineChapter[] = []; let number = 0;
   for (const scene of scenes) {

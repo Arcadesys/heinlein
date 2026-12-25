@@ -54,6 +54,31 @@ def test_project_yaml_design_applies_but_studio_text_and_metadata_win(tmp_path, 
     assert cfg.output == (tmp_path / "out").resolve()
 
 
+@pytest.mark.parametrize("edition,style,size,points,imprint", [
+    ("paperback", "plain", "small", None, "plain"),
+    ("large-print", "free-play", "trade", 16, "free-play"),
+    ("", "", "digest", None, "free-play"),
+])
+def test_edition_and_style_choose_the_trim_type_size_and_design(tmp_path, monkeypatch, edition, style, size, points, imprint):
+    source = tmp_path / "live.md"
+    source.write_text(LIVE)
+    seen = {}
+    monkeypatch.setattr(studio_publish, "build", lambda cfg: seen.setdefault("cfg", cfg) and {})
+    studio_publish.main(["--input", str(source), "--output-dir", str(tmp_path / "out"), "--formats", "pdf",
+                         "--title", "My Book", "--edition", edition, "--style", style])
+    cfg = seen["cfg"]
+    assert (cfg.page.size, cfg.page.body_points, cfg.imprint) == (size, points, imprint)
+    assert cfg.page.large_print is (points is not None)
+
+
+def test_unknown_edition_or_style_is_refused(tmp_path):
+    source = tmp_path / "live.md"
+    source.write_text(LIVE)
+    for choice in ({"edition": "poster"}, {"style": "loud"}):
+        with pytest.raises(ValueError):
+            studio_publish.publish(manuscript=source, output_dir=tmp_path / "out", formats=["pdf"], title="Book", **choice)
+
+
 @pytest.mark.parametrize("formats,title", [([], "Book"), (["pdf", "pdf"], "Book"), (["sh"], "Book"), (["pdf"], "  ")])
 def test_publish_rejects_bad_requests(tmp_path, formats, title):
     source = tmp_path / "live.md"
