@@ -724,7 +724,7 @@ fn managed_warnings(r: &Registry, workspace_id: &str) -> Vec<String> {
         super::github::local_project(r, &w, &root)
     })();
     match checked {
-        Err(e) => vec![format!("Heinlein could not check this GitHub copy for unsent changes ({e}). Anything not yet sent would be lost from this Mac.")],
+        Err(e) => vec![format!("Heinlein could not check this GitHub copy for unsent changes ({e}). Anything not yet sent would be lost from this {}.", platform_fs::COMPUTER)],
         Ok(v) => {
             let mut out = vec![];
             if v["uncommitted"].as_bool() != Some(false) {
@@ -742,7 +742,7 @@ fn local_warnings(root: &Path) -> Vec<String> {
         return vec![];
     }
     let Ok(repo) = git2::Repository::discover(root) else {
-        return vec!["This folder is not connected to Git or GitHub. Its writing may exist only on this Mac.".into()];
+        return vec![format!("This folder is not connected to Git or GitHub. Its writing may exist only on this {}.", platform_fs::COMPUTER)];
     };
     let mut out = vec![];
     let workdir = repo
@@ -759,7 +759,7 @@ fn local_warnings(root: &Path) -> Vec<String> {
             .and_then(|w| w.file_name())
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        out.push(format!("This folder is inside a larger Git repository ({name}). Moving it to the Trash shows up there as deleted files."));
+        out.push(format!("This folder is inside a larger Git repository ({name}). Moving it to the {} shows up there as deleted files.", platform_fs::TRASH));
     }
     let mut opts = git2::StatusOptions::new();
     opts.include_untracked(true)
@@ -827,7 +827,7 @@ fn remove(
                 Ok(_) | Err(github_workspace::Error::Missing) => {}
                 Err(e) => {
                     return Err(format!(
-                        "The writing copy was moved to the Trash, but Heinlein could not finish removing the project ({e}). Try Remove again."
+                        "The writing copy was moved to the {}, but Heinlein could not finish removing the project ({e}). Try Remove again.", platform_fs::TRASH
                     ))
                 }
             }

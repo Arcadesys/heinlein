@@ -78,7 +78,7 @@ pub(crate) fn create(
             || state.unsaved_changes.load(Ordering::SeqCst)
             || state.mutation_gate.generation() != epoch
         {
-            Err("Writing changed. Keep it on this Mac and choose New project again.".into())
+            Err(format!("Writing changed. Keep it on this {} and choose New project again.", platform_fs::COMPUTER))
         } else {
             Ok(())
         }

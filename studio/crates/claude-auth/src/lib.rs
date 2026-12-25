@@ -57,7 +57,7 @@ impl std::fmt::Display for ClaudeAuthError {
             Self::Rejected => "Anthropic did not accept this API key. Check it at console.anthropic.com and paste it again.",
             Self::Network => "Heinlein could not reach Anthropic. Check your internet connection and try again.",
             Self::Unavailable => "Anthropic could not check the key right now. Try again in a minute.",
-            Self::Storage => "Heinlein could not use the Mac's Keychain or its private settings for Claude. Nothing was changed.",
+            Self::Storage => if cfg!(windows) { "Heinlein could not use Windows Credential Manager or its private settings for Claude. Nothing was changed." } else { "Heinlein could not use the Mac's Keychain or its private settings for Claude. Nothing was changed." },
             Self::NotConfigured => "Claude is not set up yet. Add your Anthropic API key first.",
             Self::Model => "That Claude model is not available for this key. Choose another model.",
             Self::Busy => "The Claude connection is already being updated. Wait a moment and try again.",

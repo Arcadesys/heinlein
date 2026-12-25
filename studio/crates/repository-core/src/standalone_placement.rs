@@ -101,12 +101,9 @@ impl DraftDestination {
         for root in self.parent.ancestors() {
             let repo = Repository::open(root).map_err(|_| failure())?;
             let path = self.path();
-            let relative = path
-                .strip_prefix(root)
-                .map_err(|_| failure())?
-                .to_str()
-                .ok_or_else(failure)?;
-            repo.check_write_manifests(relative)
+            let relative = path.strip_prefix(root).map_err(|_| failure())?;
+            let relative = platform_fs::project_path(relative).ok_or_else(failure)?;
+            repo.check_write_manifests(&relative)
                 .map_err(|e| e.to_string())?;
         }
         let temporary = format!(".heinlein-draft-{}.tmp", uuid::Uuid::new_v4());

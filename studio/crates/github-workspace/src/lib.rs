@@ -36,7 +36,7 @@ impl StoreFailure {
     fn message(self) -> &'static str {
         match self {
             Self::Locked => "The secure credential store is locked. Unlock it and allow its access prompt.",
-            Self::Denied => "Secure credential access was denied. Allow access in macOS before retrying.",
+            Self::Denied => if cfg!(windows) { "Secure credential access was denied. Allow access in Windows before retrying." } else { "Secure credential access was denied. Allow access in macOS before retrying." },
             Self::Cancelled => "Secure credential access was cancelled. Retry when you are ready to allow access.",
             Self::Unavailable => "The secure credential store is unavailable. Restore OS-store access before retrying.",
             Self::Invalid => "The secure-store record could not be handled safely. Restore secure-store access before retrying.",
@@ -102,8 +102,8 @@ impl fmt::Display for Error {
             Self::Budget { .. } => unreachable!(),
             Self::Unavailable => "GitHub connection is unavailable until this app has a public GitHub App client ID.",
             Self::Auth => "GitHub no longer authorizes this connection. Reconnect GitHub when you are ready. Local copies and writing are unchanged.",
-            Self::StoreLocked => "The secure credential store is locked or cannot show its access prompt. Unlock it, allow access in macOS, then retry the saved GitHub connection. Nothing was deleted.",
-            Self::StoreDenied => "Access to the saved GitHub credential was denied. Allow access in macOS, then retry. Do not sign out to fix a Keychain permission problem.",
+            Self::StoreLocked => if cfg!(windows) { "The secure credential store is locked or cannot show its access prompt. Unlock it, allow access in Windows, then retry the saved GitHub connection. Nothing was deleted." } else { "The secure credential store is locked or cannot show its access prompt. Unlock it, allow access in macOS, then retry the saved GitHub connection. Nothing was deleted." },
+            Self::StoreDenied => if cfg!(windows) { "Access to the saved GitHub credential was denied. Allow access in Windows, then retry. Do not sign out to fix a Credential Manager permission problem." } else { "Access to the saved GitHub credential was denied. Allow access in macOS, then retry. Do not sign out to fix a Keychain permission problem." },
             Self::StoreCancelled => "Secure credential access was cancelled. Your saved connection is retained. Retry when you are ready to allow access.",
             Self::StoreUnavailable => "The secure credential store is unavailable. Your connection was not reset. Unlock or restore the OS store, then retry the saved connection.",
             Self::StoreInvalid => "The saved connection could not be read safely. It has not been replaced or deleted. Restore secure-store access before reconnecting.",

@@ -604,7 +604,7 @@ fn execute(
                 );
             }
             if destination != "file" && draft.text.len() as u64 > repository_core::MAX_FILE_BYTES {
-                return Err("This draft is larger than the project scene limit. It is retained in full on this Mac; choose a new local file instead.".into());
+                return Err(format!("This draft is larger than the project scene limit. It is retained in full on this {}; choose a new local file instead.", platform_fs::COMPUTER));
             }
             let scene_id = id();
             let recovery = super::recovery_store(app)?;

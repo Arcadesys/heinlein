@@ -14,7 +14,7 @@ fn files(root: &Path) -> Files {
                 visit(root, &path, found);
             } else {
                 found.insert(
-                    path.strip_prefix(root).unwrap().to_str().unwrap().into(),
+                    platform_fs::project_path(path.strip_prefix(root).unwrap()).unwrap(),
                     (
                         fs::read(&path).unwrap(),
                         platform_fs::stat(path).unwrap().mode() & 0o777,

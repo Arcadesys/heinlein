@@ -233,3 +233,9 @@ fn a_read_only_file_reports_it() {
     permissions.set_readonly(false);
     std::fs::set_permissions(root.join("scene.md"), permissions).unwrap();
 }
+
+#[test]
+fn project_paths_always_use_forward_slashes() {
+    let nested = std::path::Path::new("ms").join("part one").join("scene.md");
+    assert_eq!(crate::project_path(&nested).unwrap(), "ms/part one/scene.md");
+}

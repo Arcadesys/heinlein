@@ -158,8 +158,10 @@ pub(crate) fn refresh(home: &Path, sources_dir: &str, projects: &[Shortcut<'_>])
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     const DIR: &str = "github-sources-v1";
 
+    #[cfg(unix)]
     fn setup() -> (tempfile::TempDir, PathBuf) {
         let temp = tempfile::tempdir().unwrap();
         let home = temp.path().join("Heinlein");
@@ -167,6 +169,7 @@ mod tests {
         (temp, home)
     }
 
+    #[cfg(unix)]
     fn checkout(home: &Path) -> String {
         let id = uuid::Uuid::new_v4().to_string();
         std::fs::create_dir(home.join(DIR).join(&id)).unwrap();
@@ -184,6 +187,7 @@ mod tests {
         assert_eq!(readable_name("..."), "Untitled project");
     }
 
+    #[cfg(unix)]
     #[test]
     fn creates_readable_links_and_reads_through_them() {
         let (_t, home) = setup();
@@ -196,6 +200,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(link.join("scene.md")).unwrap(), "Saved writing");
     }
 
+    #[cfg(unix)]
     #[test]
     fn never_touches_author_entries_and_avoids_collisions() {
         let (_t, home) = setup();
@@ -213,6 +218,7 @@ mod tests {
         assert!(home.join("Solo").exists());
     }
 
+    #[cfg(unix)]
     #[test]
     fn same_name_from_two_owners_is_disambiguated() {
         let (_t, home) = setup();
@@ -227,12 +233,12 @@ mod tests {
         assert!(home.join("Zoo (bob)").exists());
     }
 
+    #[cfg(unix)]
     #[test]
     fn removes_only_stale_managed_links() {
         let (_t, home) = setup();
         let id = checkout(&home);
         refresh(&home, DIR, &[Shortcut { id: &id, owner: "a", name: "old-name" }]).unwrap();
-        #[cfg(unix)]
         std::os::unix::fs::symlink("/tmp", home.join("Author link")).unwrap();
         refresh(&home, DIR, &[Shortcut { id: &id, owner: "a", name: "new-name" }]).unwrap();
         assert!(std::fs::symlink_metadata(home.join("Old Name")).is_err());

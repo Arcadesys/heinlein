@@ -16,5 +16,24 @@ mod windows;
 #[cfg(windows)]
 pub use windows::*;
 
+/// The names a writer sees for this computer and its deleted-files folder.
+pub const COMPUTER: &str = if cfg!(windows) { "PC" } else { "Mac" };
+pub const TRASH: &str = if cfg!(windows) {
+    "Recycle Bin"
+} else {
+    "Trash"
+};
+
+/// A project-relative path as projects record it: always with forward slashes.
+/// Windows hands back backslashes; elsewhere a backslash is part of a name.
+pub fn project_path(relative: &std::path::Path) -> Option<String> {
+    let text = relative.to_str()?;
+    Some(if cfg!(windows) {
+        text.replace('\\', "/")
+    } else {
+        text.to_owned()
+    })
+}
+
 #[cfg(all(test, any(unix, windows)))]
 mod tests;

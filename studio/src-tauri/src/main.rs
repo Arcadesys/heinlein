@@ -536,7 +536,7 @@ fn reveal_repository(
     use tauri_plugin_opener::OpenerExt;
     app.opener()
         .open_path(root.to_string_lossy(), None::<&str>)
-        .map_err(|_| "Could not open the project folder in Finder".to_string())
+        .map_err(|_| if cfg!(windows) { "Could not open the project folder in File Explorer" } else { "Could not open the project folder in Finder" }.to_string())
 }
 #[tauri::command]
 async fn list_directory(

@@ -270,8 +270,8 @@ impl DraftingExternalFile {
             let relative = path
                 .strip_prefix(ancestor)
                 .map_err(|_| Error::InvalidPath)?;
-            let relative = relative.to_str().ok_or(Error::InvalidPath)?;
-            root.check_write_manifests(relative)?;
+            let relative = platform_fs::project_path(relative).ok_or(Error::InvalidPath)?;
+            root.check_write_manifests(&relative)?;
         }
         let doc = source.read(name)?;
         if doc.generated_compatibility {
@@ -1322,7 +1322,7 @@ impl Repository {
                     source: Some(path),
                     destination: None,
                 });
-                plan.preview.warnings.push("Deletes this sheet’s Markdown file from this Mac and removes it from the library. Undo is available during this session. Links to this sheet are not rewritten.".into());
+                plan.preview.warnings.push(format!("Deletes this sheet’s Markdown file from this {} and removes it from the library. Undo is available during this session. Links to this sheet are not rewritten.", platform_fs::COMPUTER));
             }
             DraftingChange::SetSheetReference { path, reference } => {
                 scene_path(&path)?;

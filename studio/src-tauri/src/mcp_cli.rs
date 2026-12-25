@@ -48,15 +48,17 @@ mod tests {
     }
     #[test]
     fn headless_entry_requires_an_explicit_exact_absolute_scope() {
+        const SCOPE: &str = if cfg!(windows) { r"C:\tmp\private scope" } else { "/tmp/private scope" };
+        const OUTSIDE: &str = if cfg!(windows) { r"C:\tmp\..\outside" } else { "/tmp/../outside" };
         assert!(selection_argument(&args(&[])).unwrap().is_none());
         assert!(selection_argument(&args(&["scene.md"])).unwrap().is_none());
         assert!(selection_argument(&args(&["--heinlein-mcp"])).is_err());
         assert!(selection_argument(&args(&["--heinlein-mcp", "relative"])).is_err());
-        assert!(selection_argument(&args(&["--heinlein-mcp", "/tmp/../outside"])).is_err());
-        assert!(selection_argument(&args(&["--heinlein-mcp", "/tmp/private", "extra"])).is_err());
+        assert!(selection_argument(&args(&["--heinlein-mcp", OUTSIDE])).is_err());
+        assert!(selection_argument(&args(&["--heinlein-mcp", SCOPE, "extra"])).is_err());
         assert_eq!(
-            selection_argument(&args(&["--heinlein-mcp", "/tmp/private scope"])).unwrap(),
-            Some(PathBuf::from("/tmp/private scope"))
+            selection_argument(&args(&["--heinlein-mcp", SCOPE])).unwrap(),
+            Some(PathBuf::from(SCOPE))
         );
     }
 }

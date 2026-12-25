@@ -198,7 +198,7 @@ fn clean_root(path: &Path, files: &Files) -> Result<()> {
             if p.as_os_str().is_empty() {
                 break;
             }
-            expected.insert(p.to_str().ok_or(Error::UnsafeTree)?.into());
+            expected.insert(platform_fs::project_path(p).ok_or(Error::UnsafeTree)?);
             parent = p.parent();
         }
     }
@@ -211,13 +211,11 @@ fn clean_root(path: &Path, files: &Files) -> Result<()> {
             if meta.file_type().is_symlink() {
                 return Err(Error::UnsafeTree);
             }
-            let relative = entry
-                .path()
+            let path = entry.path();
+            let relative = path
                 .strip_prefix(root.root())
-                .map_err(|_| Error::UnsafeTree)?
-                .to_str()
-                .ok_or(Error::UnsafeTree)?
-                .to_owned();
+                .map_err(|_| Error::UnsafeTree)?;
+            let relative = platform_fs::project_path(relative).ok_or(Error::UnsafeTree)?;
             transport::safe_path(&relative)?;
             if !expected.contains(&relative) {
                 return Err(Error::Uncommitted);

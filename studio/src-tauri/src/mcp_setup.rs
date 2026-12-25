@@ -321,10 +321,16 @@ impl Launch {
     fn write_desktop_entry(&self) -> Result<(), String> {
         const UNREADABLE: &str = "Claude Desktop's settings file could not be read, so it was not changed. Use the manual setup below.";
         let (Some(dir), Some(path)) = (self.desktop_dir(), self.desktop_config()) else {
-            return Err("Claude Desktop was not found on this Mac.".into());
+            return Err(format!(
+                "Claude Desktop was not found on this {}.",
+                platform_fs::COMPUTER
+            ));
         };
         if !dir.is_dir() {
-            return Err("Claude Desktop was not found on this Mac.".into());
+            return Err(format!(
+                "Claude Desktop was not found on this {}.",
+                platform_fs::COMPUTER
+            ));
         }
         let existing = read_json(&path).map_err(|_| UNREADABLE)?;
         let mut config = existing.clone().unwrap_or_else(|| serde_json::json!({}));
@@ -452,15 +458,26 @@ mod tests {
         let info = l.info(Client::Codex);
         assert!(!info.available);
         assert!(!info.configured);
-        assert!(info.command.contains("Writer'\\''s Studio.app"));
-        assert!(info.command.contains("'/private/saved selection'"));
+        let (studio, selection) = if cfg!(windows) {
+            (
+                "\"/Applications/Writer's Studio.app",
+                "\"/private/saved selection\"",
+            )
+        } else {
+            (
+                "'/Applications/Writer'\\''s Studio.app",
+                "'/private/saved selection'",
+            )
+        };
+        assert!(info.command.contains(studio));
+        assert!(info.command.contains(selection));
         assert!(!serde_json::to_string(&info)
             .unwrap()
             .contains("never surfaced"));
         let claude = l.info(Client::ClaudeCode);
         assert!(claude
             .command
-            .starts_with("claude mcp add --scope user heinlein -- '/Applications/Writer'\\''s"));
+            .starts_with(&format!("claude mcp add --scope user heinlein -- {studio}")));
         let desktop: serde_json::Value =
             serde_json::from_str(&l.info(Client::ClaudeDesktop).command).unwrap();
         assert!(l.matches_value(&desktop["mcpServers"]["heinlein"]));
@@ -553,9 +570,9 @@ mod tests {
     #[test]
     fn claude_desktop_entry_is_merged_preserving_other_settings_with_a_backup() {
         let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path().join("Library/Application Support/Claude");
         let mut l = launch();
         l.home = Some(tmp.path().to_path_buf());
+        let dir = l.desktop_dir().unwrap();
         // Not installed: unavailable and refuses to create anything.
         assert!(!l.info(Client::ClaudeDesktop).available);
         assert!(l.connect(Client::ClaudeDesktop).is_err());
@@ -589,11 +606,11 @@ mod tests {
     #[test]
     fn claude_desktop_creates_a_missing_config_and_never_rewrites_an_invalid_one() {
         let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path().join("Library/Application Support/Claude");
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("claude_desktop_config.json");
         let mut l = launch();
         l.home = Some(tmp.path().to_path_buf());
+        let dir = l.desktop_dir().unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("claude_desktop_config.json");
         l.connect(Client::ClaudeDesktop).unwrap();
         assert!(l.configured(Client::ClaudeDesktop));
         assert!(!dir
