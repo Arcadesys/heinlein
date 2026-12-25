@@ -953,6 +953,7 @@ fn production_main() {
             manuscript_export::export_manuscript,
             reveal_repository,
             book_publish::publish_book,
+            book_publish::has_book_design,
             preferences::preferences_request,
             markdown_export::save_markdown_export,
             projects::project_request,

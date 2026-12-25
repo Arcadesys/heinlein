@@ -1,4 +1,4 @@
-import {openMore,unfoldMore} from './heinlein';
+import {moreDoor,openMenu,openMore,unfoldMore} from './heinlein';
 import {test,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 async function openGuide(page: import('@playwright/test').Page) { if(await page.getByRole('dialog',{name:'Navigation',exact:true}).isVisible()) await page.keyboard.press('Escape'); const button=page.getByRole('button',{name:'First story',exact:true}); if(!await button.isVisible()) await openMore(page); await button.click(); }
@@ -25,7 +25,7 @@ test('first-story beginner entry, persistence, keyboard, coaching and accessible
   await page.getByRole('button',{name:'Keep this stage',exact:true}).focus();await page.keyboard.press('Enter');
   await expect(page.getByRole('heading',{name:'Skip this stage?'})).toHaveCount(0);
   await page.getByRole('button',{name:'Close guide',exact:true}).click();
-  await expect(page.getByRole('button',{name:'More actions'})).toBeFocused();
+  await expect(moreDoor(page)).toBeFocused();
   await page.reload();await openGuide(page);await page.getByRole('button',{name:'Open a story folder…'}).click();
   await stage(page,1);await expect(page.getByLabel('Who is this story about?',{exact:true})).toHaveValue('A courier before dawn');
   await stage(page,4);await page.getByText('Two different revision passes',{exact:true}).click();await expect(page.getByText('There is no style score to pass.',{exact:false})).toBeVisible();
@@ -56,9 +56,9 @@ test('global guide action remains clickable over navigation with enlarged platfo
   for(let i=0;i<8 && await page.locator('.zoom-level').textContent()!=='200%';i++)await page.keyboard.press('Control+=');
   await expect(page.locator('.zoom-level')).toHaveText('200%');
   await expect(page.locator('.workspace')).toHaveClass(/navigation-open/);
-  const entry=page.getByRole('button',{name:'More actions'});
+  const entry=moreDoor(page);
   expect(await entry.evaluate(el=>{const b=el.getBoundingClientRect();return el.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2));})).toBe(true);
-  await entry.click();await unfoldMore(page);await page.getByRole('button',{name:'First story',exact:true}).click();await expect(page.getByRole('dialog',{name:'Your first story'})).toBeVisible();
+  await openMenu(page);await unfoldMore(page);await page.getByRole('button',{name:'First story',exact:true}).click();await expect(page.getByRole('dialog',{name:'Your first story'})).toBeVisible();
   await page.getByRole('button',{name:'Close guide',exact:true}).click();await expect(entry).toBeFocused();
 });
 test('navigation remains a left overlay drawer in standalone writing and stays keyboard accessible',async({page})=>{

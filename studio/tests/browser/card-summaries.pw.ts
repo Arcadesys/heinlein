@@ -34,7 +34,7 @@ test('a summary for the open scene saves with it, and neither the page nor the c
  const before=await look();await openBoard(page);const path=await pathOf(page,'Arrival');await write(page,'Arrival','The ferry is late.');
  await expect(card(page,'Arrival').locator('.scene-excerpt')).toHaveText('Summary: The ferry is late.');
  expect((await files(page))[path]).toBe('---\nsynopsis: "The ferry is late."\n---\nThe ferry came in late, as it always did.\n\nMarlo checked the crates twice.\n');
- await page.getByRole('button',{name:'Back to writing'}).click();expect(await look()).toEqual(before);
+ await page.locator('.corkboard').getByRole('button',{name:'Write',exact:true}).click();expect(await look()).toEqual(before);
  await page.locator('.cm-content').focus();await page.keyboard.type('!');await expect(page.locator('.cm-content')).toContainText('Marlo checked! the crates twice.');
 });
 test('when a save fails, the words stay in the box and the card keeps what is on disk',async({page})=>{

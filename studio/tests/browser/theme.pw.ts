@@ -1,4 +1,4 @@
-import {openMore} from './heinlein';
+import {openMore,moreDoor} from './heinlein';
 import {test, expect} from '@playwright/test';
 test('normal renderer opens Appearance without native access', {tag: '@smoke'}, async ({page}) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
@@ -72,7 +72,7 @@ test('synthetic provider: review, keyboard, contrast, persistence, reset and ref
     const sampleSize = await page.getByLabel('Theme sample text', {exact: true}).evaluate(el => parseFloat(getComputedStyle(el).fontSize)); expect(sampleSize).toBeGreaterThanOrEqual(16);
   }
   await page.keyboard.press('Escape'); await expect(page.getByRole('dialog', {name: 'Appearance'})).not.toBeVisible();
-  await expect(page.getByRole('button', {name: 'More actions'})).toBeFocused();
+  await expect(moreDoor(page)).toBeFocused();
   await page.reload(); expect(await rootBg(page)).toBe(light.bg);
   expect(await page.locator('.cm-content').textContent()).toBe(source);
   await openThemes(page); await page.getByRole('button', {name: 'Revert accepted theme'}).click(); expect(await rootBg(page)).toBe(dark.bg);

@@ -26,7 +26,7 @@ async function openPassage(page:Page) {
   await expect(pane.getByRole('button',{name:'Copy as prompt…',exact:true})).toBeVisible();
   const lastControl = pane.locator('.heinlein-send-note > details > summary');await expect(lastControl).toHaveText('What will be sent');
   await lastControl.focus();await page.keyboard.press('Tab');
-  await expect(page.getByRole('button',{name:'History',exact:true})).toBeFocused();
+  await expect(page.getByRole('button',{name:'Back',exact:true})).toBeFocused();
   return layout;
 }
 async function sendRevision(page:Page) {
@@ -120,7 +120,7 @@ test('narrow and enlarged text retain keyboard access, diff labels and no overfl
   for (const zoom of ['200%', '400%']) {await page.evaluate(zoom=>{document.documentElement.style.fontSize=zoom;},zoom); expect(await pane.evaluate(node=>node.scrollWidth<=node.clientWidth+1)).toBe(true);}
   await page.evaluate(()=>{document.documentElement.style.fontSize='200%';});
   const collapse=page.locator('button[aria-label="Close Heinlein"]:visible');await collapse.focus();await expect(collapse).toBeFocused();
-  const last=pane.locator('.heinlein-send-note > details > summary');await last.focus();await page.keyboard.press('Tab');await expect(page.getByRole('button',{name:'History',exact:true})).toBeFocused();await page.keyboard.press('Shift+Tab');await expect(last).toBeFocused();await collapse.focus();
+  const last=pane.locator('.heinlein-send-note > details > summary');await last.focus();await page.keyboard.press('Tab');await expect(page.getByRole('button',{name:'Back',exact:true})).toBeFocused();await page.keyboard.press('Shift+Tab');await expect(last).toBeFocused();await collapse.focus();
   const size=await collapse.boundingBox();expect(size!.height).toBeGreaterThanOrEqual(44);
   expect((await new AxeBuilder({page}).include('.question-panel').analyze()).violations).toEqual([]);
   await page.screenshot({path:`/tmp/heinlein-questions-${info.project.name}-narrow.png`});

@@ -23,6 +23,8 @@ async function openProject(name:string){
   document.querySelector<HTMLButtonElement>('.project-switcher')!.click();await tick();
   [...document.querySelectorAll<HTMLButtonElement>('.project-library button')].find(b=>b.textContent===`Open ${name}`)!.click();await tick();
 }
+/** A relaunch lands on Home, over the page as it was left. */
+function keepWriting(){const go=document.querySelector<HTMLButtonElement>('.home .home-write')!;expect(document.activeElement).toBe(go);go.click();expect(document.querySelector('.home')).toBeNull();}
 function restart(x:ReturnType<typeof start>){
   const seed=x.f.state();x.app.destroy();apps.pop();document.body.replaceChildren(document.createElement('div'));
   return start(syntheticProjects(seed));
@@ -39,7 +41,7 @@ it.each(['Novel A','Novel B'])('native close and relaunch automatically restore 
   x=restart(x);await tick();
   expect(document.querySelector('.pill-project')?.textContent).toBe(name);
   expect(view().state.selection.main.anchor).toBe(2);expect(view().state.selection.main.head).toBe(5);
-  expect(view().hasFocus).toBe(true);expect(x.f.documents).toEqual(bytes);expect(x.f.externalCalls).toEqual([]);
+  keepWriting();expect(view().hasFocus).toBe(true);expect(x.f.documents).toEqual(bytes);expect(x.f.externalCalls).toEqual([]);
   expect(x.f.requests.filter(r=>r.action==='activate')).toHaveLength(1);
 });
 
@@ -53,7 +55,7 @@ it('restores Reading mode while preserving the source selection and source scrol
   pane.scrollTop=150;pane.dispatchEvent(new Event('scroll'));
   await vi.waitFor(()=>expect(x.f.projects[0].resume?.readingScrollTop).toBeDefined(),{timeout:1500});
   x=restart(x);await tick();
-  expect(document.querySelector('[aria-label="Reading view"]')).toBe(document.activeElement);
+  keepWriting();expect(document.querySelector('[aria-label="Reading view"]')).toBe(document.activeElement);
   expect(document.querySelector('.md-view-toggle button[aria-pressed="true"]')?.textContent).toBe('Reading');
   expect(view().state.selection.main.anchor).toBe(4);
   [...document.querySelectorAll<HTMLButtonElement>('.md-view-toggle button')].find(b=>b.textContent==='Source')!.click();

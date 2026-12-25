@@ -1,4 +1,4 @@
-import {openMore} from './heinlein';
+import {moreDoor,openMore} from './heinlein';
 import {test, expect} from '@playwright/test';
 // Invented manuscript + mocked host through production Studio. No native/provider/filesystem actions.
 test('chapter revision reveals a scene left in Reading and keeps its exact selected source visible', async ({page}, info) => {
@@ -30,7 +30,7 @@ test('chapter revision reveals a scene left in Reading and keeps its exact selec
   if (high) {
     // The zoomed pane can have less than one button's height beside the selection.
     // The toolbar must never block access to the document menu or the selected words.
-    const actions = page.getByRole('button', {name:'More actions', exact:true});
+    const actions = moreDoor(page);
     await expect(actions).toBeVisible();
     await expect.poll(() => actions.evaluate(button => {
       const rect = button.getBoundingClientRect();

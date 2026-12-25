@@ -4,7 +4,7 @@ import './threadSidebar.css';
 const el=<K extends keyof HTMLElementTagNameMap>(tag:K,text='',cls='')=>{const node=document.createElement(tag);node.textContent=text;node.className=cls;return node;};
 export function createThreadSidebar(core:LocalCore,hooks:{project():{id:string;repositoryId:string}|null;scope():ThreadScope|null;reviewScope(result:ReviewResult):ThreadScope;open(thread:WriterThread):Promise<void>;create(scope:ThreadScope):void;rendered?():void}) {
   const element=el('section','','thread-sidebar');element.setAttribute('aria-label','Conversations');
-  const heading=el('h3','History');heading.tabIndex=-1;
+  const heading=el('h3','Past conversations');heading.tabIndex=-1;
   const scopeLabel=el('p','','thread-scope');const list=el('ul','','thread-list');
   const notice=el('p','','thread-notice');notice.setAttribute('role','status');
   const show=el('input');show.type='checkbox';const label=el('label','Show resolved conversations');label.prepend(show);

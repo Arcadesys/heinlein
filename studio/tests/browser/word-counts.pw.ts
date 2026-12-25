@@ -1,4 +1,4 @@
-import {openMore} from './heinlein';
+import {openMore,moreDoor} from './heinlein';
 import {test,expect,type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 const panel=(page:Page)=>page.getByRole('dialog',{name:'Word counts',exact:true});
@@ -6,7 +6,7 @@ const entry=(page:Page)=>page.getByRole('button',{name:'Word counts',exact:true}
 async function revealEntry(page:Page){if(!await entry(page).isVisible())await openMore(page);await entry(page).scrollIntoViewIfNeeded();}
 async function openCounts(page:Page){await revealEntry(page);await entry(page).click();}
 const writer=(page:Page)=>page.locator('.active-document-pane .cm-content');
-async function expectCountReturn(page:Page){await expect(page.getByRole('button',{name:'More actions'})).toBeFocused();}
+async function expectCountReturn(page:Page){await expect(moreDoor(page)).toBeFocused();}
 async function start(page:Page){await page.goto('/tests/browser/word-counts.html');await page.waitForFunction(()=>document.documentElement.dataset.wordCountsReady==='true');await page.evaluate(async()=>{await document.fonts.ready;});}
 const sample=(page:Page)=>page.evaluate(()=>{const f=(window as any).wordCountFixture,v=f.view();return{text:v.state.doc.toString(),selection:v.state.selection.toJSON(),width:v.contentDOM.getBoundingClientRect().width,save:f.calls.save};});
 
@@ -18,7 +18,7 @@ test('@smoke scene, nested group and manuscript counts are readable without savi
  await panel(page).getByRole('combobox').selectOption('');await expect(panel(page).locator('.word-count-group-total')).toHaveText('All manuscript scenes · 9 words');await panel(page).getByRole('button',{name:'Recount saved scenes'}).click();await expect(panel(page).locator('dd').nth(1)).toHaveText('9 words');
  const axe=await new AxeBuilder({page}).include('.word-count-dialog').analyze();expect(axe.violations).toEqual([]);await page.screenshot({path:info.outputPath('word-counts.png')});
  await panel(page).getByRole('button',{name:'Close word counts'}).click();await expectCountReturn(page);expect(await sample(page)).toEqual(before);
- await revealEntry(page);await entry(page).focus();await page.keyboard.press('Enter');await expect(panel(page)).toBeVisible();await page.keyboard.press('Escape');await expect(await entry(page).isVisible()?entry(page):page.getByRole('button',{name:'More actions'})).toBeFocused();expect(await sample(page)).toEqual(before);
+ await revealEntry(page);await entry(page).focus();await page.keyboard.press('Enter');await expect(panel(page)).toBeVisible();await page.keyboard.press('Escape');await expect(await entry(page).isVisible()?entry(page):moreDoor(page)).toBeFocused();expect(await sample(page)).toEqual(before);
 });
 
 test('the word-count entry comes back after typing and leaves the caret where it was',async({page})=>{

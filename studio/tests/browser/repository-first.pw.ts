@@ -1,4 +1,4 @@
-import {openMore} from './heinlein';
+import {moreDoor,openMenu,openMore} from './heinlein';
 import {test,expect,type Locator,type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 /** Source files open from the project ⋯ menu (keyboard: Enter, arrows, Enter) unless the drawer already shows them. */
@@ -69,7 +69,7 @@ test('routine project notices have AA contrast when focused and settle before qu
   if(high){await openMore(page);await page.getByRole('button',{name:'Appearance',exact:false}).click();await page.getByRole('button',{name:'High contrast',exact:true}).click();await page.keyboard.press('Escape');}
   await notice.focus();await expect(notice).toHaveCSS('opacity','1');
   expect((await new AxeBuilder({page}).include('.notice-slot').withTags(['wcag2a','wcag2aa']).analyze()).violations).toEqual([]);
-  await page.getByRole('button',{name:'More actions',exact:true}).focus();
+  await moreDoor(page).focus();
   await expect(notice).toHaveClass(/\bquiet\b/);await expect(notice).toHaveCSS('opacity','0');
  }
 });
@@ -95,7 +95,7 @@ for(const saved of [null,{open:true,active:'manuscript'},{open:false,active:'man
   await expect(page.locator('.status')).toHaveClass(/\bquiet\b/);
   await expect(page.locator('.status')).toHaveCSS('opacity','0');
   for(const high of [false,true]){
-   if(high){if(await page.getByRole('dialog',{name:'Navigation'}).isVisible())await page.keyboard.press('Escape');await activate(page.getByRole('button',{name:'More actions'}));await activate(page.getByRole('button',{name:'Appearance',exact:false}));await activate(page.getByRole('button',{name:'High contrast',exact:true}));await page.keyboard.press('Escape');const toggle=page.getByRole('button',{name:'Navigation',exact:true});if(await toggle.isVisible())await activate(toggle);}
+   if(high){if(await page.getByRole('dialog',{name:'Navigation'}).isVisible())await page.keyboard.press('Escape');await openMenu(page);await activate(page.getByRole('button',{name:'Appearance',exact:false}));await activate(page.getByRole('button',{name:'High contrast',exact:true}));await page.keyboard.press('Escape');const toggle=page.getByRole('button',{name:'Navigation',exact:true});if(await toggle.isVisible())await activate(toggle);}
    for(const zoom of ['100','200']){
     for(let n=0;n<8&&await page.locator('html').getAttribute('data-zoom')!==zoom;n++)await page.keyboard.press(zoom==='200'?'Control+=':'Control+-');
     await expect(page.locator('html')).toHaveAttribute('data-zoom',zoom);

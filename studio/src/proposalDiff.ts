@@ -28,13 +28,13 @@ export function linesDiff(before: string, after: string): Line[] {
   return result;
 }
 
-export function createProposalDiff(before: string, after: string, compact = false, focused = false): HTMLElement {
+export function createProposalDiff(before: string, after: string, compact = false, focused = false, context = 2): HTMLElement {
   // A group, not a landmark: one list can show many diffs and landmark names must stay unique.
   const node = document.createElement('div'); node.className = 'proposal-diff'; node.setAttribute('role', 'group'); node.setAttribute('aria-label', 'Specific proposed changes');
   const lines = linesDiff(before, after), ranges: {start: number; end: number}[] = [];
   for (let i = 0; i < lines.length; i++) {
     if (lines[i].kind === 'equal') continue;
-    const start = Math.max(0, i - 2), end = Math.min(lines.length, i + 3), previous = ranges.at(-1);
+    const start = Math.max(0, i - context), end = Math.min(lines.length, i + context + 1), previous = ranges.at(-1);
     if (previous && start <= previous.end) previous.end = Math.max(previous.end, end);
     else ranges.push({start, end});
   }

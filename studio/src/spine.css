@@ -1,0 +1,64 @@
+/* Home and the four places, first in the bar, so they stay put when Plan opens over the page. */
+.places { display:flex; flex-wrap:wrap; align-items:stretch; gap:4px; flex:none; max-inline-size:100%; }
+.places[hidden], .place[hidden], .place-count[hidden] { display:none; }
+.studio .places > .place { display:inline-flex; align-items:center; gap:.5rem; min-block-size:48px; margin:0; padding:4px .9rem; border:0; border-radius:var(--control-radius,8px); background:transparent; box-shadow:none; color:var(--fg); font-family:inherit; font-size:1.125rem; font-weight:600; line-height:1.2; white-space:nowrap; }
+.studio .places > .place:hover { background:var(--control-bg-hover); }
+/* Where you are: a filled tab with reversed text. */
+.studio .places > .place[aria-current], .studio .places > .place[aria-current]:hover { background:var(--fg); color:var(--bg); }
+/* Find or do reads like its neighbours in the bar. */
+.studio > .status-pill > button.pill-key { display:inline-flex; align-items:center; gap:.5rem; min-block-size:48px; margin:0; padding:4px .75rem; border:0; background:transparent; box-shadow:none; color:var(--fg); font:600 1rem/1.2 var(--font-ui,var(--ui-fallback)) !important; white-space:nowrap; }
+.studio > .status-pill > button.pill-key:hover { background:var(--control-bg-hover); }
+.studio > .status-pill > button.pill-key kbd { padding:0; border:0; background:none; font:inherit; color:inherit; }
+.place > span { min-inline-size:0; }
+/* The number keeps its room when nothing waits, so the bar never shifts. */
+.place[data-place="edit"] { min-inline-size:7.25rem; }
+.place-count { min-inline-size:1.5em; padding:.1em .4em; border-radius:4px; background:var(--accent); color:var(--on-accent); font-weight:800; text-align:center; }
+
+.spine { box-sizing:border-box; min-inline-size:0; container:spine / inline-size; border-block-start:2px solid var(--border-strong); background:var(--chrome-bg); }
+.spine[hidden] { display:none; }
+.spine-track { display:flex; gap:8px; block-size:4.75rem; box-sizing:border-box; padding:6px 10px; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; scrollbar-color:var(--fg-muted) transparent; }
+.studio .spine button { margin:0; min-block-size:0; box-shadow:none; font-family:inherit; font-size:1.0625rem; font-weight:600; line-height:1.2; color:var(--fg); }
+.spine-title { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; text-align:start; }
+.spine-words { min-inline-size:0; display:grid; }
+/* The scene's name gives up its second line to the count, so the strip keeps its height. */
+.spine-words:has(> .spine-count) > .spine-title { -webkit-line-clamp:1; }
+.spine-count { font-weight:500; white-space:nowrap; }
+.spine-number { flex:none; font-size:1.25rem; font-weight:800; }
+.studio .spine .spine-chapter { flex:0 1 13rem; min-inline-size:9rem; display:flex; align-items:center; gap:.6rem; padding:4px .8rem; border:2px solid var(--border-strong); border-radius:var(--control-radius,8px); background:transparent; }
+.spine-open { flex:1 0 auto; display:flex; border:2px solid var(--fg); border-radius:var(--control-radius,8px); background:var(--surface); padding:3px; }
+.spine-name { flex:none; box-sizing:border-box; max-inline-size:13rem; display:flex; align-items:center; gap:.6rem; padding:0 .8rem; border-radius:5px; font-size:1.0625rem; line-height:1.2; font-weight:700; }
+.spine-slot { flex:1 1 10rem; min-inline-size:9rem; display:flex; padding-inline:3px; }
+.studio .spine .spine-scene { flex:1; min-inline-size:0; display:flex; align-items:center; padding:4px .8rem; border:0; border-radius:5px; background:var(--surface-hover); user-select:none; -webkit-user-select:none; }
+.studio .spine :is(.spine-scene,.spine-chapter):hover { background:var(--control-bg-hover); }
+/* The open scene is told by its reversed face and its underline, not by hue. */
+.studio .spine .spine-scene[aria-current] { background:var(--accent); color:var(--on-accent); font-weight:800; }
+.studio .spine .spine-scene[aria-current] .spine-title { text-decoration:underline; text-decoration-thickness:2px; text-underline-offset:.2em; }
+.studio .spine button:focus-visible { outline:3px solid var(--fg); outline-offset:-3px; }
+.studio .spine .spine-scene[aria-current]:focus-visible { outline-color:var(--on-accent); }
+.spine .sheet-lifted { opacity:.45; }
+.spine .sheet-drop-inside { outline:4px solid var(--accent); outline-offset:-4px; }
+.spine-steps { display:none; align-items:center; gap:6px; block-size:3.5rem; box-sizing:border-box; padding:4px 6px; }
+.studio .spine .spine-step { flex:none; display:flex; align-items:center; justify-content:center; min-inline-size:48px; inline-size:3.25rem; block-size:100%; padding:0; border:0; background:transparent; }
+.studio .spine .spine-step:disabled { opacity:.4; }
+.spine-next::before { transform:scaleX(-1); }
+.spine-here { flex:1; min-inline-size:0; margin:0; display:flex; align-items:center; justify-content:center; gap:.75rem; font-size:1.0625rem; font-weight:700; line-height:1.2; }
+.spine-here > .spine-title { -webkit-line-clamp:1; }
+.spine-place { flex:none; font-weight:500; }
+@container spine (max-width:56rem) { .spine-track { display:none; } .spine-steps { display:flex; } }
+
+.studio:not(.standalone-writing).document-open { grid-template-rows:auto 0 minmax(0,1fr) auto; }
+.studio:not(.standalone-writing).document-open > .spine { grid-row:4; }
+.studio:not(.document-open) > .spine, .studio.standalone-writing > .spine, .studio.writing-controls-hidden > .spine { display:none; }
+/* While words are typed the strip hides but keeps its room, so the text stays put. */
+.studio.writing-only > .spine { opacity:0; visibility:hidden; transition:opacity .16s ease,visibility 0s .16s; }
+.studio:not(.standalone-writing).document-open.has-spine > .notice-slot > .status { inset-block-end:6rem; }
+
+/* Plan holds the same tabs and the same strip, in the same places. */
+.corkboard > .corkboard-head { gap:0 1rem; padding:4px 8px; }
+.corkboard-head > .places { flex:1 1 100%; }
+.corkboard > .corkboard-head > h2 { flex:0 1 auto; padding-inline-start:.9rem; font-size:1.25rem; }
+.corkboard > .corkboard-head > .corkboard-notice { flex:1 1 24rem; padding-inline-start:.9rem; }
+/* The strip already says which scene is open. */
+.studio.has-spine:not(.standalone-writing).document-open > .status-pill > .pill-title { display:none; }
+.corkboard > .spine { flex:none; }
+@media(max-width:900px) { .studio .places > .place { padding-inline:.6rem; } }

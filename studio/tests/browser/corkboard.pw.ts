@@ -27,7 +27,7 @@ test('one click opens the board, a click on a card opens its scene, and the page
  await expect(card(page,'Arrival').locator('.scene-open')).toBeFocused();
  expect(await where()).toEqual(before);
  const a=(await card(page,'Arrival').boundingBox())!,b=(await card(page,'Meeting').boundingBox())!;expect(b.y).toBe(a.y);expect(b.x).toBeGreaterThan(a.x);
- await page.getByRole('button',{name:'Back to writing'}).click();await expect(board(page)).toHaveCount(0);
+ await board(page).getByRole('button',{name:'Write',exact:true}).click();await expect(board(page)).toHaveCount(0);
  await expect(page.locator('#navigation-drawer .scene-open')).toHaveCount(6);expect(await where()).toEqual(before);
  await openButton(page).click();await cards(page).filter({hasText:'Bridge'}).click();
  await expect(board(page)).toHaveCount(0);await expect(page.locator('.pill-title')).toHaveText('Bridge');

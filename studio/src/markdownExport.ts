@@ -6,11 +6,13 @@ import './markdownExport.css';
 export type ExportScope = {kind: 'group'; id: string} | {kind: 'folder'; path: string} | {kind: 'project'};
 interface ExportPart {title: string; path?: string; level: number}
 export interface ExportImage {scene:string; url:string}
-export interface MarkdownExport {plainText?:string;images?:ExportImage[];filename: string; text: string; count: number}
+/** Where each scene begins in the exported text, and whether there is anything in it yet. */
+export interface SceneStart {path:string; title:string; at:number; empty:boolean}
+export interface MarkdownExport {starts?:SceneStart[];plainText?:string;images?:ExportImage[];filename: string; text: string; count: number}
 export const EXPORT_FORMATS = [{id:'markdown',label:'Markdown',extension:'md'},{id:'pdf',label:'PDF',extension:'pdf'},{id:'epub',label:'EPUB',extension:'epub'},{id:'html',label:'HTML',extension:'html'},{id:'docx',label:'DOCX',extension:'docx'}] as const;
 export type ExportFormat = typeof EXPORT_FORMATS[number]['id'];
 export interface ManuscriptExportSpec {images?:ExportImage[];format:ExportFormat;title:string;author:string;text:string}
-export interface ExportOptions {illustrated?:boolean;includeReferences?:boolean}
+export interface ExportOptions {/** Leave out the names of scenes inside a chapter, with a break between them, as printed novels do. */sceneBreaks?:boolean;illustrated?:boolean;includeReferences?:boolean}
 
 const MAX_BYTES = 64 * 1024 * 1024;
 const MAX_ITEMS = 4096;
@@ -96,16 +98,22 @@ export async function prepareMarkdownExport(core: LocalCore, repositoryId: strin
   let plainText=text;
   const images:ExportImage[]=[];
   const ids=new Map<string,number>();
+  const starts:SceneStart[]=[];
+  let inChapter=false;
   let count = 0;
   let bytes = new TextEncoder().encode(text).length;
   for (const part of parts) {
-    let section = `${heading(part.title, part.level)}\n\n`;
+    // A scene directly under the book is a chapter of its own, so it keeps its name.
+    const quiet=Boolean(options.sceneBreaks&&part.path&&part.level>2);
+    let section = quiet ? inChapter ? '***\n\n' : '' : `${heading(part.title, part.level)}\n\n`;
+    inChapter=quiet;
     plainText+=section;
     if (part.path) {
       const doc = await read(part.path);
       if (doc.generatedCompatibility) throw new Error(`Open the original source scenes for ${part.path} before exporting.`);
       const body=stripComments(exportBody(doc.text));
       plainText+=body+'\n\n';
+      starts.push({path:part.path,title:part.title,at:text.length,empty:!body.trim()});
       let cursor=0;
       if(options.illustrated)for(const link of imageLinks(body)){
         const key=JSON.stringify([part.path,link.url]);
@@ -123,7 +131,7 @@ export async function prepareMarkdownExport(core: LocalCore, repositoryId: strin
   }
   if (!count) throw new Error('No Markdown scenes were found to export.');
   const filename = (title.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').replace(/^\.+|[. ]+$/g, '').slice(0, 120) || 'manuscript') + '.md';
-  return {filename, text, count,...(images.length?{images,plainText}:{})};
+  return {filename, text, count, starts,...(images.length?{images,plainText}:{})};
 }
 
 function libraryParts(state: DraftingState, groupId: string | null = null,includeReferences=false): ExportPart[] {

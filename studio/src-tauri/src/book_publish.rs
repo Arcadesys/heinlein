@@ -57,6 +57,37 @@ impl BookFormat {
     }
 }
 
+/// The trim and type size chosen on the Publish page.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum Edition {
+    Paperback,
+    LargePrint,
+}
+impl Edition {
+    fn id(self) -> &'static str {
+        match self {
+            Self::Paperback => "paperback",
+            Self::LargePrint => "large-print",
+        }
+    }
+}
+/// The book design chosen on the Publish page.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum Style {
+    Plain,
+    FreePlay,
+}
+impl Style {
+    fn id(self) -> &'static str {
+        match self {
+            Self::Plain => "plain",
+            Self::FreePlay => "free-play",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PublishSpec {
@@ -67,6 +98,11 @@ pub struct PublishSpec {
     pub folder_name: String,
     pub branding_approved: bool,
     pub text: String,
+    /// Left out, the project's own `heinlein.yaml` (or the house default) decides.
+    #[serde(default)]
+    pub edition: Option<Edition>,
+    #[serde(default)]
+    pub style: Option<Style>,
 }
 fn plain(value: &str, max: usize) -> bool {
     value.len() <= max && !value.chars().any(char::is_control)
@@ -100,7 +136,7 @@ impl PublishSpec {
         {
             return Err("Use a simple folder name without slashes or colons.".into());
         }
-        if !self.branding_approved {
+        if !self.branding_approved && self.style != Some(Style::Plain) {
             return Err("Approve the book design and imprint branding before publishing.".into());
         }
         Ok(())
@@ -149,6 +185,15 @@ pub fn build_book(
     ] {
         args.push(flag.into());
         args.push(value.into());
+    }
+    for (flag, value) in [
+        ("--edition", spec.edition.map(Edition::id)),
+        ("--style", spec.style.map(Style::id)),
+    ] {
+        if let Some(value) = value {
+            args.push(flag.into());
+            args.push(value.into());
+        }
     }
     if let Some(config) = project_config {
         args.push("--config".into());
@@ -254,6 +299,23 @@ fn project_config(root: &Path) -> Option<PathBuf> {
         .map(|_| path)
 }
 
+/// Whether the project brings its own book design, so Publish can offer it.
+#[tauri::command]
+pub async fn has_book_design(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    repository_id: String,
+) -> Result<bool, String> {
+    check_window(&window)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        with_repository(&app, &repository_id, |repo| {
+            Ok(project_config(repo.root()).is_some())
+        })
+    })
+    .await
+    .map_err(|_| "The project could not be checked.")?
+}
+
 #[tauri::command]
 pub async fn publish_book(
     app: tauri::AppHandle,
@@ -324,6 +386,8 @@ mod tests {
             folder_name: "Synthetic Book — 2026-11-21 0303".into(),
             branding_approved: true,
             text: "# Synthetic Book\n\n## Opening\n\nALPHA-BEGIN — 星 🦊.\n\n## Ending\n\nOMEGA-END.\n".into(),
+            edition: None,
+            style: None,
         }
     }
     #[test]
@@ -374,6 +438,29 @@ mod tests {
             assert!(broken.validate().is_err(), "{broken:?}");
         }
         assert!(serde_json::from_str::<BookFormat>("\"sh\"").is_err());
+        // The plain design carries no imprint, so there is nothing to approve.
+        assert!(PublishSpec {
+            branding_approved: false,
+            style: Some(Style::Plain),
+            ..spec()
+        }
+        .validate()
+        .is_ok());
+    }
+    #[test]
+    fn edition_and_style_are_optional_known_names() {
+        let mut value = serde_json::to_value(spec()).unwrap();
+        value.as_object_mut().unwrap().remove("edition");
+        value.as_object_mut().unwrap().remove("style");
+        let old: PublishSpec = serde_json::from_value(value.clone()).unwrap();
+        assert!(old.edition.is_none() && old.style.is_none());
+        value["edition"] = "large-print".into();
+        value["style"] = "free-play".into();
+        let new: PublishSpec = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(new.edition.unwrap().id(), "large-print");
+        assert_eq!(new.style.unwrap().id(), "free-play");
+        value["edition"] = "poster".into();
+        assert!(serde_json::from_value::<PublishSpec>(value).is_err());
     }
     #[test]
     fn write_book_creates_only_a_new_folder_outside_source_and_private() {

@@ -1,8 +1,8 @@
 .conversation-rail-root {position:fixed;inset:0;pointer-events:none;z-index:16;}
 .conversation-rail-root > * {pointer-events:auto;}
 .conversation-rail-dock {position:fixed;inset:5rem 0 0 auto;width:min(27rem,34vw);z-index:15;background:var(--surface);border-left:2px solid var(--border);}
-.conversation-rail-dialog {position:fixed;inset:0 0 0 auto;width:min(48rem,100vw);max-width:100vw;height:100dvh;max-height:100dvh;margin:0;padding:0;border:0;border-left:1px solid var(--border-strong);background:var(--surface);color:var(--fg);box-sizing:border-box;}
-.conversation-rail-dialog::backdrop {background:rgb(0 0 0 / .6);}
+.conversation-rail-dialog {position:fixed;inset:0 0 0 auto;width:min(38rem,100vw);max-width:100vw;height:100dvh;max-height:100dvh;margin:0;padding:0;border:0;border-left:1px solid var(--border-strong);background:var(--surface);color:var(--fg);box-sizing:border-box;}
+.conversation-rail-dialog::backdrop {background:rgb(0 0 0 / .2);}
 .conversation-rail {height:100%;display:flex;flex-direction:column;min-width:0;color:var(--fg);background:var(--surface);}
 .conversation-rail > header {display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:.75rem;border-bottom:1px solid var(--border);}
 .conversation-rail h2 {font-size:1.25rem;margin:0;flex:1 1 auto;}
@@ -33,3 +33,5 @@
 .tree-row > :is(.tree-toggle,.scene-open)[aria-current=true] {border-inline-start:4px solid currentColor;font-weight:700;}
 
 .tree-row > :is(.tree-toggle,.tree-group-expand) {font-size:1rem;min-block-size:48px;}
+
+.conversation-rail .rail-list-folded {display:none;}

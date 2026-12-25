@@ -263,6 +263,13 @@ impl DraftLease {
         &self.id
     }
 }
+#[cfg(unix)]
+impl Drop for DraftLease {
+    fn drop(&mut self) {
+        // Closing is not enough: a child process being started may still hold a copy.
+        let _ = flock(&self.lock, FlockOperation::Unlock);
+    }
+}
 pub struct DraftStore {
     path: PathBuf,
     #[cfg(unix)]
@@ -309,6 +316,10 @@ impl DraftStore {
         let lock = File::from(fd);
         crate::recovery::private_metadata(&lock, false).map_err(|_| error())?;
         flock(&lock,FlockOperation::NonBlockingLockExclusive).map_err(|_|"This draft is open in another Heinlein window. You can read it here; close the other window before editing.".to_string())?;
+        let lease = DraftLease {
+            id: id.into(),
+            lock,
+        };
         // Only this draft's stable lease can own its interrupted temporary files.
         for (n, entry) in rustix::fs::Dir::read_from(&self.directory)
             .map_err(|_| error())?
@@ -330,10 +341,7 @@ impl DraftStore {
             }
         }
         self.directory.sync_all().map_err(|_| error())?;
-        Ok(DraftLease {
-            id: id.into(),
-            lock,
-        })
+        Ok(lease)
     }
     #[cfg(unix)]
     fn check_temporary(&self, name: &str) -> Result<()> {

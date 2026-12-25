@@ -4,10 +4,12 @@ const STORAGE_KEY = 'heinlein-studio-navigation-v1';
 
 /** One non-modal drawer holding the project navigator; closing it retains the live panel and its state. */
 export function createNavigationDrawer(panel: HTMLElement, changed: (open: boolean) => void) {
+  /** The writer has opened or closed the drawer since the chapter strip arrived. Until then the drawer steps aside for it. */
+  let chosen = false;
   let open = !window.matchMedia?.('(max-width: 760px)').matches;
   try {
     const saved = JSON.parse(preferenceStorage().getItem(STORAGE_KEY) ?? 'null');
-    if (saved && typeof saved.open === 'boolean') open = saved.open;
+    if (saved && typeof saved.open === 'boolean') { open = saved.open; chosen = saved.v === 2; }
     else {
       const legacy = JSON.parse(preferenceStorage().getItem('heinlein-studio-collapsed-v1') ?? '{}');
       if (legacy?.files === true && legacy?.manuscript === true && legacy?.scenes !== false) open = false;
@@ -63,11 +65,11 @@ export function createNavigationDrawer(panel: HTMLElement, changed: (open: boole
     wasShowing = showing;
   }
   function save() {
-    try { preferenceStorage().setItem(STORAGE_KEY, JSON.stringify({open})); } catch { /* Convenience only. */ }
+    try { preferenceStorage().setItem(STORAGE_KEY, JSON.stringify({open, v: 2})); } catch { /* Convenience only. */ }
   }
   function setOpen(value: boolean, focus = false) {
     const containedFocus = drawer.contains(document.activeElement);
-    narrowSuppressed = false; open = value; render(); save();
+    narrowSuppressed = false; open = value; chosen = true; render(); save();
     if (focus || containedFocus) (open ? panel : toggle).focus({preventScroll: true});
   }
   const resize=()=>{
@@ -78,5 +80,8 @@ export function createNavigationDrawer(panel: HTMLElement, changed: (open: boole
     render();
   };small?.addEventListener?.('change',resize);
   render();queueMicrotask(()=>{if(element.isConnected)render();});
-  return {element, focus(value:boolean){focusHidden=value;render();}, suspend(value: boolean) {if (suspended && !value && small?.matches) narrowSuppressed = true; suspended = value; render();}, close:()=>setOpen(false), destroy:()=>{small?.removeEventListener?.('change',resize);if(modal.open&&modal.close)modal.close();modal.remove();}, select: (focus = true) => setOpen(true, focus), toggle: () => setOpen(!isVisible(), true), visible: isVisible};
+  return {element,
+    /** The strip along the bottom now lists the scenes, so the drawer waits until it is asked for. True when it held the keyboard. */
+    stepAside() { if (chosen || !open) return false; const held = drawer.contains(document.activeElement); open = false; chosen = true; render(); return held; },
+    focus(value:boolean){focusHidden=value;render();}, suspend(value: boolean) {if (suspended && !value && small?.matches) narrowSuppressed = true; suspended = value; render();}, close:()=>setOpen(false), destroy:()=>{small?.removeEventListener?.('change',resize);if(modal.open&&modal.close)modal.close();modal.remove();}, select: (focus = true) => setOpen(true, focus), toggle: () => setOpen(!isVisible(), true), visible: isVisible};
 }

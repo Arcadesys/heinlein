@@ -5,6 +5,7 @@ import {createProposalDiff} from './proposalDiff';
 import {collectRevisions, revisionQueue, revisionStatus, type Revision} from './revisions';
 
 import {button, el} from './studioControls';
+import {changedRanges, hearIt, hush, scenePage, type EditPlace} from './editPlace';
 
 interface Hooks {
   root: HTMLElement;
@@ -16,6 +17,8 @@ interface Hooks {
   applied?(receiptId: string): void;
   /** Opens a saved in-app review on its scene so the writer can decide with the full review context. */
   openReview?(reviewId: string, path: string): Promise<void> | void;
+  /** With a book open, decisions fill the window as the Edit place. */
+  place?: EditPlace;
 }
 export function createProposalPanel(core: LocalCore, hooks: Hooks) {
   const supported = Boolean(core.listProposals && core.reviewProposal && core.reviewProposalRevert && core.applyProposalReview && core.cancelProposalReview);
@@ -29,8 +32,17 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
   // The status bar sits behind the Revisions dialog, so the last outcome is repeated inside it.
   let lastReport: {message: string; error: boolean} | null = null;
   const say = (message: string, error = false) => { lastReport = {message, error}; hooks.report(message, error); };
-  function remove(node: HTMLDialogElement) { dialogs.delete(node); if (node.open) node.close?.(); node.remove(); }
-  function clear() { version++; query = progressNote = progressUndo = ""; progressError = false; loading = false; for (const cancel of [...dialogs.values()]) cancel(); }
+  /** The open Edit place and the way to show a scene in it. */
+  /** The scene last looked at in Edit, to stay beside it once everything is decided. */
+  let lastScene: string | null = null;
+  let edit: {node: HTMLDialogElement; show(path: string): void} | null = null;
+  function remove(node: HTMLDialogElement) {
+    dialogs.delete(node);
+    // The tabs and strip go home first: closing a dialog that holds them would drop them.
+    if (edit?.node === node) { edit = null; hush(); hooks.place!.leave(); }
+    if (node.open) node.close?.(); node.remove();
+  }
+  function clear() { version++; lastScene = null; query = progressNote = progressUndo = ""; progressError = false; loading = false; for (const cancel of [...dialogs.values()]) cancel(); }
   function dialog(title: string) {
     const node = el('dialog', '', 'appearance-dialog proposal-dialog'); node.setAttribute('aria-label', title); node.append(el('h2', title)); return node;
   }
@@ -131,15 +143,27 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
     if (r.receipt) return r.source;
     return r.proposal?.origin.kind === 'localMcp' ? (r.proposal.origin.clientLabel || 'External suggestion') : 'Heinlein suggestion';
   }
+  /** From the first page to the last, and down each scene. */
+  function readingOrder(decisions: Revision[][], place: EditPlace) {
+    const down = ({before = '', after = '', review}: Revision) => {
+      if (review) return review.edit.fromUtf8;
+      let at = 0; while (at < before.length && before[at] === after[at]) at++;
+      return at;
+    };
+    const keyed = new Map(decisions.map(group => [group, {scene: place.order(group[0].path), at: down(group[0])}]));
+    return decisions.sort((a, b) => keyed.get(a)!.scene - keyed.get(b)!.scene || keyed.get(a)!.at - keyed.get(b)!.at);
+  }
   function focusDecision(node: HTMLDialogElement) {
     const heading = node.querySelector<HTMLElement>('.revision-location');
     const target = heading ?? node.querySelector<HTMLElement>('.revision-filters button:last-child');
     target?.focus({preventScroll: true});
-    if (node.scrollHeight > node.clientHeight) target?.scrollIntoView?.({block:'start'});
+    // In Edit the decision scrolls in its own column.
+    const scroller = decisionArea(node);
+    if (scroller.scrollHeight > scroller.clientHeight) target?.scrollIntoView?.({block:'start'});
     // Large type or a long unchanged lead-in can put the actual edit below the fold.
     const change = node.querySelector<HTMLElement>('.revision-current :is(del,ins)');
     if (!heading || !change) return;
-    const bounds = node.getBoundingClientRect();
+    const bounds = scroller.getBoundingClientRect();
     const passage = change.closest('.revision-passage')!.getBoundingClientRect();
     const firstLine = change.getClientRects?.()[0];
     if (firstLine && firstLine.bottom > Math.min(bounds.bottom, passage.bottom)) {
@@ -148,8 +172,9 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
       change.scrollIntoView?.({block:'center'});
     }
   }
-  async function open(position = 0) {
-    if (!supported || !hooks.repository() || disposed || loading || dialogs.size) return;
+  /** `at` is a place in the queue, or the scene to start with. `replacing` stays up until the new one is ready, so nothing flashes. */
+  async function open(at: number | string | null = 0, replacing: HTMLDialogElement | null = null) {
+    if (!supported || !hooks.repository() || disposed || loading || [...dialogs.keys()].some(node => node !== replacing)) return;
     loading = true; const current = version; const repositoryId = hooks.repository()!.id;
     try {
       const [proposalResult, reviewResult] = await Promise.allSettled([
@@ -159,8 +184,16 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
       const listing = proposalResult.status === 'fulfilled' ? proposalResult.value : {pending: [], receipts: []};
       const reviews = reviewResult.status === 'fulfilled' ? reviewResult.value : [];
       const revisions = collectRevisions(listing, reviews);
+      const place = hooks.place?.shown() ? hooks.place : null;
+      let position = typeof at === 'number' ? at : 0;
+      const initial = typeof at === 'string' ? at : null;
+      /** A scene with nothing to decide, chosen on the strip. */
+      let quiet: string | null = null;
       const node = dialog('Changes to decide');
       node.classList.add('revisions-dialog');
+      const side = place ? el('section', '', 'edit-side') : node, main = el('div', '', 'edit-main');
+      const heading = node.querySelector('h2')!;
+      if (place) { node.classList.add('edit-place'); side.setAttribute('aria-label', 'Decision'); main.append(el('div', '', 'edit-page-loading'), side); node.append(main); }
       const close = () => remove(node);
       const count = el('p', '', 'revision-count'); count.setAttribute('role', 'status');
       const search = el('input'); search.type = 'search'; search.placeholder = 'Find a scene or phrase'; search.value = query; search.setAttribute('aria-label', 'Find revisions');
@@ -168,8 +201,9 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
       const searchToggle = button('Search', () => { search.hidden = !search.hidden; if (!search.hidden) search.focus(); else { query = search.value = ''; render(); } });
       searchToggle.setAttribute('aria-label', 'Search revisions');
       const toolbar = el('div', '', 'revision-toolbar');
-      toolbar.append(node.querySelector('h2')!, searchToggle, button('Close', close));
-      node.append(toolbar, search);
+      if (place) toolbar.append(searchToggle); else toolbar.append(heading, searchToggle, button('Close', close));
+      if (place) heading.remove();
+      side.append(toolbar, search);
       const incomplete = proposalResult.status === 'rejected' || reviewResult.status === 'rejected';
       const progress = el('div', '', 'revision-next'); progress.setAttribute('role', 'status');
       if (progressNote) {
@@ -178,12 +212,12 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
         if (progressUndo) { const receiptId = progressUndo; progress.append(button('Undo', () => { remove(node); void change(receiptId, 'revert'); }, 'revision-undo')); }
       }
       progressNote = ''; progressError = false; progressUndo = '';
-      node.append(progress);
+      side.append(progress);
       function loadFailure(message: string, reason: unknown) {
         const box = el('div', '', 'revision-load-error');
         box.append(el('p', message, 'drafting-warning'), button('Try again', () => {close(); void open();}));
         const details = el('details'); details.append(el('summary', 'Load error details'), el('pre', String(reason))); box.append(details);
-        node.append(box);
+        side.append(box);
       }
       if (proposalResult.status === 'rejected') loadFailure('External proposals and revision history could not be loaded.', proposalResult.reason);
       if (reviewResult.status === 'rejected') loadFailure('Saved in-app reviews could not be loaded.', reviewResult.reason);
@@ -191,19 +225,21 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
       const content = el('div', '', 'revision-list');
       const nav = el('div', '', 'revision-nav');
       const previous = button('Previous', () => move(-1));
-      const next = button('Next', () => move(1));
+      const next = button(place ? 'Decide later' : 'Next', () => move(1));
       nav.append(previous, next);
-      let history = !revisions.some(r => r.status === 'pending') && revisions.length > 0;
-      const decide = button('', () => { history = false; position = 0; render(); });
+      let history = !place && !revisions.some(r => r.status === 'pending') && revisions.length > 0;
+      const decide = button('', () => { history = false; quiet = null; position = 0; render(); });
       const records = button('', () => { history = true; render(); });
       tabs.append(decide, records);
-      node.append(tabs, count, content, nav);
+      side.append(tabs, count, content, nav);
+      if (place) toolbar.prepend(tabs);
       function move(delta: number) {
-        position += delta;
+        if (quiet === null) position += delta;
+        quiet = null;
         render();
         focusDecision(node);
       }
-      search.addEventListener('input', () => { query = search.value; position = 0; render(); });
+      search.addEventListener('input', () => { query = search.value; quiet = null; position = 0; render(); });
       function refreshRows(record?: ReviewResult) {
         if (record) {
           // Rejecting an option may split one group or leave a single independent suggestion.
@@ -218,25 +254,37 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
       }
       function render() {
         const {decisions, history: entries, status} = revisionQueue(revisions, incomplete);
+        if (place) readingOrder(decisions, place);
         decide.textContent = `To decide ${decisions.length}`;
         records.textContent = `History ${entries.length}`;
         decide.setAttribute('aria-pressed', String(!history));
         records.setAttribute('aria-pressed', String(history));
         const match = (r: Revision) => !query || [r.path, r.reason, r.before, r.after, who(r)].join('\n').toLocaleLowerCase().includes(query.toLocaleLowerCase());
         const shown = decisions.filter(group => group.some(match));
+        if (typeof at === 'string') { position = Math.max(0, shown.findIndex(group => group[0].path === at)); at = 0; }
         position = Math.min(position, Math.max(0, shown.length - 1));
+        if (place && !history && !query && !shown.length && !incomplete) quiet ??= lastScene ?? initial;
         previous.disabled = position === 0;
         next.disabled = position >= shown.length - 1;
-        nav.hidden = history || shown.length < 2;
+        nav.hidden = history || quiet !== null || shown.length < 2;
         count.textContent = status;
-        count.hidden = !status;
+        count.hidden = !status || quiet !== null && status === 'All decided';
         content.replaceChildren();
         content.scrollTop = 0;
         if (history) {
           for (const row of entries.filter(match)) content.append(revisionItem(row, node, refreshRows, position));
+        } else if (quiet !== null) {
+          const box = el('div', '', 'edit-empty'), message = el('p', shown.length ? `Nothing to decide in “${place!.name(quiet)}”.` : 'Nothing left to decide.'); message.tabIndex = -1; message.className = 'revision-location';
+          box.append(message);
+          if (shown.length) box.append(button('Go to the next decision', () => {
+            const from = place!.order(quiet!), ahead = shown.findIndex(group => place!.order(group[0].path) > from);
+            quiet = null; position = Math.max(0, ahead); render(); focusDecision(node);
+          }));
+          else box.append(button('Back to Write', close, 'primary'));
+          content.append(box);
         } else if (shown.length) {
           const group = shown[position];
-          const location = el('h3', `${position + 1} of ${shown.length} · ${group[0].path}`, 'revision-location');
+          const location = el('h3', `${position + 1} of ${shown.length} · ${place?.name(group[0].path) ?? group[0].path}`, 'revision-location');
           location.tabIndex = -1;
           content.append(location);
           const options = el('div', '', 'revision-options');
@@ -245,6 +293,7 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
             [...options.children].forEach((b,i) => b.setAttribute('aria-pressed', String(i === index)));
             const current = revisionItem(group[index], node, refreshRows, position, group.length > 1);
             slot.replaceChildren(current);
+            if (place) showPage(group[index].path, group[index]);
           }
           if (group.length > 1) {
             group.forEach((_,i) => options.append(button(`Option ${i+1}`, () => showChoice(i))));
@@ -253,11 +302,54 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
           content.append(slot);
           showChoice(0);
         }
+        if (place) {
+          // Going on without deciding sits just above the two answers.
+          const answers = content.querySelector('.revision-actions'); if (answers && !nav.hidden) answers.before(nav); else side.append(nav);
+          const path = quiet ?? (history ? null : shown[position]?.[0].path ?? null);
+          if (quiet !== null) showPage(quiet, null); else if (path === null) { pageRequest++; drawn = null; main.firstElementChild!.replaceWith(el('div', '', 'edit-page-loading')); }
+          if (path) lastScene = path;
+          follow(decisions, path);
+        }
         if (!content.childElementCount && !incomplete) content.append(el('p', query ? 'No revisions match your search.'
           : history ? 'No history yet.' : entries.length ? 'No pending suggestions.' : 'Suggestions will appear here for your approval.'));
       }
+      let pageRequest = 0, drawn: string | null = null;
+      /** The scene beside the decision, with the words in question in the middle of it. */
+      function showPage(path: string, revision: Revision | null) {
+        const request = ++pageRequest;
+        void place!.scene(path).catch(() => null).then(scene => {
+          if (request !== pageRequest || !node.isConnected && drawn !== null) return;
+          const page = scene ? scenePage(scene, revision ? changedRanges(scene.text, revision) : [], () => { remove(node); place!.write(path); }) : el('div', '', 'edit-page-loading');
+          const old = main.firstElementChild as HTMLElement, top = drawn === path ? old.scrollTop : 0;
+          old.replaceWith(page); page.scrollTop = top; drawn = path;
+          const mark = page.querySelector('mark'); if (!mark?.getBoundingClientRect) return;
+          const a = mark.getBoundingClientRect(), b = page.getBoundingClientRect();
+          if (a.top < b.top || a.bottom > b.bottom) page.scrollTop += a.top - b.top - b.height / 3;
+        });
+      }
+      function follow(decisions: Revision[][], path: string | null) {
+        const counts = new Map<string, number>();
+        for (const [{path: scene}] of decisions) counts.set(scene, (counts.get(scene) ?? 0) + 1);
+        place!.changed(path, counts);
+      }
+      if (place) {
+        node.addEventListener('keydown', event => {
+          if (history || quiet !== null || event.metaKey || event.ctrlKey || event.altKey || event.repeat || (event.target as HTMLElement).closest('input,textarea,select')) return;
+          const answer = side.querySelector<HTMLButtonElement>(`.revision-actions button[data-key="${event.key.toLowerCase()}"]`);
+          if (answer && !answer.disabled) { event.preventDefault(); answer.click(); }
+        });
+        const shown = {node, show(path: string) {
+          history = false; query = search.value = '';
+          const at = readingOrder(revisionQueue(revisions, incomplete).decisions, place).findIndex(group => group[0].path === path);
+          if (at < 0) quiet = path; else { quiet = null; position = at; }
+          render(); focusDecision(node);
+        }};
+        place.enter(node); edit = shown;
+      }
       render();
       display(node, close);
+      if (replacing) remove(replacing);
+      if (place) focusDecision(node);
       if (!incomplete && !progress.textContent && node.scrollHeight > node.clientHeight) focusDecision(node);
     } catch (error) { hooks.report(`Changes to decide could not be loaded: ${String(error)}`, true); }
     finally { if (current === version) loading = false; }
@@ -277,7 +369,9 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
     if (revision.refreshed) body.append(el('p', 'Updated comparison · your saved edits elsewhere in the scene are preserved.'));
     if (revision.unavailable) body.append(el('p', revision.unavailable, 'drafting-warning'));
 
-    if (revision.before !== undefined && revision.after !== undefined) passage.append(createProposalDiff(revision.before, revision.after, false, revision.status === 'pending'));
+    if (revision.before !== undefined && revision.after !== undefined) passage.append(createProposalDiff(revision.before, revision.after, false, revision.status === 'pending',
+      // In Edit the scene itself stands beside the change, so the change needs no lines around it.
+      node.classList.contains('edit-place') ? 0 : 2));
     else body.append(el('p', 'Open the full comparison to see the exact changes.'));
     if (revision.reason) passage.append(el('p', revision.reason, 'revision-reason'));
     if (revision.status === 'pending') passage.append(el('p', who(revision), 'revision-by'));
@@ -285,7 +379,7 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
     const actions = el('div', '', 'revision-actions');
     const accept = button('Accept', () => {
       const repositoryId = hooks.repository()?.id; if (!repositoryId) return;
-      node.querySelectorAll<HTMLButtonElement|HTMLInputElement>('button,input').forEach(control => {control.disabled = true;});
+      decisionArea(node).querySelectorAll<HTMLButtonElement|HTMLInputElement>('button,input').forEach(control => {control.disabled = true;});
       const displayed = async (view: ProposalReview) => {
         if (revision.proposal) {
           const p = revision.proposal;
@@ -310,7 +404,7 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
           progressNote = `Applied to ${result?.path ?? revision.path}. Your text is updated.`;
           progressUndo = result?.receiptId ?? '';
         }
-        remove(node); await open(position);
+        if (hooks.place?.shown()) await open(position, node); else { remove(node); await open(position); }
         const refreshed = [...dialogs.keys()].find(dialog => dialog.classList.contains('revisions-dialog'));
         if (refreshed) focusDecision(refreshed);
       };
@@ -358,10 +452,26 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
       const source = el('details'); source.append(el('summary', 'Suggestion source'), el('p', attribution(revision.proposal.origin))); menu.append(source);
     }
     more.append(menu); passage.append(more);
-    body.append(actions); return item;
+    body.append(actions);
+    if (node.classList.contains('edit-place')) {
+      // Why first, then the words now and the words offered, then the answers.
+      const reason = passage.querySelector('.revision-reason'), by = passage.querySelector('.revision-by');
+      passage.prepend(...[by, reason].filter(part => part !== null));
+      if (by) by.textContent = `From ${by.textContent}`;
+      passage.querySelectorAll('.question-comparison h4').forEach((title, index) => { title.textContent = index % 2 ? 'Change to' : 'Now'; });
+      const hear = hearIt(() => [...passage.querySelectorAll('.question-comparison > section:nth-of-type(2) .question-diff-text')].map(words => words.textContent).join('\n'));
+      if (hear) more.before(hear);
+      [...actions.children].forEach((answer, index) => {
+        const key = index ? 'k' : 'a', hint = el('span', key.toUpperCase(), 'edit-key'); hint.setAttribute('aria-hidden', 'true');
+        (answer as HTMLElement).dataset.key = key; answer.setAttribute('aria-keyshortcuts', key); answer.append(hint);
+      });
+    }
+    return item;
   }
+  /** The tabs and strip in Edit belong to the window, so a decision under way never switches them off. */
+  const decisionArea = (node: HTMLElement) => node.querySelector<HTMLElement>('.edit-side') ?? node;
   function lockDecision(item: HTMLElement) {
-    const controls = [...item.closest('dialog')!.querySelectorAll<HTMLButtonElement | HTMLInputElement>('button:enabled,input:enabled')];
+    const controls = [...decisionArea(item.closest('dialog')!).querySelectorAll<HTMLButtonElement | HTMLInputElement>('button:enabled,input:enabled')];
     controls.forEach(control => control.disabled = true);
     return () => controls.forEach(control => control.disabled = false);
   }
@@ -416,8 +526,13 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
     if (!supported || !repository || disposed) return 0;
     try {
       const [listing, reviews] = await Promise.all([core.listProposals!(repository.id), core.listReviews?.(repository.id) ?? Promise.resolve([])]);
-      return disposed || hooks.repository()?.id !== repository.id ? null : collectRevisions(listing, reviews).filter(item => item.status === 'pending').length;
+      return disposed || hooks.repository()?.id !== repository.id ? null : revisionQueue(collectRevisions(listing, reviews), false).decisions.length;
     } catch { return null; }
   }
-  return {supported, open, waiting, reviewProposal: (id: string, guard?: () => string | null, presenter?: (view: ProposalReview) => Promise<boolean>) => change(id, 'apply', guard, presenter), revert: (receiptId:string)=>change(receiptId,'revert'), clear, destroy() { disposed = true; clear(); }};
+  return {supported, open, waiting,
+    get editing() { return edit !== null; },
+    /** Go to a scene's decisions, from the strip. */
+    show: (path: string) => edit?.show(path),
+    close() { if (edit) remove(edit.node); },
+    reviewProposal: (id: string, guard?: () => string | null, presenter?: (view: ProposalReview) => Promise<boolean>) => change(id, 'apply', guard, presenter), revert: (receiptId:string)=>change(receiptId,'revert'), clear, destroy() { disposed = true; clear(); }};
 }

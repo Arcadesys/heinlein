@@ -480,3 +480,16 @@ fn standalone_review_adapter_rechecks_source_at_commit_boundary() {
         "New author text"
     );
 }
+
+/// A child process started at the same moment holds a copy of every open file until it runs its program.
+#[cfg(unix)]
+#[test]
+fn releasing_a_draft_frees_it_even_while_a_copied_descriptor_is_open() {
+    let (_t, store) = fixture();
+    let (lease, draft) = store.create("Held").unwrap();
+    let copied = lease.lock.try_clone().unwrap();
+    assert!(store.acquire(&draft.id).is_err());
+    drop(lease);
+    assert!(store.acquire(&draft.id).is_ok());
+    drop(copied);
+}

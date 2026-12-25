@@ -1,0 +1,48 @@
+/* Edit: the scene for reading on the left, one decision on the right, the same tabs and strip around them. */
+.revisions-dialog.edit-place[open] { position:fixed; inset:0; inline-size:100vw; max-inline-size:none; block-size:100vh; block-size:100dvh; max-block-size:none; margin:0; padding:0; border:0; border-radius:0; gap:0; overflow:hidden; background:var(--bg); color:var(--fg); }
+.edit-place > .places { flex:none; padding:4px 8px; border-block-end:2px solid var(--border-strong); background:var(--chrome-bg); }
+.edit-place > .spine { flex:none; }
+.edit-main { flex:1 1 0; min-block-size:0; container:edit / size; display:flex; }
+.edit-main > .edit-page { flex:1 1 0; min-inline-size:0; overflow:auto; overscroll-behavior:contain; padding:1.5rem 2rem 4rem; box-sizing:border-box; }
+.edit-page:focus-visible { outline:3px solid var(--fg); outline-offset:-3px; }
+.edit-page > * { max-inline-size:40rem; margin-inline:auto; }
+.edit-page-head { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:.5rem 1rem; margin-block-end:1.5rem; }
+.edit-page-head :is(h2,p) { margin:0; overflow-wrap:anywhere; }
+.edit-page-head h2 { font-size:1.75rem; line-height:1.25; }
+.edit-page-chapter { font-size:1.125rem; }
+.edit-page-text { white-space:pre-wrap; overflow-wrap:anywhere; font:400 1.25rem/1.7 var(--font-text,var(--text-fallback)); }
+.edit-page-text mark { padding:.1em .15em; border-radius:4px; background:var(--fg); color:var(--bg); text-decoration:underline; text-decoration-thickness:2px; text-underline-offset:.2em; box-decoration-break:clone; -webkit-box-decoration-break:clone; }
+.edit-page-text mark.edit-page-insert { font:700 1.0625rem/1.4 var(--font-ui,var(--ui-fallback)); text-decoration:none; }
+
+.edit-side { flex:0 0 min(30rem,44%); min-inline-size:0; box-sizing:border-box; display:flex; flex-direction:column; gap:.75rem; padding:1rem 1.25rem; overflow:auto; border-inline-start:2px solid var(--border-strong); background:var(--chrome-bg); }
+.edit-side > * { flex-shrink:0; }
+.edit-side > input { display:block; box-sizing:border-box; inline-size:100%; min-block-size:48px; margin:0; font:inherit; }
+.edit-side > input[hidden] { display:none; }
+.studio .edit-place .edit-side :is(button,summary) { font-size:1.125rem; }
+.edit-place .edit-side .revision-toolbar { background:transparent; }
+.edit-side .revision-toolbar > .revision-filters { flex:1 1 auto; border:0; flex-wrap:nowrap; }
+.edit-side .revision-nav { padding-block-start:.75rem; }
+.edit-side > .revision-list { flex:1 0 auto; overflow:visible; }
+.edit-side .revision-current .revision-passage { overflow:visible; padding:0; }
+.edit-side .revision-location { margin:0; padding:.25rem 0; font-size:1.125rem; }
+.edit-side .revision-reason { margin:.25rem 0 1rem; font-size:1.5rem; line-height:1.35; font-weight:700; }
+.edit-side .revision-by { margin:0; font-size:1.125rem; }
+.edit-side .proposal-diff .question-comparison { grid-template-columns:minmax(0,1fr); }
+.edit-side .revision-current .question-comparison > section { padding:.75rem 1rem; border:2px solid var(--border); background:transparent; }
+.edit-side .revision-current .question-comparison > section:nth-of-type(2) { border:4px solid var(--fg); background:var(--surface); }
+.edit-side .revision-current .question-comparison h4 { font-size:1.125rem; }
+.edit-side .revision-current .question-diff-text { font:400 1.25rem/1.6 var(--font-text,var(--text-fallback)); }
+/* The two answers stay in reach however long the change is. */
+.edit-side .revision-current .revision-actions { position:sticky; inset-block-end:-1rem; z-index:1; padding-block:.75rem 1rem; margin-block-end:-.5rem; background:var(--chrome-bg); }
+.studio .edit-place .edit-side .revision-actions button { min-block-size:56px; justify-content:center; text-align:center; font-size:1.25rem; font-weight:700; }
+.edit-key { margin-inline-start:.4em; font-weight:500; }
+.edit-key::before { content:"("; } .edit-key::after { content:")"; }
+.edit-empty { padding-block-start:1rem; display:grid; gap:1rem; justify-items:start; }
+.edit-side .edit-empty > .revision-location { font-size:1.5rem; line-height:1.35; font-weight:700; }
+@media(max-width:480px) { .edit-place[open].revisions-dialog { inline-size:100vw; padding:0; } }
+/* Too narrow for two columns: the decision comes first, and its comparison already shows the words around it. */
+@container edit (max-width:56rem) {
+  .edit-main > .edit-page { display:none; }
+  .edit-side { flex:1 1 0; border:0; }
+}
+.edit-page-loading { flex:1 1 0; }

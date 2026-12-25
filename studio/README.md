@@ -46,20 +46,39 @@ unchanged until the author adjusts it. Sound choices and volume are remembered.
 
 ## One bar, one menu
 
-The bar holds what every page needs and nothing else: **Navigation**, the scene's
-name and save state, **Reading**, **Heinlein** and **More**.
+The bar holds what every page needs and nothing else: the places, **Navigation**,
+the save state, **Reading**, **Heinlein** and **Find or do**.
 
+- **Home** is the first tab, and what a relaunch opens to. It shows where you stopped,
+  today's words, edits to decide and a shelf of your books. **Keep writing** has the
+  keyboard, so Enter goes back to the same place on the same page.
+- **Places** come first: **Plan** shows every scene as a card, **Write** is the page,
+  **Edit** puts one change at a time beside its scene and says how many wait, and
+  **Publish** makes the finished book. The place you are in is a filled tab.
+- **The strip** along the bottom is the open book in reading order. The open chapter
+  shows its scenes and the open scene is underlined. Click a scene or chapter to open
+  it. Drag one to move it, or press **Alt+Left** and **Alt+Right**. In a narrow window
+  or with large text, the strip shows only the open scene, its number, and a button
+  for the scene before and after.
+- **Find or do** (**Cmd+K**) is one box for every scene and every command. Type part of a
+  name and press **Return**.
+- **In Edit**, press **A** to accept a change or **K** to keep your words, or choose
+  **Decide later**. The strip says how many decisions wait in each scene. **Hear it**
+  reads the new words aloud with your computer's own voice.
+- **Navigation** starts closed, because the strip and Plan hold the scenes. It still has
+  files, threads and projects, and it stays open once you open it.
 - **While you type**, the bar and the scene list disappear and only your words are
   left. Move the pointer, press **Escape** or **Tab**, or use a command shortcut to
-  bring them back. The bar keeps its space, so the text never moves or rewraps. A
+  bring them back. The bar and the strip keep their space, so the text never moves or rewraps. A
   save problem still shows. To keep the bar in view, turn off **Appearance → Editor
   → Hide everything but the words while typing**.
-- **More** sorts every other command by what it acts on: **This scene**, **This
+- **More** opens from the foot of Find or do, as **More actions**. (Without a book open,
+  it is in the bar.) It sorts every other command by what it acts on: **This scene**, **This
   book** and **The app**. Each command is an icon and a name. Less
   common commands are one step further, under **Show all commands**. Press **Escape**
   or click beside the menu to close it.
 - **Tabs** appear once a second document is open.
-- **Changes to decide** joins the bar while something is waiting for you. Past
+- **Edit** counts the changes to decide. Past
   decisions are always under **More → Show all commands**.
 
 ## Markdown Reading
@@ -326,7 +345,8 @@ no repository access and displays a native-app requirement.
 ## Use
 
 On relaunch, Studio reopens the last project and its last editable source document,
-with the saved cursor/selection, scroll position, and Source or Reading view.
+with the saved cursor/selection, scroll position, and Source or Reading view, and
+shows **Home** over it. Unsaved writing to recover comes first, without Home.
 Position metadata stays in the local project library and is flushed on native
 close. Folder identity, source hash, scene identity, and recovery checks still
 apply: changed or missing writing opens the project overview with a message;
@@ -400,7 +420,8 @@ position, width and line wrapping. Reduced motion uses an immediate transition.
   contrast), four accents, interface/text/monospace fonts with one-click presets
   (including Courier New), text size, line width, line spacing, fading chrome, and
   dimming all but the current paragraph. Changes apply instantly and are saved on
-  this device. Lora, Inter, JetBrains Mono, Atkinson Hyperlegible and OpenDyslexic
+  this device. Lora, Inter, JetBrains Mono, Atkinson Hyperlegible (and its newer Next cut, which
+  menus and buttons use unless you choose another) and OpenDyslexic
   ship with Studio, so they work offline.
 - **Cmd/Ctrl+/** or **?** shows every shortcut.
 
@@ -471,17 +492,26 @@ the source project; existing files are never replaced. No source edits or automa
 uploads occur. Conversion failures and canceled location pickers leave a retryable
 dialog. Local image attachments are not bundled in this version.
 
-**Publish book…** builds the designed book (PDF, EPUB and DOCX by default; HTML
-and plain text optional) straight from the live manuscript. It is a button in
-the Library header, a More actions entry and a command-palette entry. It uses
-current editor text in Library order, leaves out reference sheets and private
-notes, and runs the same `heinlein.build` pipeline as `heinlein build`. If the
-Studio project has its own `heinlein.yaml`, its page size, accents, styles and
-cover apply; Studio's title, author and rights win. The author approves the book
-design and imprint branding once; Studio remembers that and the metadata per
-project, so later publishes are one click plus a folder choice. Each publish
-writes a NEW dated folder outside the project. Nothing is replaced and no source
-file is written. Needs the Heinlein Python publisher and Pandoc; PDF needs Chrome.
+**Publish** is a place, like Plan and Edit. It shows the book as printed pages,
+laid out from current editor text at the real page size, and opens at the scene
+you were writing. The strip turns to a scene. **Turn the page**, **Back** and the
+arrow keys turn pages, and **Look closer** fills the width with one page. The page
+count is close, not promised: the finished file comes from the publisher.
+
+- **Edition:** Paperback (5 by 8 inches), Large print (6 by 9 inches, 16 point) or
+  E-reader (EPUB).
+- **Style:** Plain, Free Play (with its imprint page), or the project's own design
+  when it has a `heinlein.yaml`. The pages show the plain style for an own design.
+- **Before you print** lists edits to decide, scenes not written yet and a missing
+  author name, each with a button that goes there.
+- **More choices:** a break mark or the scene's title between scenes, and other
+  files to make as well.
+
+In a project of several books, Publish makes the book the open scene is in.
+**Make the book** runs the same `heinlein.build` pipeline as `heinlein build` and
+writes a NEW dated folder outside the project. Reference sheets and private notes
+stay out, nothing is replaced and no source file is written. Choices are remembered
+per book. Needs the Heinlein Python publisher and Pandoc; PDF needs Chrome.
 
 Markdown requires no converter. Other formats use the bundled Heinlein publishing
 adapter plus a locally installed Python runtime with Heinlein's dependencies and
@@ -703,7 +733,9 @@ tag to read its note. **Hide marks** at the top gives a clean page, without
 notes, X marks or suggestions, and is remembered.
 
 **One Heinlein button.** It is in the top bar of every scene and chapter, and in every draft.
-**Past conversations** in its window opens earlier chats and reviews.
+It opens one panel at the side: choose what you want help with, and the answer comes in
+the same place. **Back** returns to the choices. **Past conversations** lists earlier chats
+and reviews. Press **Escape** or click the page to put the panel away.
 
 **Have Heinlein address notes.** Save the scene, then choose **More → Fix my notes**
 (the button shows how many notes the scene has), the command palette entry, or

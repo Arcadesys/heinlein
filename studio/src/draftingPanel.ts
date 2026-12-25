@@ -767,7 +767,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
     void reorderLibraryItem(source.id, delta).then(() => landed(source)).finally(() => { movementBusy = false; });
   }
   const pointerMoves = libraryPointerDrag(element, {
-    begin: () => state?.revision && !state.recoveryRequired && !dialogs.size && !movementBusy && hooks.repository() ? {revision: state.revision, repositoryId: hooks.repository()!.id} : null,
+    begin: () => beginMove(),
     describe: source => {
       if (source.kind === 'group') {
         const inside = libraryEntries().filter(entry => entry.parentId === source.id && entry.kind === 'scene').length;
@@ -778,14 +778,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
     resolve: pointerDestination,
     foot: () => element.querySelector('.tree-footer')?.getBoundingClientRect().top,
     announce: message => hooks.report(message),
-    drop: (source, target, guard) => {
-      if (state?.revision !== guard.revision || hooks.repository()?.id !== guard.repositoryId) { hooks.report('The library changed during the drag. Try the move again.', true); return; }
-      const entries = libraryEntries(), current = entries.find(entry => entry.id === source.id);
-      const siblings = entries.filter(entry => entry.parentId === current?.parentId);
-      const nextId = siblings[siblings.findIndex(entry => entry.id === source.id) + 1]?.id ?? null;
-      if (current?.parentId === target.parentId && nextId === target.beforeId) { hooks.report('Already in that position.'); return; }
-      void moveLibraryItems([source.id], target.parentId, target.beforeId).then(() => landed(source));
-    },
+    drop: (source, target, guard) => { void dropItem(source, target, guard).then(() => landed(source)); },
   });
   const DROP_MARKS = ['drop-before', 'drop-after', 'drop-into', 'dragging'];
   const clearDropMarks = () => element.querySelectorAll(DROP_MARKS.map(mark => `.${mark}`).join(',')).forEach(node => node.classList.remove(...DROP_MARKS));
@@ -983,12 +976,22 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
       button('Refresh from disk', () => { void hooks.run(async () => { try { const loaded = await load(); if (loaded) { await hooks.changed(loaded, null, []); hooks.report('Manuscript refreshed from disk.'); } } catch (error) { hooks.report(`Refresh failed: ${String(error)}`, true); } }); }));
     return items;
   }
+  const beginMove = () => state?.revision && !state.recoveryRequired && !dialogs.size && !movementBusy && hooks.repository() ? {revision: state.revision, repositoryId: hooks.repository()!.id} : null;
+  async function dropItem(source: LibraryDragSource, target: Pick<LibraryDropTarget, 'parentId' | 'beforeId'>, guard: {revision: string; repositoryId: string}) {
+    if (state?.revision !== guard.revision || hooks.repository()?.id !== guard.repositoryId) { hooks.report('The library changed during the drag. Try the move again.', true); return; }
+    const entries = libraryEntries(), current = entries.find(entry => entry.id === source.id);
+    const siblings = entries.filter(entry => entry.parentId === current?.parentId);
+    const nextId = siblings[siblings.findIndex(entry => entry.id === source.id) + 1]?.id ?? null;
+    if (current?.parentId === target.parentId && nextId === target.beforeId) { hooks.report('Already in that position.'); return; }
+    await moveLibraryItems([source.id], target.parentId, target.beforeId);
+  }
   return { element, supported, clear, load, refreshSelection,menuItems, initialize, importExternal, splitScene, splitFile, renameFile, bindMoveSource, bindMoveTarget: moveDrop, updateBuffer, get state() { return state; },
     /** The same previewed, confirmed reorder as the ↑/↓ buttons. Resolves once the change settles. */
     async reorderScene(sceneId: string, delta: -1 | 1) { const scene = state?.scenes.find(item => item.id === sceneId); if (scene && state?.revision && !dialogs.size) await (state.library ? reorderLibraryItem(sceneId, delta) : reorder(scene, delta)); },
     newScene() { if (state?.revision && !dialogs.size) newScene(); },
     importRepository(mode: 'move' | 'copy' = 'move') { void importRepository(mode); },
     undoLastChange() { void undoLastChange(); },
+    entries: libraryEntries, beginMove, dropItem,
     get canUndoRename() { return Boolean(undo?.changes.some(change=>change.kind==='renameFile')); },
     get canUndo() { return Boolean(undo); }, destroy() { disposed = true; pointerMoves.destroy(); clear(); } };
 }

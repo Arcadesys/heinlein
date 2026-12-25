@@ -45,6 +45,9 @@ import { createReviewMarkPublisher, reviewMarkExtension, reviewMarksIn, setRevie
 import { sceneBreaks } from './sceneNavigator';
 import { rowMenu } from './rowMenu';
 import {createCorkboard} from './corkboard';
+import {createPlaces} from './places';
+import {createHome, lastWords} from './home';
+import {bookOf, createSpine, readingScenes} from './spine';
 import {withSummary} from './cardSummary';
 import {quietDetails} from './documentDetails';
 import { createNavigationDrawer } from './navigationDrawer';
@@ -77,7 +80,7 @@ import { attachMenu, type MenuItem } from './menu';
 import { createBinderTree } from './binderTree';
 import { createPalette, type PaletteItem, type PaletteScope } from './palette';
 import { formatKeys, shortcutSheet } from './shortcuts';
-import { openHelpSheet } from './helpSheet';
+import { createHelpStart, type HelpSheetOptions } from './helpSheet';
 import { ZOOM_STEPS, loadZoom, saveZoom, nextZoom, shortcutAction, type ZoomAction } from './zoom';
 
 const basename = (path: string) => path.split('/').pop() || path;
@@ -315,9 +318,9 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   const goalButton = el('button', '', 'pill-goal'); goalButton.type = 'button'; goalButton.append(goalBar, goalText);
   goalButton.setAttribute('aria-haspopup', 'dialog'); goalButton.setAttribute('aria-expanded', 'false');
   goalButton.addEventListener('click', () => toggleGoal());
-  const paletteButton = withIcon(button('Jump to… ', () => openPalette('scenes'), 'pill-key'), 'find');
+  const paletteButton = withIcon(button('Find or do ', () => openPalette('all'), 'pill-key'), 'find');
   paletteButton.append(el('kbd', formatKeys('⌘K')));
-  paletteButton.title = 'Jump to a scene, file or command (Cmd/Ctrl+K)';
+  paletteButton.title = 'Find a scene, or say what to do (Cmd/Ctrl+K)';
   // Breadcrumb menus read live manuscript state when opened, so they never go stale.
   const currentScenePath = () => opened?.path ?? null;
   // The manifest's scene array is the reading order; chapters are labels on it.
@@ -406,6 +409,8 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     sceneId:path=>drafting.state?.scenes.find(scene=>scene.path===path)?.id??null,
     readerScrollTop:()=>primaryScroller()?.scrollTop??0, writerScrollTop:()=>writerScrollTop(), readingActive:()=>readingActive(),
     begin:beginProjectSelection, load:loadSelectedProject,
+    // Unsaved writing to recover comes before any welcome.
+    returned:()=>{if(chromeReady&&editor&&!docSession.recoveryPending&&!root.querySelector('dialog[open]'))openHome();},
     detach:()=>{repositoryDetached=true;docSession.pause('error');reportDetachedRepository();},
     resume:(position,current)=>showDocument(position.path,true,current,undefined,position),
     focus:position=>focusResumedDocument(position),
@@ -601,7 +606,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     try{if(disposed||selecting||operations.busy||!await standalone.prepareReview())return false;void threadSidebar.refresh();return true;}
     catch(error){reportError(error);return false;}
   }
-  async function openRevisions(){if(await prepareWritingReview())await proposals.open();refreshWaiting();}
+  async function openRevisions(){if(await prepareWritingReview())await proposals.open(opened?.path??null);refreshWaiting();}
   const conversations: ReturnType<typeof createConversationContext> = createConversationContext(core, sessionHost, docSession, {
     drafting: () => drafting.state, reading: () => readingActive(), chapterText: () => chapterEditor?.text(),
     fromReference: () => reference.fromReference(), asking: () => draftingQuestions?.activity() === 'Asking…',
@@ -628,7 +633,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     rendered:()=>refreshNavSwitch(),
     create:scope=>{void openWriterThread(undefined,scope).catch(reportError);}
   });
-  const chatRail=createConversationRail(threadSidebar.element,()=>standalone?.active?standalone.writingElement:documentViews.readingElement()??(chapterEditor??editor)?.view.contentDOM??null,returnFromQuestions,modal=>navigation.suspend(modal));
+  const chatRail=createConversationRail(threadSidebar.element,()=>standalone?.active?standalone.writingElement:documentViews.readingElement()??(chapterEditor??editor)?.view.contentDOM??null,returnFromQuestions,modal=>navigation.suspend(modal),()=>activeWriter()||readingActive()?createHelpStart(helpOptions()):null);
   // The sidebar does double duty: Manuscript (the binder) or Threads (Heinlein chats and reviews, opened as tabs).
   const {navPanel, navTop, showNavView, refreshNavSwitch, showProject} = createProjectNavigator({
     manuscriptPane, files, backToProject, projectMenu, standalone: () => Boolean(standalone?.active),
@@ -653,7 +658,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       focusWriter: () => { focusWriterView(); if (!editor && !chapterEditor) activeDocumentPane.focus(); },
     },
     tabs: {open: tab=>workspaceTabs.openDocumentTab(tab), close: tab=>workspaceTabs.closeDocumentTab(tab),
-      menu: () => moreMenu && {root, button: moreMenu.button}, focusWriting: () => focusWriterView()},
+      menu: () => moreMenu && {root, button: moreMenu.button.hidden ? paletteButton : moreMenu.button}, focusWriting: () => focusWriterView()},
     canHide: () => loadAppearance().fade && !disposed && !operations.busy && !selecting && !repositoryDetached && !docSession.recoveryPending && !root.inert && !readingActive(),
   });
   const documentViews = createDocumentView(core, {
@@ -738,7 +743,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   chromeReady = true;
   resetPreview();
   if(core.fullscreen)fullScreenControl=createFullScreenControl(core.fullscreen,{entered:()=>writingChrome?.hide(),exited:()=>writingChrome?.show(),focusWriting:focusWriterView,report:error=>{status.textContent=`Could not change full screen: ${String(error)}`;status.classList.add('error');}});
-  moreMenu=createMoreMenu(root,refreshHeaderLayout);
+  moreMenu=createMoreMenu(root,refreshHeaderLayout,()=>paletteButton);
   const cornerActions=[...corner.children] as HTMLElement[];
   const pickCorner=(...names:string[])=>names.map(name=>cornerActions.find(node=>node.textContent===name||node.classList.contains(name))).filter((node):node is HTMLElement=>!!node);
   const appMain=[...(fullScreenControl?[fullScreenControl.button]:[]),appearance,helpButton,updateEntry];
@@ -750,7 +755,39 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   const parked=el('div','','parked-controls');parked.hidden=true;parked.append(pillChapter,pillScene);
   // Moving between scenes and projects belongs with the scene list.
   navTop.append(pillProject,paletteButton);
-  pill.replaceChildren(navigation.element.querySelector('.navigation-toggle')!,pillProject,pillTitle,pillSave,proposalsEntry,documentCommandBar,moreMenu.button,moreMenu.storage);corner.hidden=true;
+  // The four places of a book, and the book itself along the bottom of the window.
+  const places=createPlaces(place=>{
+    if(place==='home'){openHome();return;}
+    if(place==='publish'){if(!canPublish()||bookPublish.isOpen)return;proposals.close();corkboard.close(false);bookPublish.open(drafting.state!.project);return;}
+    bookPublish.close(false);
+    if(place==='edit'){corkboard.close(false);void openRevisions();return;}
+    proposals.close();
+    if(place==='plan'){openCorkboard();return;}
+    corkboard.close(false);
+    focusWriterView();
+  });
+  const spine=createSpine({
+    open:path=>{if(bookPublish.isOpen){bookPublish.showScene(path);return;}if(proposals.editing){proposals.show(path);return;}corkboard.close(false);if(opened?.path===path)focusWriterView();else void showDocument(path);},
+    report:message=>{status.textContent=message;status.classList.remove('error');corkboard.report(message);},
+    entries:()=>drafting.entries(),beginMove:()=>drafting.beginMove(),
+    move:(source,target,guard)=>drafting.dropItem(source,target,guard),step:(id,delta)=>drafting.reorderScene(id,delta),
+  });
+  let stripShown=false;
+  /** While Edit is open: the scene being decided, and what waits in each scene. */
+  let deciding:{path:string|null;counts:ReadonlyMap<string,number>}|null=null;
+  /** While Publish is open: the scene on the page being shown. */
+  let printing:string|null=null;
+  /** Runs on every keystroke, like the bar it belongs to. Each part writes only what changed. */
+  function refreshPlaces(){
+    if(!draftingStarted)return;
+    const book=canCorkboard();
+    places.set({shown:book,here:corkboard.isOpen?'plan':deciding?'edit':bookPublish.isOpen?'publish':'write',waiting:changesWaiting,edit:proposals.supported,publish:canPublish(),home:projectLibrary.supported});
+    spine.set(book?drafting.state:null,deciding?deciding.path:bookPublish.isOpen?printing??opened?.path??null:opened?.path??null,deciding?.counts);
+    if(root.classList.contains('has-spine')===spine.element.hidden)root.classList.toggle('has-spine',!spine.element.hidden);
+    if(book&&!stripShown&&root.classList.contains('document-open')){stripShown=true;if(navigation.stepAside())queueMicrotask(()=>focusWriterView());}
+    if(!book)stripShown=false;
+  }
+  pill.replaceChildren(places.element,navigation.element.querySelector('.navigation-toggle')!,pillProject,pillTitle,pillSave,proposalsEntry,documentCommandBar,moreMenu.button,moreMenu.storage);corner.hidden=true;
   /** The open document's own commands: everyday ones in the order a writer reaches for them, the rest folded. */
   function setSceneActions(nodes:HTMLElement[]){
     if(!moreMenu)return;
@@ -772,25 +809,32 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     if(writing){if(pillProject.parentElement!==navTop)navTop.prepend(pillProject);}else placeBefore(pill,pillProject,pillTitle);
     pillTitle.hidden=!writing;
     placeBefore(pill,pillSave,changesWaiting>0&&proposalsEntry.parentElement===pill?proposalsEntry:documentCommandBar);
-    // Decisions take a place in the bar only while there is something to decide.
-    if(changesWaiting>0)placeBefore(pill,proposalsEntry,documentCommandBar);else moreMenu.append('book',proposalsEntry);
+    refreshPlaces();
+    // With a book open, Find or do is in the bar and holds every command, so More steps out of it. Before that, More is in the bar and Find or do waits in Navigation.
+    if(moreMenu.button.hidden===places.element.hidden)moreMenu.button.hidden=!places.element.hidden;
+    if(places.element.hidden){if(paletteButton.parentElement!==navTop)navTop.append(paletteButton);}else if(moreMenu.button.previousSibling!==paletteButton)moreMenu.button.before(paletteButton);
+    // Decisions wait behind Edit. Without a book there is no Edit, so they take a place in the bar themselves.
+    if(changesWaiting>0&&places.element.hidden)placeBefore(pill,proposalsEntry,documentCommandBar);else moreMenu.append('book',proposalsEntry);
     moreMenu.tidy();
   }
   let waitingCheck=0;
+  function setWaiting(count:number){
+    if(count===changesWaiting)return;
+    changesWaiting=count;
+    proposalsEntry.setAttribute('aria-description',count?`${count} waiting for you`:'Nothing is waiting. Shows past decisions.');
+    refreshHeaderLayout();
+  }
   function refreshWaiting(){
     // Drafts can open while the workspace is still being put together.
     if(!draftingStarted||disposed||document.hidden||!proposals.supported)return;
     const check=++waitingCheck;
     void proposals.waiting().then(count=>{
-      if(disposed||check!==waitingCheck||count===null||count===changesWaiting)return;
-      changesWaiting=count;
-      proposalsEntry.setAttribute('aria-description',count?`${count} waiting for you`:'Nothing is waiting. Shows past decisions.');
-      refreshHeaderLayout();
+      if(!disposed&&check===waitingCheck&&count!==null)setWaiting(count);
     });
   }
   // Another app can add a change at any time (Claude over MCP, a merged pull request).
   const waitingTimer=setInterval(refreshWaiting,20000);window.addEventListener('focus',refreshWaiting);
-  root.replaceChildren(glow, ...(projectLibrary.supported ? [pill, layout] : [layout, pill]), noticeSlot, goalCard, wordCounts.element, corner, firstStory.element, github.element, updates.element, updates.notice, projectLibrary.element,mcpAccess.element,chatRail.element);
+  root.replaceChildren(glow, ...(projectLibrary.supported ? [pill, layout, spine.element] : [layout, spine.element, pill]), noticeSlot, goalCard, wordCounts.element, corner, firstStory.element, github.element, updates.element, updates.notice, projectLibrary.element,mcpAccess.element,chatRail.element);
 
   writingChrome=createWritingChrome(root,{focusWriting:()=>{if(standalone?.active){(root.querySelector<HTMLElement>('.standalone-page .markdown-reader:not([hidden])')??root.querySelector<HTMLElement>('.standalone-page .cm-content'))?.focus();}else focusWriterView();},changed:hidden=>{navigation.focus(hidden);chatRail.focus(hidden);},canHide:()=>!root.inert&&!docSession.recoveryPending&&!repositoryDetached});
   writingChrome.setGoalVisible(!!loadAppearance().focusGoal);parked.append(writingChrome.hideButton);root.append(writingChrome.element,parked);
@@ -802,7 +846,11 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     exportGroup: (core.exportManuscript||core.saveMarkdownExport) ? (id, title) => {void markdownExport.open(title, {kind:'group', id});} : undefined,
     report: (message, error = false) => { status.textContent = message; status.classList.toggle('error', error); corkboard.report(message, error); },
   });
-  const corkboard = createCorkboard({root, panel: drafting.element, home: outline, project: () => repository?.name ?? 'Manuscript', returnFocus: () => activeWriter()?.view.contentDOM ?? null});
+  /** Plan, Edit and Publish borrow the tabs and the strip. This puts them back around the page. */
+  function restoreChrome() { pill.prepend(places.element); layout.after(spine.element); }
+  const corkboard = createCorkboard({root, panel: drafting.element, home: outline,
+    chrome: {places: places.element, spine: spine.element, restore: restoreChrome, changed: () => { refreshPlaces(); spine.center(); }},
+    project: () => repository?.name ?? 'Manuscript', returnFocus: () => activeWriter()?.view.contentDOM ?? null});
   /** Write a scene's summary into its own file: through the open editor when it is open, otherwise straight to disk. */
   async function saveCardSummary(path: string, summary: string): Promise<string | null> {
     const session = repository, busy = 'Heinlein is finishing something else. Your summary is still in this box. Try again in a moment.';
@@ -846,7 +894,27 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     report: (message, error = false) => {status.textContent = message; status.classList.toggle('error', error);},
   });
   // Publish shares Export's guarded snapshot: current editor text, no saves.
-  const bookPublish = createBookPublish(core, {root, snapshot: markdownExportSnapshot, report: (message, error = false) => {status.textContent = message; status.classList.toggle('error', error);}});
+  const bookPublish = createBookPublish(core, {root, snapshot: markdownExportSnapshot, report: (message, error = false) => {status.textContent = message; status.classList.toggle('error', error);}, place: {
+    enter: node => { node.prepend(places.element); node.append(spine.element); },
+    leave: restore => { printing = null; restoreChrome(); refreshPlaces(); spine.center(); if (restore) queueMicrotask(() => { if (!root.querySelector('dialog[open]')) focusWriterView(); }); },
+    current: () => opened?.path ?? null, waiting: () => changesWaiting, decide: () => { void openRevisions(); },
+    turned: path => { printing = path; refreshPlaces(); spine.center(); },
+    write: path => { if (opened?.path === path) focusWriterView(); else void showDocument(path); },
+  }});
+  /** Home: where you stopped, and the shelf of books. The page stays open and unmoved underneath. */
+  const home = createHome({root,
+    books: () => projectLibrary.books(),
+    here: () => {
+      const draft = standalone?.active, state = drafting.state, book = !draft && state ? bookOf(state, opened?.path ?? null) : null, view = editor?.view;
+      return {id: draft ? null : repository?.projectId ?? null, title: draft ? 'Your draft' : book?.title || repository?.name || '',
+        scene: draft ? '' : opened ? sceneName(opened.path) : '', words: draft ? lastWords(standalone!.text, standalone!.text.length) : view ? lastWords(view.state.doc.toString(), view.state.selection.main.head) : '',
+        today: writingSummary && writingSummary.goal > 0 ? {done: writingSummary.credited, goal: writingSummary.goal} : null, waiting: draft ? 0 : changesWaiting};
+    },
+    write: () => focusWriterView(), decide: () => { void openRevisions(); },
+    open: id => projectLifecycle.switchProject(id), create: () => { void projectLibrary.create(); }, all: () => { void projectLibrary.open(); },
+  });
+  function openHome() { if (!projectLibrary.supported) return; proposals.close(); corkboard.close(false); bookPublish.close(false); home.open(); }
+  const sceneName = (path: string) => drafting.state?.scenes.find(scene => scene.path === path)?.title || path.split('/').pop() || path;
   function canPublish() {return Boolean(repository&&!standalone?.active&&drafting.state?.revision&&core.publishBook);}
   draftingStarted = true;
   const proposals = createProposalPanel(core, {
@@ -856,6 +924,24 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       if(standalone?.active){if(!await prepareWritingReview())return;draftingQuestions?.collapse();await reviewPanel?.openSaved(reviewId);syncHeinleinLayout();return;}
       if (opened?.path !== path) { await showDocument(path); if (opened?.path !== path) return; }
       draftingQuestions?.collapse(); await reviewPanel?.openSaved(reviewId); syncHeinleinLayout();
+    },
+    place: {
+      shown: canCorkboard,
+      enter: node => { node.prepend(places.element); node.append(spine.element); },
+      leave: () => { deciding = null; restoreChrome(); refreshPlaces(); spine.center(); queueMicrotask(() => { if (!proposals.editing && !corkboard.isOpen && !root.querySelector('dialog[open]')) focusWriterView(); }); },
+      scene: async path => {
+        const session = repository, state = drafting.state; if (!session || !state) return null;
+        const {text} = await core.readDocument(session.id, path), scene = state.scenes.find(item => item.path === path);
+        return {title: sceneName(path), chapter: state.groups.find(group => group.id === scene?.groupId)?.title ?? '', text};
+      },
+      name: path => sceneName(path),
+      order: path => { const at = drafting.state ? readingScenes(drafting.state).findIndex(scene => scene.path === path) : -1; return at < 0 ? Number.MAX_SAFE_INTEGER : at; },
+      write: path => { if (opened?.path === path) focusWriterView(); else void showDocument(path); },
+      changed: (path, counts) => {
+        deciding = {path, counts};
+        // A check already under way would bring back the number from before this decision.
+        waitingCheck++; setWaiting([...counts.values()].reduce((sum, count) => sum + count, 0)); refreshPlaces(); spine.center();
+      },
     },
     applied: receiptId => {status.classList.remove('quiet');status.append(' ',button('Undo change',()=>{void proposals.revert(receiptId);},'status-undo'));},
     report: (message, error = false) => { status.textContent = message; status.classList.toggle('error', error); },
@@ -1668,7 +1754,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       'reveal-source':()=>{if(repository&&!standalone?.active&&core.revealRepository)void revealSourceFolder();else menuNotice('Open a project first to show its folder.');},
       'find-in-manuscript':openManuscriptSearch,
       'toggle-sidebar':()=>{if(palette.isOpen())palette.close();navigation.toggle();},
-      'go-to-scene':()=>openPalette('scenes'),
+      'go-to-scene':()=>openPalette('all'),
       'go-to-file':()=>openPalette('files'),
       'all-commands':()=>openPalette('commands'),
       'source-files':()=>needsProject(()=>showNavView('files',true),'Open a project first to see its source files.'),
@@ -1715,6 +1801,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       await drafting.reorderScene(key, direction);
       return order() !== before;
     },
+    browse: () => moreMenu?.button.click(),
     closed: () => focusEditor(),
   });
   let searchNavigation = 0;
@@ -1765,7 +1852,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     palette.open(scope, query);
   }
   function paletteItems(scope: PaletteScope): PaletteItem[] {
-    if (scope === 'scenes') return [...sceneItems(), ...breakItems()];
+    if (scope === 'all') return [...[...sceneItems(), ...breakItems()].map(item => ({...item, group: 'Go to'})), ...otherPaletteItems('commands').map(item => ({...item, group: 'Do'}))];
     return otherPaletteItems(scope);
   }
   /** --- breaks inside the open document, so passages stay one ⌘K away. */
@@ -1805,7 +1892,9 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     const commands: (PaletteItem | false)[] = [
       Boolean(writingChrome) && {key:'hide-controls',label:writingChrome?.hidden?'Show writing controls':'Hide writing controls',right:formatKeys('⌘⇧H'),run:()=>writingChrome?.toggle()},
       Boolean(fullScreenControl) && {key:'fullscreen',label:fullScreenControl?.active?'Exit full screen':'Full screen focus mode',run:()=>{void fullScreenControl?.toggle();}},
+      Boolean(moreMenu) && {key: 'more-actions', label: 'More actions', sub: 'Every command, sorted by scene, book and app', run: () => moreMenu?.button.click()},
       Boolean(newDraftButton) && {key: 'new-draft', label: 'New Markdown draft', right: formatKeys('⌘N'), run: () => newDraftButton?.click()},
+      projectLibrary.supported&&{key:'home',label:'Home',sub:'Your books, and where you stopped',run:()=>openHome()},
       canPublish()&&{key:'publish-book',label:'Publish book…',sub:'Designed PDF, EPUB and DOCX from your current text',run:()=>{bookPublish.open(drafting.state!.project);}},
       Boolean(repository&&!standalone?.active&&drafting.state?.revision&&(core.exportManuscript||core.saveMarkdownExport))&&{key:'export-manuscript',label:'Export manuscript…',sub:'PDF, EPUB, Markdown, HTML or DOCX',run:()=>{void markdownExport.open(drafting.state!.project,{kind:'project'});}},
       Boolean(repository&&!standalone?.active&&core.revealRepository) && {key: 'reveal-source-folder', label: 'Open source folder in Finder', sub: 'Show this project\'s Markdown files on your Mac', run: () => { void revealSourceFolder(); }},
@@ -1838,13 +1927,24 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       {key: 'goal', label: 'Set daily goal…', sub: writingSummary ? `Currently ${writingSummary.goal.toLocaleString()} words` : '', run: () => toggleGoal(true)},
       {key: 'navigation', label: 'Toggle navigation drawer', right: formatKeys('⌘\\'), run: () => navigation.toggle()},
       Boolean(repository) && {key: 'files', label: 'Show source files', run: () => { showNavView('files'); navigation.select(); }},
-      canCorkboard() && {key: 'corkboard', label: 'Corkboard', sub: 'Every scene as a card you can move', right: formatKeys('⌘⇧K'), run: () => openCorkboard()},
+      canCorkboard() && {key: 'corkboard', label: 'Plan: corkboard', sub: 'Every scene as a card you can move', right: formatKeys('⌘⇧K'), run: () => openCorkboard()},
       {key: 'outline', label: 'Show project navigator', run: () => showProject()},
       Boolean(drafting.state?.scenes.length) && {key: 'prev-scene', label: 'Previous scene', run: () => stepScene(-1)},
       Boolean(drafting.state?.scenes.length) && {key: 'next-scene', label: 'Next scene', run: () => stepScene(1)},
       {key: 'shortcuts', label: 'Keyboard shortcuts', right: formatKeys('⌘/'), run: () => toggleHelp(true)},
     ];
-    return commands.filter((item): item is PaletteItem => Boolean(item));
+    const listed = commands.filter((item): item is PaletteItem => Boolean(item));
+    // Everything in More is here too, under the same name, unless the list above already has it.
+    const plain = (label: string) => label.replace(/[….]+$/, '').trim().toLowerCase(), known = new Set(listed.map(item => plain(item.label)));
+    // The same commands under a shorter name.
+    for (const name of ['find', 'shortcuts', 'new draft', 'fix my notes']) known.add(name);
+    const rest = (moreMenu?.commands() ?? []).flatMap(({node, group}): PaletteItem[] => {
+      const label = [...node.childNodes].filter(child => !(child instanceof HTMLElement && child.tagName === 'KBD')).map(child => child.textContent).join('').trim();
+      if (!label || node === goalButton || known.has(plain(label))) return [];
+      known.add(plain(label));
+      return [{key: `more:${plain(label)}`, label, sub: node.getAttribute('aria-description') || node.title || group, run: () => node.click()}];
+    });
+    return listed.concat(rest);
   }
   // Cmd/Ctrl+J: capture a highlighted passage, otherwise open or close Questions.
   /** The one door: what do you want help with? Shortcuts skip it. */
@@ -1859,6 +1959,11 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       return;
     }
     if (!card && waitingSuggestion && !root.querySelector('.conversation-rail-dialog[open]')) { waitingSuggestion(); return; }
+    if (chatRail.startShowing()) {chatRail.hide(); return;}
+    chatRail.showStart();
+  }
+  /** What Heinlein can do with the highlighted words, or with the whole scene. */
+  function helpOptions(): HelpSheetOptions {
     // Reading view has no editing selection, so there the choices are about the whole scene.
     const writer = activeWriter(); const text = writer?.view.state.doc.toString() ?? '';
     const range = writer?.view.state.selection.main; const picked = !readingActive() && range && !range.empty && writer?.view.state.selection.ranges.length === 1 ? text.slice(range.from, range.to) : '';
@@ -1866,9 +1971,8 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     const quote = picked.replace(/\s+/g, ' ').trim(); const short = quote.length > 60 ? `${quote.slice(0, 57)}…` : quote;
     const notes = editor && !standalone?.active ? findAuthorComments(text).length : 0;
     const ai = aiConnected();
-    openHelpSheet(root, {
+    return {
       using: picked ? `Highlighted words · “${short}” · ${count(picked)}` : `This scene · ${count(text)}`,
-      cancel: () => focusWriterView(),
       choices: [
         {id: 'ask', title: 'Ask a question', keys: formatKeys('⌘J'), detail: `Get advice about ${picked ? 'these words' : 'this scene'}. Nothing in your writing changes.`, run: () => {void openHeinlein('passage', 'ask');}},
         {id: 'revise', title: 'Revise these words', keys: formatKeys('⌘⇧J'), detail: 'Heinlein proposes a rewrite. You see old and new on the page, then accept or keep yours.',
@@ -1877,8 +1981,8 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
           unavailable: !ai ? 'Connect Claude or ChatGPT first. Choose Ask to set it up.' : null, run: () => {void addressNotes();}}] : []),
         {id: 'review', title: 'Review the scene or chapter', detail: 'Reviewers read the whole thing and give you a list of fixes to decide on.', run: () => {void openHeinlein('scene');}},
       ],
-      history: () => {chatRail.showList(); chatRail.show();},
-    });
+      history: open => chatRail.toggleList(open),
+    };
   }
   function askShortcut() {
     if(refuseReferenceAction()||refuseReadingAction())return;
@@ -1970,7 +2074,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     if (key === 'n' && !event.shiftKey && newDraftButton) run(() => { if (!event.repeat) { void newStandaloneWriting(); } });
     else if (key === 'f' && event.shiftKey) run(openManuscriptSearch);
     else if (key === 'k' && event.shiftKey) run(() => { if (!event.repeat) openCorkboard(); });
-    else if (key === 'k') run(() => openPalette('scenes'));
+    else if (key === 'k') run(() => openPalette('all'));
     else if (key === 'p') run(() => openPalette(event.shiftKey ? 'commands' : 'files'));
     else if (key === '\\') run(() => { if (palette.isOpen()) palette.close(); navigation.toggle(); });
     else if (key === '/' || (key === '?' && event.shiftKey)) run(() => toggleHelp());
@@ -2037,7 +2141,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     if(!repository&&projectLibrary.supported)welcome.append(button('Open Projects',()=>void projectLibrary.open()));
     if (!repository && core.available()&&!projectLibrary.supported) welcome.append(button('Choose a GitHub repository…', () => {void github.open(true);}, 'primary github-welcome-entry'),button('Open a local folder…',()=>{void selectRepository(()=>core.pickRepository());}));
     const keys = el('dl', '', 'welcome-keys');
-    for (const [shortcut, label] of [['⌘K', 'Jump to a scene'], ['⌘P', 'Browse files'], ['⌘⇧P', 'Every command'], ['⌘,', 'Theme, fonts and size'], ['⌘/', 'All shortcuts']]) {
+    for (const [shortcut, label] of [['⌘K', 'Find or do'], ['⌘P', 'Browse files'], ['⌘⇧P', 'Every command'], ['⌘,', 'Theme, fonts and size'], ['⌘/', 'All shortcuts']]) {
       const term = el('dt'); term.append(el('kbd', formatKeys(shortcut))); keys.append(term, el('dd', label));
     }
     welcome.append(keys);
@@ -2455,6 +2559,6 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   }
   const unbindPreferences=bindPreferenceStatus(root,settingsNote);
   return { showDirectory, showDocument, showManuscript, selectRepository, saveCurrent,
-    destroy: () => { document.body.classList.remove('questions-integrated');window.removeEventListener('resize',fitNavigation);navigationFit?.disconnect();wordCounts?.destroy();typingChrome.destroy();unbindPreferences();clearInterval(waitingTimer);window.removeEventListener('focus',refreshWaiting);moreMenu?.destroy();fullScreenControl?.destroy();writingChrome?.destroy();documentViews.clear();navigation.destroy();markdownExport.destroy();bookPublish.destroy();reference.clear();documentTabs.destroy();projectLifecycle.cancelPosition();projectLibrary.destroy();chatRail.destroy();threadSidebar.destroy();mcpAccess.destroy();pillMenus.forEach(menu => menu.destroy());busyObserver.disconnect();repositoryHome.destroy(); standalone?.destroy(); updates.destroy(); github.destroy(); firstStory.destroy(); themeBuilder.destroy(); reviewPanel?.destroy(); chapterEditor?.destroy(); manuscriptSearch.close(); questions?.destroy(); selectionAsk?.destroy(); noteHint?.destroy(); draftingQuestions?.destroy(); proposals.destroy(); drafting.destroy(); dropUnlisten?.(); dropErrorUnlisten?.(); writing.destroy(); disposed = true; docSession.reset(); composing = false; editor?.destroy(); closeUnlisten?.(); quitRefusedUnlisten?.(); checkUpdatesUnlisten?.();menuCommandUnlisten?.(); root.inert=false; window.removeEventListener('beforeunload', unload); if (zoomKeyHandler) document.removeEventListener('keydown', zoomKeyHandler, true);  document.removeEventListener('keydown', wakeFromKeys, true); statusQuiet.disconnect(); noticeResize?.disconnect(); if (statusTimer) clearTimeout(statusTimer); palette.close(); helpLayer?.remove(); root.classList.remove('studio', 'typing'); }
+    destroy: () => { spine.destroy();document.body.classList.remove('questions-integrated');window.removeEventListener('resize',fitNavigation);navigationFit?.disconnect();wordCounts?.destroy();typingChrome.destroy();unbindPreferences();clearInterval(waitingTimer);window.removeEventListener('focus',refreshWaiting);moreMenu?.destroy();fullScreenControl?.destroy();writingChrome?.destroy();documentViews.clear();navigation.destroy();markdownExport.destroy();bookPublish.destroy();home.destroy();reference.clear();documentTabs.destroy();projectLifecycle.cancelPosition();projectLibrary.destroy();chatRail.destroy();threadSidebar.destroy();mcpAccess.destroy();pillMenus.forEach(menu => menu.destroy());busyObserver.disconnect();repositoryHome.destroy(); standalone?.destroy(); updates.destroy(); github.destroy(); firstStory.destroy(); themeBuilder.destroy(); reviewPanel?.destroy(); chapterEditor?.destroy(); manuscriptSearch.close(); questions?.destroy(); selectionAsk?.destroy(); noteHint?.destroy(); draftingQuestions?.destroy(); proposals.destroy(); drafting.destroy(); dropUnlisten?.(); dropErrorUnlisten?.(); writing.destroy(); disposed = true; docSession.reset(); composing = false; editor?.destroy(); closeUnlisten?.(); quitRefusedUnlisten?.(); checkUpdatesUnlisten?.();menuCommandUnlisten?.(); root.inert=false; window.removeEventListener('beforeunload', unload); if (zoomKeyHandler) document.removeEventListener('keydown', zoomKeyHandler, true);  document.removeEventListener('keydown', wakeFromKeys, true); statusQuiet.disconnect(); noticeResize?.disconnect(); if (statusTimer) clearTimeout(statusTimer); palette.close(); helpLayer?.remove(); root.classList.remove('studio', 'typing'); }
   };
 }

@@ -22,6 +22,15 @@ from heinlein.build import build
 
 PUBLISH_FORMATS = ("pdf", "epub", "docx", "html", "text")
 
+# Editions offered on Studio's Publish page: the trim, and the type size when it
+# is not the usual one. Studio draws its live pages from the same numbers
+# (studio/src/bookPages.ts), so change both together.
+EDITIONS: dict[str, tuple[str, float | None]] = {
+    "paperback": ("small", None),  # 5 x 8 in
+    "large-print": ("trade", 16),  # 6 x 9 in, 16 pt
+}
+STYLES = ("plain", "free-play")
+
 
 def _frontmatter(title: str, author: str, rights: str) -> str:
     # JSON is a YAML subset, so every value is safely quoted.
@@ -41,12 +50,22 @@ def publish(
     rights: str = "",
     language: str = "",
     project_config: Path | None = None,
+    edition: str = "",
+    style: str = "",
 ) -> dict[str, Path]:
-    """Build each requested format into ``output_dir``. Returns {format: path}."""
+    """Build each requested format into ``output_dir``. Returns {format: path}.
+
+    ``edition`` and ``style`` are the writer's choices on the Publish page. Left
+    empty, the project's own design (or the house default) decides, as before.
+    """
     if not formats or any(f not in PUBLISH_FORMATS for f in formats) or len(set(formats)) != len(formats):
         raise ValueError("Choose one or more of: " + ", ".join(PUBLISH_FORMATS))
     if not title.strip():
         raise ValueError("A book title is required to publish.")
+    if edition and edition not in EDITIONS:
+        raise ValueError("Unknown edition: " + edition)
+    if style and style not in STYLES:
+        raise ValueError("Unknown style: " + style)
     body = manuscript.read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory(prefix="heinlein-publish-") as work:
         staged = Path(work) / "manuscript.md"
@@ -67,6 +86,12 @@ def publish(
             cfg.metadata["rights"] = rights
         if language:
             cfg.metadata["language"] = language
+        if edition:
+            cfg.page.size, points = EDITIONS[edition]
+            if points:
+                cfg.page.large_print, cfg.page.body_points = True, points
+        if style:
+            cfg.imprint = style
         return build(cfg)
 
 
@@ -80,6 +105,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--rights", default="")
     parser.add_argument("--language", default="")
     parser.add_argument("--config", type=Path, default=None, help="Optional project heinlein.yaml")
+    parser.add_argument("--edition", default="", choices=("", *EDITIONS))
+    parser.add_argument("--style", default="", choices=("", *STYLES))
     args = parser.parse_args(argv)
     results = publish(
         manuscript=args.input,
@@ -90,6 +117,8 @@ def main(argv: list[str] | None = None) -> None:
         rights=args.rights,
         language=args.language,
         project_config=args.config,
+        edition=args.edition,
+        style=args.style,
     )
     # One line per artifact so the host can verify what was built.
     for fmt, path in results.items():

@@ -83,6 +83,7 @@ fn main() {
             "scene_versions",
             "read_scene_version",
             "publish_book",
+            "has_book_design",
             "save_document",
             "read_recovery",
             "stage_recovery",

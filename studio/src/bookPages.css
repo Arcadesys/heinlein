@@ -1,0 +1,47 @@
+/* Pages on screen. Everything on the paper is in inches and points, as it prints; one scale fits it to the window. */
+.book-pages { flex:1 1 0; min-inline-size:0; display:flex; flex-direction:column; }
+.book-pages:focus-visible { outline:3px solid var(--fg); outline-offset:-3px; }
+.book-stage { flex:1 1 0; container-type:size; min-block-size:0; display:flex; overflow:hidden; padding:16px; }
+.book-stage.book-close { overflow:auto; }
+.book-spread { position:relative; flex:none; margin:auto; transform-origin:0 0; margin-inline-start:max(0px,calc((100% - var(--book-w,0px)) / 2)); margin-block-start:max(0px,calc((100cqb - var(--book-h,0px)) / 2)); }
+.book-turn { flex:none; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.5rem 1rem; padding:.5rem 1rem 1rem; }
+.book-turn > p { margin:0; min-inline-size:15rem; text-align:center; font-size:1.125rem; }
+.studio .book-turn > button { min-block-size:56px; margin:0; padding:.5rem 1.25rem; font-size:1.125rem; font-weight:700; }
+
+.book-pages { --paper:#fff; --ink:#111; --ink-soft:#555; --mark:#111; }
+.book-pages[data-style="free-play"] { --paper:#faf6ee; --ink:#1a1a2e; --ink-soft:#6b6b80; --mark:#d42e90; }
+.book-sheet { position:absolute; inset-block:0; outline:calc(2px / var(--book-scale,1)) solid var(--border-strong); outline-offset:0; background:var(--paper); color:var(--ink); }
+.book-sheet[hidden],.book-flow-box[hidden] { display:none; }
+.book-sheet + .book-sheet:not(.book-none) { border-inline-start:2px solid #b9b9c4; box-sizing:border-box; }
+.book-sheet.book-none { background:none; outline:0; }
+.book-folio { position:absolute; inset-inline:0; inset-block-end:calc(var(--page-top) / 2 - 6pt); text-align:center; font:400 9pt/1 'JetBrains Mono',monospace; letter-spacing:.16em; color:var(--ink-soft); }
+.book-flow-box { position:absolute; inset-block:0; overflow:hidden; color:var(--ink); }
+.book-flow { position:absolute; inset-block-start:var(--page-top); inset-inline-start:var(--page-side); inline-size:var(--text-w); block-size:var(--text-h); columns:var(--text-w) auto; column-gap:calc(2 * var(--page-side)); column-fill:auto; }
+
+.book-body { font:400 var(--page-type)/var(--page-leading) 'Lora',Georgia,serif; color:var(--ink); }
+.book-body p { margin:0; text-indent:1.2em; orphans:2; widows:2; -webkit-hyphens:auto; hyphens:auto; overflow-wrap:anywhere; }
+.book-body :is(.book-first,.md-heading-2 + p) { text-indent:0; }
+.book-body .book-first::first-letter { float:left; padding:6pt 8pt 0 0; font:400 44pt/.9 'Inter',sans-serif; color:var(--mark); }
+.book-body .md-heading-2 { break-before:column; -webkit-column-break-before:always; margin:0 0 24pt; padding-block-start:1.4in; text-align:center; font:300 22pt/1.15 'Inter',sans-serif; letter-spacing:.04em; }
+.book-body .md-heading-2.book-opening { break-before:auto; -webkit-column-break-before:auto; padding-block-start:0; }
+.book-body :is(.md-heading-1,.md-heading-3,.md-heading-4,.md-heading-5,.md-heading-6) { margin:1em 0; break-after:avoid; font:700 1.17em/var(--page-leading) 'Lora',Georgia,serif; }
+.book-body .md-heading-1 { font-size:2em; }
+.book-body hr { block-size:14pt; margin:14pt 0; border:0; background:none; }
+.book-body hr::after { content:""; display:block; inline-size:28%; block-size:1.5pt; margin:6pt auto 0; border-radius:50% 8% 50% 12%; background:linear-gradient(90deg,transparent 0%,var(--ink) 7%,var(--ink) 93%,transparent 100%); transform:rotate(-.18deg); }
+
+.book-front { block-size:100%; box-sizing:border-box; padding:var(--page-top) var(--page-side); display:flex; flex-direction:column; overflow:hidden; font:400 8.5pt/1.55 'Inter',sans-serif; }
+.book-front p { margin:0; overflow-wrap:anywhere; }
+.book-front hr { flex:none; inline-size:100%; block-size:1px; margin:16pt 0 0; border:0; background:var(--ink); opacity:.5; }
+.book-cover { justify-content:space-between; }
+.book-cover .book-name { font-weight:300; font-size:40pt; line-height:1.05; letter-spacing:.04em; }
+.book-cover .book-author { font-size:13pt; letter-spacing:.18em; text-transform:uppercase; }
+.book-copyright { gap:12pt; }
+.book-eyebrow { font:400 8pt/1.5 'JetBrains Mono',monospace; letter-spacing:.22em; text-transform:uppercase; color:var(--ink-soft); }
+.book-title,.book-end { justify-content:center; text-align:center; }
+.book-title .book-name { font-weight:300; font-size:28pt; line-height:1.1; letter-spacing:.04em; }
+.book-by { margin-block-start:14pt !important; font:italic 400 12pt/1.5 'Lora',Georgia,serif; color:var(--ink-soft); }
+.book-title hr { inline-size:60pt; margin:36pt auto 0; }
+[data-style="free-play"] :is(.book-cover,.book-end) { background:linear-gradient(135deg,#0a0a14,#14142a); color:#f6e7c8; }
+[data-style="free-play"] :is(.book-cover,.book-end) :is(.book-by,.book-author) { color:#e8c777; }
+[data-style="free-play"] .book-front hr { background:#ff3cac; opacity:1; }
+.book-end .book-name { font-weight:300; font-size:20pt; letter-spacing:.14em; }

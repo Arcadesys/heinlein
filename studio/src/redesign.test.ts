@@ -28,7 +28,7 @@ describe('appearance preferences', () => {
     const node = document.createElement('div');
     applyAppearance({...DEFAULT_APPEARANCE, theme: 'midnight', width: 'narrow', leading: 'double', focus: true, fade: false}, node);
     expect(node.style.getPropertyValue('--bg')).toBe('#000000');
-    expect(node.style.getPropertyValue('--measure')).toBe('52ch');
+    expect(node.style.getPropertyValue('--measure')).toBe('32.8rem');
     expect(node.style.getPropertyValue('--leading-body')).toBe('2');
     expect(node.dataset.theme).toBe('midnight');
     expect(node.hasAttribute('data-focus-mode')).toBe(true);
@@ -68,8 +68,8 @@ describe('palette matching', () => {
     expect(fuzzyMatch('', 'anything')).toBe(true);
   });
   it('switches scope on a leading > or /', () => {
-    expect(scopeFor('>save', 'scenes')).toBe('commands');
-    expect(scopeFor('/ms', 'scenes')).toBe('files');
+    expect(scopeFor('>save', 'all')).toBe('commands');
+    expect(scopeFor('/ms', 'all')).toBe('files');
     expect(scopeFor('casino', 'files')).toBe('files');
   });
   it('filters on label and sub, without the scope prefix', () => {
@@ -102,25 +102,25 @@ describe('palette keyboard', () => {
   beforeEach(() => document.body.replaceChildren());
   function setup(reorder = vi.fn(async () => true)) {
     const ran: string[] = []; const closed = vi.fn();
-    const scenes: PaletteItem[] = ['One', 'Two', 'Three'].map(label => ({key: label, label, run: () => ran.push(label)}));
-    const palette = createPalette(document.body, {items: scope => scope === 'scenes' ? scenes : [{key: 'c', label: 'Save now', run: () => ran.push('save')}], reorder, closed});
+    const scenes: PaletteItem[] = ['One', 'Two', 'Three'].map((label, index) => ({key: label, label, num: `0${index + 1}`, run: () => ran.push(label)}));
+    const palette = createPalette(document.body, {items: scope => scope === 'all' ? scenes : [{key: 'c', label: 'Save now', run: () => ran.push('save')}], reorder, closed});
     return {palette, ran, closed, reorder};
   }
   const key = (key: string, init: KeyboardEventInit = {}) => document.querySelector('.palette-input')!.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, ...init}));
   it('moves, runs the highlighted item, and closes', () => {
-    const {palette, ran, closed} = setup(); palette.open('scenes');
+    const {palette, ran, closed} = setup(); palette.open('all');
     expect(document.activeElement).toBe(document.querySelector('.palette-input'));
     key('ArrowDown'); key('Enter');
     expect(ran).toEqual(['Two']); expect(palette.isOpen()).toBe(false); expect(closed).toHaveBeenCalledOnce();
   });
   it('cycles scope with Tab and closes on Escape', () => {
-    const {palette, ran} = setup(); palette.open('scenes');
+    const {palette, ran} = setup(); palette.open('all');
     key('Tab'); key('Tab'); expect(document.querySelector('.palette-scope')!.textContent).toBe('Commands');
     key('Enter'); expect(ran).toEqual(['save']);
     palette.open('files'); key('Escape'); expect(document.querySelector('.palette')).toBeNull();
   });
   it('asks to reorder scenes with Alt+arrows only when unfiltered', async () => {
-    const {palette, reorder} = setup(); palette.open('scenes');
+    const {palette, reorder} = setup(); palette.open('all');
     key('ArrowDown', {altKey: true}); await Promise.resolve();
     expect(reorder).toHaveBeenCalledWith('One', 1);
     const input = document.querySelector<HTMLInputElement>('.palette-input')!; input.value = 'T'; input.dispatchEvent(new Event('input'));

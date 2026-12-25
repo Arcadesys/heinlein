@@ -1,16 +1,18 @@
 import {formatKeys} from './shortcuts';
-// Command palette: one fuzzy finder for scenes, files and commands. Keyboard first;
+// Find or do: one fuzzy finder for scenes, files and commands. Keyboard first;
 // the element exists only while open, so closed palettes leave nothing in the page.
-export type PaletteScope = 'scenes' | 'files' | 'commands';
-export interface PaletteItem { key: string; label: string; sub?: string; right?: string; num?: string; run(): void }
+export type PaletteScope = 'all' | 'files' | 'commands';
+export interface PaletteItem { key: string; label: string; sub?: string; right?: string; num?: string; /** A heading over the first item of its kind, while nothing is typed. */ group?: string; run(): void }
 interface PaletteHooks {
   items(scope: PaletteScope): PaletteItem[];
-  /** Scenes only: move the highlighted scene one place; resolves to the new list when it moved. */
+  /** Scenes only, the items with a number: move the highlighted scene one place; resolves to the new list when it moved. */
   reorder?(key: string, direction: -1 | 1): Promise<boolean> | boolean;
+  /** Browse every command in groups instead of typing. */
+  browse?(): void;
   closed(): void;
 }
 export const PALETTE_SCOPES: {id: PaletteScope; label: string; keys: string; glyph: string}[] = [
-  {id: 'scenes', label: 'Scenes', keys: '⌘K', glyph: '›'},
+  {id: 'all', label: 'Everything', keys: '⌘K', glyph: '›'},
   {id: 'files', label: 'Files', keys: '⌘P', glyph: '/'},
   {id: 'commands', label: 'Commands', keys: '⌘⇧P', glyph: '>'},
 ];
@@ -48,7 +50,8 @@ function rank(needle: string, item: PaletteItem): number | null {
   if (label.includes(needle)) return 5;
   if (words.every(word => wordStart(everything, word))) return 6;
   if (fuzzyMatch(needle, label)) return SCATTERED;
-  return fuzzyMatch(needle, everything) ? SCATTERED + 1 : null;
+  // Letters scattered through a command's explanation mean nothing; through a file's path they are how people search.
+  return item.group !== 'Do' && fuzzyMatch(needle, everything) ? SCATTERED + 1 : null;
 }
 /** Closest match first; equal matches keep the order of the book. Scattered letters count only when nothing closer matches. */
 export function filterItems(items: PaletteItem[], query: string): PaletteItem[] {
@@ -66,7 +69,7 @@ let paletteIds = 0;
 
 export function createPalette(host: HTMLElement, hooks: PaletteHooks) {
   let element: HTMLElement | null = null;
-  let scope: PaletteScope = 'scenes';
+  let scope: PaletteScope = 'all';
   let index = 0;
   let shown: PaletteItem[] = [];
   let input: HTMLInputElement; let list: HTMLElement; let label: HTMLElement; let chips: HTMLElement;
@@ -81,7 +84,11 @@ export function createPalette(host: HTMLElement, hooks: PaletteHooks) {
     label.textContent = PALETTE_SCOPES.find(item => item.id === active)!.label;
     chips.querySelectorAll<HTMLButtonElement>('button').forEach(chip => chip.setAttribute('aria-pressed', String(chip.dataset.scope === active)));
     list.replaceChildren();
+    const typed = Boolean(input.value.replace(/^[>/]\s*/, '').trim());
     shown.forEach((item, position) => {
+      if (!typed && item.group && item.group !== shown[position - 1]?.group) {
+        const heading = node('p', 'palette-group', item.group); heading.setAttribute('role', 'presentation'); list.append(heading);
+      }
       const row = node('div', 'palette-item'); row.id = `${id}-option-${position}`;
       row.setAttribute('role', 'option'); row.setAttribute('aria-selected', String(position === index));
       const text = node('span', 'palette-text');
@@ -112,7 +119,7 @@ export function createPalette(host: HTMLElement, hooks: PaletteHooks) {
   }
   async function move(direction: -1 | 1) {
     const item = shown[index];
-    if (!item || !hooks.reorder || current() !== 'scenes' || input.value.trim()) return;
+    if (!item || !hooks.reorder || current() !== 'all' || !item.num || input.value.trim()) return;
     if (!await hooks.reorder(item.key, direction) || !element) return;
     render();
     const moved = shown.findIndex(entry => entry.key === item.key);
@@ -139,11 +146,11 @@ export function createPalette(host: HTMLElement, hooks: PaletteHooks) {
     scope = next; index = 0;
     element = node('div', 'palette-layer');
     const backdrop = node('div', 'overlay-backdrop'); backdrop.addEventListener('mousedown', () => close());
-    const panel = node('div', 'palette'); panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true'); panel.setAttribute('aria-label', 'Command palette');
+    const panel = node('div', 'palette'); panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-modal', 'true'); panel.setAttribute('aria-label', 'Find or do');
     const head = node('div', 'palette-head');
     label = node('span', 'palette-scope');
     input = node('input', 'palette-input'); input.type = 'text'; input.value = query; input.spellcheck = false; input.autocomplete = 'off';
-    input.placeholder = 'Jump to a scene — / for files, > for commands';
+    input.placeholder = 'Find a scene, or say what to do';
     input.setAttribute('role', 'combobox'); input.setAttribute('aria-expanded', 'true'); input.setAttribute('aria-controls', `${id}-list`); input.setAttribute('aria-label', 'Search scenes, files and commands');
     input.addEventListener('input', () => { index = 0; render(); });
     input.addEventListener('keydown', keydown);
@@ -158,7 +165,13 @@ export function createPalette(host: HTMLElement, hooks: PaletteHooks) {
     }
     list = node('div', 'palette-list'); list.id = `${id}-list`; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Results');
     const hints = node('div', 'palette-hints');
-    for (const hint of ['↑↓ move', '↵ open', '⇥ scope', `${formatKeys('⌥↑↓')} reorder scenes`, 'esc close']) hints.append(node('span', '', hint));
+    for (const hint of ['↑↓ move', '↵ open', '⇥ files or commands', `${formatKeys('⌥↑↓')} move a scene`, 'esc close']) hints.append(node('span', '', hint));
+    if (hooks.browse) {
+      const browse = node('button', 'palette-browse', 'More actions'); browse.type = 'button';
+      browse.addEventListener('mousedown', event => event.preventDefault());
+      browse.addEventListener('click', () => { close(); hooks.browse?.(); });
+      hints.append(browse);
+    }
     panel.append(head, chips, node('div', 'palette-rule'), list, hints);
     element.append(backdrop, panel);
     host.append(element);

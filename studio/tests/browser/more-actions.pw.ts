@@ -1,4 +1,4 @@
-import {openMore} from './heinlein';
+import {moreDoor,openMore} from './heinlein';
 import {expect, test} from '@playwright/test';
 
 test('@smoke More actions lists labelled commands without header fragments', async ({page}) => {
@@ -12,19 +12,18 @@ test('@smoke More actions lists labelled commands without header fragments', asy
   const words = dialog.locator('.pill-words');
   await expect(words).toBeVisible();
   expect(await words.evaluate(el => getComputedStyle(el, '::before').content)).toContain('Current scene');
-  // Since 1.21 the quick jump sits at the top of Navigation, named in words, and no longer in More.
+  // Find or do is in the bar beside More while a book is open, named in words.
   await expect(dialog.locator('.pill-key')).toHaveCount(0);
   await page.keyboard.press('Escape');
-  const palette = page.locator('.nav-top').getByRole('button', {name: /^Jump to…/});
-  if (!await palette.isVisible()) await page.getByRole('button', {name: 'Navigation'}).click();
+  const palette = page.locator('.status-pill').getByRole('button', {name: /^Find or do/});
   await expect(palette).toBeVisible();
 });
 
 test('the bar shows quiet names with icons, and fills in the one under the pointer', async ({page}) => {
   await page.goto('/tests/browser/document-tabs.html');
   await page.waitForFunction(() => document.documentElement.dataset.tabsReady === 'true');
-  const more = page.getByRole('button', {name: 'More actions', exact: true});
-  await expect(more).toBeVisible(); await expect(more).toHaveText('More'); await expect(more).toHaveAttribute('data-icon', 'more');
+  const more = moreDoor(page);
+  await expect(more).toBeVisible(); 
   const face = () => more.evaluate(el => getComputedStyle(el).backgroundColor);
   await page.mouse.move(0, 700); await expect.poll(face).toBe('rgba(0, 0, 0, 0)');
   await more.hover(); await expect.poll(face).not.toBe('rgba(0, 0, 0, 0)');

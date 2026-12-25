@@ -29,7 +29,7 @@ function decorate(node: HTMLElement) {
  * the open scene, the book, or the app. Each group lists its everyday commands; one line
  * at the end shows the rest in place. Command nodes keep their own handlers.
  */
-export function createMoreMenu(root: HTMLElement, closed: () => void) {
+export function createMoreMenu(root: HTMLElement, closed: () => void, instead?: () => HTMLElement | null) {
   const groups = new Map(GROUPS.map(({id, title}) => {
     const section = document.createElement('section'); section.className = 'more-group'; section.dataset.group = id;
     const heading = document.createElement('h3'); heading.textContent = title; heading.id = `more-${id}`;
@@ -43,7 +43,7 @@ export function createMoreMenu(root: HTMLElement, closed: () => void) {
   const all = document.createElement('button'); all.type = 'button'; all.className = 'more-show-all'; all.setAttribute('data-keeps-menu', '');
   all.setAttribute('aria-controls', GROUPS.map(({id}) => `more-${id}-rest`).join(' '));
   all.addEventListener('click', () => { showAll = !showAll; tidy(); });
-  const menu = actionMenu('More actions', [...[...groups.values()].map(group => group.section), all], root, undefined, closed);
+  const menu = actionMenu('More actions', [...[...groups.values()].map(group => group.section), all], root, undefined, closed, instead);
   withIcon(menu.button, 'more'); menu.button.textContent = 'More'; menu.button.setAttribute('aria-label', 'More actions'); menu.button.classList.add('more-actions');
   const usable = (host: HTMLElement) => [...host.children].some(node => !(node as HTMLElement).hidden);
   /** An empty group is left out, so the menu never shows a heading over nothing. */
@@ -62,6 +62,10 @@ export function createMoreMenu(root: HTMLElement, closed: () => void) {
   menu.button.addEventListener('click', () => { showAll = false; tidy(); }, true);
   return {
     ...menu, tidy,
+    /** Every command that can be used now, for Find or do. */
+    commands: () => [...groups.values()].flatMap(({heading, everyday, rest}) => [...everyday.children, ...rest.children]
+      .filter((node): node is HTMLButtonElement => node instanceof HTMLButtonElement && !node.hidden && !node.disabled)
+      .map(node => ({node, group: heading.textContent ?? ''}))),
     set(id: MoreGroupId, everyday: HTMLElement[], rest: HTMLElement[], title?: string) {
       const group = groups.get(id)!;
       [...everyday, ...rest].forEach(decorate);
