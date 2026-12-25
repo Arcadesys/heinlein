@@ -71,3 +71,15 @@ jobs:
           path: studio/target/release/bundle/nsis/*.exe
           if-no-files-found: error
           retention-days: 14
+      - name: Install it, open it and take a picture
+        run: |
+          $setup = Get-ChildItem target/release/bundle/nsis/*.exe | Select-Object -First 1
+          ./windows/smoke.ps1 -Installer $setup.FullName -Out "$env:RUNNER_TEMP/smoke"
+      - name: Keep the picture
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-first-screen
+          path: ${{ runner.temp }}/smoke
+          if-no-files-found: ignore
+          retention-days: 14
