@@ -20,7 +20,7 @@
 /* Each book stands on its own piece of shelf, so the shelf goes on when the books wrap. */
 .home-shelf li { flex:1 0 auto; padding-inline:.6rem; border-block-end:12px solid var(--border-strong); }
 .home-shelf li:last-child { flex-grow:20; }
-.studio .home .home-book { position:relative; display:flex; align-items:flex-start; overflow:hidden; box-sizing:border-box; inline-size:9.5rem; block-size:13rem; margin:0; padding:1rem .9rem; border:3px solid transparent; border-radius:6px 6px 0 0; box-shadow:none; background-color:var(--cover); background-image:var(--art); background-repeat:repeat-x; background-position:50% 100%; background-origin:border-box; color:#0a0a14; text-align:start; white-space:normal; font-size:1.25rem; line-height:1.15; font-weight:800; }
+.studio .home .home-book { position:relative; display:flex; align-items:flex-start; overflow:hidden; box-sizing:border-box; inline-size:9.5rem; block-size:13rem; margin:0; padding:1rem .9rem; border:4px solid var(--cover); border-block-end:0; border-radius:6px 6px 0 0; box-shadow:none; background-color:var(--cover); background-image:var(--art); background-clip:padding-box; background-repeat:repeat-x; background-position:50% 100%; color:#0a0a14; text-align:start; white-space:normal; font-size:1.25rem; line-height:1.15; font-weight:800; }
 .home-book > span { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; overflow-wrap:anywhere; }
 .studio .home .home-book[aria-current] { inline-size:12rem; block-size:18rem; border:6px solid var(--fg); font-size:1.75rem; }
 .studio .home .home-book:hover { filter:brightness(1.1); }
