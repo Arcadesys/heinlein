@@ -1,4 +1,4 @@
-import {showControls} from './heinlein';
+import {openNavigation,showControls} from './heinlein';
 import {test,expect, type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 const runtimeErrors = new WeakMap<Page, string[]>(); const outbound = new WeakMap<Page, string[]>();
@@ -125,7 +125,7 @@ test('narrow and enlarged text retain keyboard access, diff labels and no overfl
   expect((await new AxeBuilder({page}).include('.question-panel').analyze()).violations).toEqual([]);
   await page.screenshot({path:`/tmp/heinlein-questions-${info.project.name}-narrow.png`});
   await page.keyboard.press('Escape');await expect(pane).toBeHidden();await expect(page.locator('.cm-content')).toBeFocused();
-  await page.locator('.navigation-toggle').click();await expect(page.locator('.navigation-modal')).toHaveJSProperty('open',true);await page.getByRole('button',{name:'Return to writing',exact:true}).click();
+  await openNavigation(page);await expect(page.locator('.navigation-modal')).toHaveJSProperty('open',true);await page.getByRole('button',{name:'Return to writing',exact:true}).click();
   await page.keyboard.press('Control+j');await expect(pane).toBeVisible();await expect(pane.locator('.question-diff-chip summary')).toContainText('drummed');
 });
 test('dismiss records rejection without applying',async({page})=>{

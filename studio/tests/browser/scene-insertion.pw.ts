@@ -1,8 +1,9 @@
+import {openNavigation} from './heinlein';
 import {test,expect,type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 
 async function showTree(page:Page){
- const toggle=page.locator('.navigation-toggle');if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
+ const toggle=page.locator('.navigation-toggle');await openNavigation(page);
  const back=page.locator('.files.nav-view:not([hidden]) .nav-back');if(await back.isVisible())await back.click();
  await expect(page.locator('.library-tree')).toBeVisible();
 }

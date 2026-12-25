@@ -39,3 +39,6 @@ export async function unfoldMore(page:Page){
 export async function keepWriting(page:Page){
  const go=page.locator('.home .home-write');await expect(go).toBeFocused();await page.keyboard.press('Enter');await expect(page.locator('.home')).toHaveCount(0);
 }
+
+/** Navigation is a command, not a button in the bar, once a book is open. Opens it when it is closed. */
+export async function openNavigation(page:Page){if(await page.locator('.navigation-toggle').getAttribute('aria-expanded')!=='true')await page.keyboard.press('ControlOrMeta+\\');}

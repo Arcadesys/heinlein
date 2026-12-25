@@ -20,6 +20,11 @@ interface Hooks {
   /** With a book open, decisions fill the window as the Edit place. */
   place?: EditPlace;
 }
+const countByScene = (decisions: Revision[][]) => {
+  const counts = new Map<string, number>();
+  for (const [{path}] of decisions) counts.set(path, (counts.get(path) ?? 0) + 1);
+  return counts;
+};
 export function createProposalPanel(core: LocalCore, hooks: Hooks) {
   const supported = Boolean(core.listProposals && core.reviewProposal && core.reviewProposalRevert && core.applyProposalReview && core.cancelProposalReview);
   const dialogs = new Map<HTMLDialogElement, () => void>();
@@ -328,9 +333,8 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
         });
       }
       function follow(decisions: Revision[][], path: string | null) {
-        const counts = new Map<string, number>();
-        for (const [{path: scene}] of decisions) counts.set(scene, (counts.get(scene) ?? 0) + 1);
-        place!.changed(path, counts);
+        byScene = countByScene(decisions);
+        place!.changed(path, byScene);
       }
       if (place) {
         node.addEventListener('keydown', event => {
@@ -521,15 +525,21 @@ export function createProposalPanel(core: LocalCore, hooks: Hooks) {
     }
   }
   /** How many changes wait for a decision; null when that could not be checked. */
+  let byScene: ReadonlyMap<string, number> = new Map();
   async function waiting(): Promise<number | null> {
     const repository = hooks.repository();
     if (!supported || !repository || disposed) return 0;
     try {
       const [listing, reviews] = await Promise.all([core.listProposals!(repository.id), core.listReviews?.(repository.id) ?? Promise.resolve([])]);
-      return disposed || hooks.repository()?.id !== repository.id ? null : revisionQueue(collectRevisions(listing, reviews), false).decisions.length;
+      if (disposed || hooks.repository()?.id !== repository.id) return null;
+      const {decisions} = revisionQueue(collectRevisions(listing, reviews), false);
+      byScene = countByScene(decisions);
+      return decisions.length;
     } catch { return null; }
   }
   return {supported, open, waiting,
+    /** What waits in each scene, as of the last check. */
+    get byScene() { return byScene; },
     get editing() { return edit !== null; },
     /** Go to a scene's decisions, from the strip. */
     show: (path: string) => edit?.show(path),

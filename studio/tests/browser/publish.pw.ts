@@ -1,3 +1,4 @@
+import {openNavigation} from './heinlein';
 import {test, expect, type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 // Synthetic host only: publishBook records the request; no publisher, files or network.
@@ -8,7 +9,7 @@ test.afterEach(() => expect(errors).toEqual([]));
 
 test('@smoke Publish makes the book from the live manuscript and remembers the choices', async ({page}, info) => {
   await page.goto('/tests/browser/library-app.html?export&unified&publish');
-  const nav = page.getByRole('button', {name: 'Navigation', exact: true}); if (await nav.isVisible()) await nav.click();
+  await openNavigation(page);
   await page.getByRole('button', {name: 'Publish book…', exact: true}).click();
   const dialog = place(page); await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('radio', {name: 'Paperback'})).toBeChecked(); await expect(dialog.getByRole('radio', {name: 'Plain'})).toBeChecked();

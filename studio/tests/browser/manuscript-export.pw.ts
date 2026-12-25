@@ -1,8 +1,9 @@
+import {openNavigation} from './heinlein';
 import {test,expect,type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 async function open(page:Page){
  await page.goto('/tests/browser/library-app.html?export&unified');
- const nav=page.getByRole('button',{name:'Navigation',exact:true});if(await nav.isVisible())await nav.click();
+ await openNavigation(page);
  await page.getByRole('button',{name:'Export manuscript…',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'Export manuscript',exact:true});await expect(dialog.getByRole('status')).toContainText('2 sheets ready');return dialog;
 }
@@ -33,7 +34,7 @@ test('references are explicit and dependency failure/cancel leave a retryable di
  const calls=await page.evaluate(()=>(window as any).exportFixture.calls);expect(calls.at(-1).text).toContain('REFERENCE-ONLY');
 });
 test('project actions puts Export before the recent-project block',async({page})=>{
- await page.goto('/tests/browser/library-app.html?export&unified');const nav=page.getByRole('button',{name:'Navigation',exact:true});if(await nav.isVisible())await nav.click();
+ await page.goto('/tests/browser/library-app.html?export&unified');await openNavigation(page);
  await page.locator('summary[aria-label="Project actions"]').click();const actions=page.getByRole('group',{name:'Project actions',exact:true});
  await expect(actions.getByRole('button').first()).toHaveText('Export manuscript…');await expect(actions.getByRole('button').first()).toBeInViewport();
  await actions.getByRole('button').first().click();await expect(page.getByRole('dialog',{name:'Export manuscript',exact:true})).toBeVisible();
@@ -41,7 +42,7 @@ test('project actions puts Export before the recent-project block',async({page})
 test('project export stays reachable after delayed navigator scrolling at 200 percent',async({page})=>{
  await page.goto('/tests/browser/library-app.html?export&unified');
  await page.evaluate(async()=>{document.documentElement.dataset.zoom='200';await document.fonts.ready;});
- const nav=page.getByRole('button',{name:'Navigation',exact:true});if(await nav.isVisible())await nav.click();
+ await openNavigation(page);
  await page.locator('summary[aria-label="Project actions"]').click();
  const actions=page.getByRole('group',{name:'Project actions',exact:true}),first=actions.getByRole('button').first();
  await expect(first).toBeFocused();

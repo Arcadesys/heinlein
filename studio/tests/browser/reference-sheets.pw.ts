@@ -1,8 +1,8 @@
+import {openNavigation} from './heinlein';
 import {test, expect, type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 async function navigation(page: Page) {
-  const toggle=page.getByRole('button',{name:'Navigation',exact:true});
-  if(await toggle.isVisible()) await toggle.click();
+  await openNavigation(page);
   await expect(page.locator('#navigation-drawer')).toHaveAttribute('aria-hidden','false');
 }
 async function action(page: Page, title: string, label: string) {

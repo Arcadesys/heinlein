@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import {openHistory,openMore} from './heinlein';
+import {openNavigation,openHistory,openMore} from './heinlein';
 
 for(const zoom of [100,150,200])test(`review rail gives feedback a continuous readable surface at ${zoom}%`,async({page},info)=>{
   if(info.project.name==='desktop')await page.setViewportSize({width:2048,height:1152});
@@ -11,8 +11,7 @@ for(const zoom of [100,150,200])test(`review rail gives feedback a continuous re
   await expect(page).toHaveTitle('Conversations fixture');
   await page.evaluate(async zoom=>{await (window as any).threadsFixture.ready;document.documentElement.dataset.zoom=String(zoom);await document.fonts.ready;},zoom);
   if(await page.locator('.conversation-rail-dialog[open]').count())await page.locator('button[aria-label="Close Heinlein"]:visible').click();
-  const nav=page.locator('.navigation-toggle');
-  if(await nav.getAttribute('aria-expanded')==='false')await nav.click();
+  await openNavigation(page);
   await page.getByRole('button',{name:'Chapter 9',exact:true}).click();
   const shape=()=>page.locator('.assembled-editor .cm-content').evaluate(node=>({width:node.getBoundingClientRect().width,lines:[...node.children].map(line=>line.getBoundingClientRect().height)}));
   const before=await shape();

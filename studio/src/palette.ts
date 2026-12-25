@@ -10,6 +10,10 @@ interface PaletteHooks {
   /** Browse every command in groups instead of typing. */
   browse?(): void;
   closed(): void;
+  /** A place that covers the page, when one is open: the finder has to open on top of it. */
+  over?(): HTMLElement | null;
+  /** Before anything runs, so it runs on the page and not under a place. */
+  leave?(): void;
 }
 export const PALETTE_SCOPES: {id: PaletteScope; label: string; keys: string; glyph: string}[] = [
   {id: 'all', label: 'Everything', keys: '⌘K', glyph: '›'},
@@ -74,6 +78,7 @@ export function createPalette(host: HTMLElement, hooks: PaletteHooks) {
   let shown: PaletteItem[] = [];
   let input: HTMLInputElement; let list: HTMLElement; let label: HTMLElement; let chips: HTMLElement;
   const id = `palette-${++paletteIds}`;
+  let opener: HTMLElement | null = null;
 
   function current() { return scopeFor(input.value, scope); }
   function render() {
@@ -112,7 +117,8 @@ export function createPalette(host: HTMLElement, hooks: PaletteHooks) {
   function run() {
     const item = shown[index]; if (!item) return;
     // Focus returns to the editor first, so whatever the item opens can take it.
-    close(); item.run();
+    if (hooks.over?.()) { close(false); hooks.leave?.(); } else close();
+    item.run();
   }
   function setScope(next: PaletteScope) {
     scope = next; input.value = input.value.replace(/^[>/]\s*/, ''); index = 0; render(); input.focus({preventScroll: true});
@@ -169,19 +175,27 @@ export function createPalette(host: HTMLElement, hooks: PaletteHooks) {
     if (hooks.browse) {
       const browse = node('button', 'palette-browse', 'More actions'); browse.type = 'button';
       browse.addEventListener('mousedown', event => event.preventDefault());
-      browse.addEventListener('click', () => { close(); hooks.browse?.(); });
+      browse.addEventListener('click', () => { if (hooks.over?.()) { close(false); hooks.leave?.(); } else close(); hooks.browse?.(); });
       hints.append(browse);
     }
     panel.append(head, chips, node('div', 'palette-rule'), list, hints);
     element.append(backdrop, panel);
-    host.append(element);
+    const over = hooks.over?.() ?? null;
+    if (over) {
+      opener = document.activeElement instanceof HTMLElement && over.contains(document.activeElement) ? document.activeElement : over;
+      // Edit answers to single letters. Letters typed here are only for the finder.
+      element.addEventListener('keydown', event => event.stopPropagation());
+    }
+    (over ?? host).append(element);
     render();
     input.focus({preventScroll: true});
   }
   function close(notify = true) {
     if (!element) return;
     element.remove(); element = null; shown = [];
-    if (notify) hooks.closed();
+    const back = opener; opener = null;
+    if (!notify) return;
+    if (back?.isConnected) back.focus({preventScroll: true}); else hooks.closed();
   }
   return { open, close: () => close(), isOpen: () => Boolean(element), refresh: render, scope: () => (element ? current() : null) };
 }
