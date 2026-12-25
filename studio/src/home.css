@@ -1,0 +1,35 @@
+/* Home: the way back into the writing on the left, the shelf of books on the right. */
+.home[open] { position:fixed; inset:0; box-sizing:border-box; inline-size:100vw; max-inline-size:none; block-size:100vh; block-size:100dvh; max-block-size:none; margin:0; padding:clamp(1.5rem,5vw,4rem); border:0; overflow:auto; background:var(--bg); color:var(--fg); display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,26rem),1fr)); align-content:safe center; align-items:center; gap:3rem clamp(2rem,5vw,5rem); font-size:1.25rem; }
+.home-here { min-inline-size:0; display:grid; gap:1.5rem; justify-items:start; }
+.home-here > h1 { margin:0; font-size:clamp(2.25rem,5vw,4.5rem); line-height:1.1; font-weight:800; letter-spacing:-.01em; overflow-wrap:anywhere; }
+.home-stopped { box-sizing:border-box; inline-size:100%; padding:1.5rem 2rem; border:2px solid var(--border-strong); border-block-end-width:6px; border-radius:6px; background:var(--surface-solid,var(--surface)); }
+.home-stopped > p { margin:0 0 .75rem; font-weight:700; }
+.home-stopped > blockquote { margin:0; padding:0; border:0; font:400 1.75rem/1.5 var(--font-text,var(--text-fallback)); overflow-wrap:anywhere; }
+.studio .home .home-write { min-block-size:72px; margin:0; padding:.75rem 2rem; font-size:1.625rem; font-weight:800; }
+.home-write::after { content:" →" / ""; }
+.home-foot { inline-size:100%; display:flex; flex-wrap:wrap; align-items:flex-end; gap:1rem 2rem; }
+.home-today { flex:1 1 16rem; }
+.home-today > p { margin:0 0 .5rem; }
+.home-bar { block-size:20px; box-sizing:border-box; border:2px solid var(--fg); border-radius:4px; overflow:hidden; }
+.home-bar > span { display:block; block-size:100%; background:var(--fg); }
+.studio .home :is(.home-decide,.home-all) { min-block-size:56px; margin:0; padding:.5rem 1.25rem; font-size:1.25rem; font-weight:700; }
+.home-status { margin:0; font-weight:700; } .home-status:empty { display:none; }
+
+.home-shelf { min-inline-size:0; display:grid; gap:1.5rem; justify-items:start; }
+.home-shelf > ul { box-sizing:border-box; inline-size:100%; margin:0; padding:0; list-style:none; display:flex; flex-wrap:wrap; align-items:flex-end; gap:1.5rem 0; }
+/* Each book stands on its own piece of shelf, so the shelf goes on when the books wrap. */
+.home-shelf li { flex:1 0 auto; padding-inline:.6rem; border-block-end:12px solid var(--border-strong); }
+.home-shelf li:last-child { flex-grow:20; }
+.studio .home .home-book { position:relative; display:flex; align-items:flex-start; overflow:hidden; box-sizing:border-box; inline-size:9.5rem; block-size:13rem; margin:0; padding:1rem .9rem; border:3px solid transparent; border-radius:6px 6px 0 0; box-shadow:none; background-color:var(--cover); background-image:var(--art); background-repeat:repeat-x; background-position:50% 100%; background-origin:border-box; color:#0a0a14; text-align:start; white-space:normal; font-size:1.25rem; line-height:1.15; font-weight:800; }
+.home-book > span { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; overflow-wrap:anywhere; }
+.studio .home .home-book[aria-current] { inline-size:12rem; block-size:18rem; border:6px solid var(--fg); font-size:1.75rem; }
+.studio .home .home-book:hover { filter:brightness(1.1); }
+.studio .home :is(.home-book,.home-new,.home-write,.home-decide,.home-all):focus-visible { outline:4px solid var(--fg); outline-offset:4px; }
+.studio .home .home-new { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.5rem; inline-size:7.5rem; block-size:10rem; margin:0; border:3px dashed var(--fg); border-block-end:0; border-radius:6px 6px 0 0; background:none; box-shadow:none; color:var(--fg); text-align:center; font-size:1.25rem; font-weight:700; white-space:normal; }
+/* Six covers. The drawing tells them apart as well as the colour, and black on each is at least 8 to 1. */
+.home-book[data-cover="0"] { --cover:#ff8a00; --art:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='96' fill='none' stroke='%230a0a14' stroke-width='7'%3E%3Cpath d='M0 12q20-14 40 0t40 0M0 38q20-14 40 0t40 0M0 64q20-14 40 0t40 0M0 90q20-14 40 0t40 0'/%3E%3C/svg%3E"); }
+.home-book[data-cover="1"] { --cover:#dcd6f7; --art:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='110' fill='none' stroke='%230a0a14' stroke-width='9'%3E%3Ccircle cx='200' cy='60' r='34'/%3E%3Ccircle cx='200' cy='60' r='13'/%3E%3Cpath d='M200 26V8M200 94v18M166 60h-18M234 60h18M176 36l-13-13M224 36l13-13M176 84l-13 13M224 84l13 13'/%3E%3C/svg%3E"); }
+.home-book[data-cover="2"] { --cover:#7ee0c6; --art:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='110' fill='%230a0a14'%3E%3Cpath d='M90 110l70-90 40 52 30-34 70 72z'/%3E%3C/svg%3E"); }
+.home-book[data-cover="3"] { --cover:#ffd84d; --art:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='110' fill='none' stroke='%230a0a14' stroke-width='9'%3E%3Cpath d='M160 110a40 40 0 0 1 80 0M200 54V26M148 72l-18-18M252 72l18-18M100 106h26M274 106h26'/%3E%3C/svg%3E"); }
+.home-book[data-cover="4"] { --cover:#8fd0ff; --art:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='96' fill='%230a0a14'%3E%3Cpath d='M4 96V40h16v56zM24 96V8h16v88z'/%3E%3C/svg%3E"); }
+.home-book[data-cover="5"] { --cover:#ffb3cf; --art:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='96' fill='none' stroke='%230a0a14' stroke-width='7'%3E%3Cpath d='M0 30L24 8l24 22M0 60l24-22 24 22M0 90l24-22 24 22'/%3E%3C/svg%3E"); }

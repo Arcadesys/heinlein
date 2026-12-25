@@ -49,6 +49,9 @@ unchanged until the author adjusts it. Sound choices and volume are remembered.
 The bar holds what every page needs and nothing else: the places, **Navigation**,
 the save state, **Reading**, **Heinlein** and **Find or do**.
 
+- **Home** is the first tab, and what a relaunch opens to. It shows where you stopped,
+  today's words, edits to decide and a shelf of your books. **Keep writing** has the
+  keyboard, so Enter goes back to the same place on the same page.
 - **Places** come first: **Plan** shows every scene as a card, **Write** is the page,
   **Edit** puts one change at a time beside its scene and says how many wait, and
   **Publish** makes the finished book. The place you are in is a filled tab.
@@ -342,7 +345,8 @@ no repository access and displays a native-app requirement.
 ## Use
 
 On relaunch, Studio reopens the last project and its last editable source document,
-with the saved cursor/selection, scroll position, and Source or Reading view.
+with the saved cursor/selection, scroll position, and Source or Reading view, and
+shows **Home** over it. Unsaved writing to recover comes first, without Home.
 Position metadata stays in the local project library and is flushed on native
 close. Folder identity, source hash, scene identity, and recovery checks still
 apply: changed or missing writing opens the project overview with a message;

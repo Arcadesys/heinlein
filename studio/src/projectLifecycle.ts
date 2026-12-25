@@ -32,6 +32,8 @@ interface ProjectHost {
   resume(position: ProjectResume, current: () => boolean): Promise<boolean>;
   focus(position: ProjectResume): void;
   recover(selected: RepositorySession): void;
+  /** The last project is open again, just as it was left. */
+  returned(): void;
 }
 
 export function createProjectLifecycle(core: LocalCore, host: ProjectHost) {
@@ -178,8 +180,9 @@ export function createProjectLifecycle(core: LocalCore, host: ProjectHost) {
         const last = (await core.projectRequest({action: 'lastOpened'})) as {id: string} | null;
         if (!unchanged()) return;
         if (last) {
-          if (
-            !(await switchProject(last.id)) &&
+          if (await switchProject(last.id)) {
+            if (!host.disposed && projectSelectionIntent === intent + 1) host.returned();
+          } else if (
             !host.disposed &&
             !host.repository &&
             !host.standalone?.active &&

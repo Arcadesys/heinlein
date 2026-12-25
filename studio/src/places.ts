@@ -1,15 +1,16 @@
 import {withIcon, type IconName} from './icons';
 import {setText} from './studioControls';
 
-export type PlaceId = 'plan' | 'write' | 'edit' | 'publish';
+export type PlaceId = 'home' | 'plan' | 'write' | 'edit' | 'publish';
 const PLACES: readonly {id: PlaceId; label: string; icon: IconName; title: string}[] = [
+  {id: 'home', label: 'Home', icon: 'shelf', title: 'Your books, and where you stopped'},
   {id: 'plan', label: 'Plan', icon: 'corkboard', title: 'Every scene as a card you can move'},
   {id: 'write', label: 'Write', icon: 'source', title: 'Back to the page'},
   {id: 'edit', label: 'Edit', icon: 'decide', title: 'Changes waiting for your decision'},
   {id: 'publish', label: 'Publish', icon: 'book', title: 'See your pages and make the book'},
 ];
 
-/** The four places of a book. One live row of tabs: the top bar and the Plan board take turns holding it. */
+/** Home, and the four places of a book. One live row of tabs: the top bar and the Plan board take turns holding it. */
 export function createPlaces(go: (place: PlaceId) => void) {
   const element = document.createElement('nav'); element.className = 'places'; element.setAttribute('aria-label', 'Places'); element.hidden = true;
   const buttons = new Map(PLACES.map(({id, label, icon, title}) => {
@@ -23,13 +24,14 @@ export function createPlaces(go: (place: PlaceId) => void) {
   return {
     element,
     /** Runs on every keystroke, so nothing is written unless it changed. */
-    set(state: {shown: boolean; here: PlaceId; waiting: number; edit: boolean; publish: boolean}) {
+    set(state: {shown: boolean; here: PlaceId; waiting: number; edit: boolean; publish: boolean; home: boolean}) {
       if (element.hidden === state.shown) element.hidden = !state.shown;
       for (const id of buttons.keys()) {
         const node = buttons.get(id)!, current = state.here === id;
         if (node.hasAttribute('aria-current') !== current) { if (current) node.setAttribute('aria-current', 'page'); else node.removeAttribute('aria-current'); }
       }
-      const edit = buttons.get('edit')!, publish = buttons.get('publish')!;
+      const home = buttons.get('home')!, edit = buttons.get('edit')!, publish = buttons.get('publish')!;
+      if (home.hidden === state.home) home.hidden = !state.home;
       if (edit.hidden === state.edit) edit.hidden = !state.edit;
       if (publish.hidden === state.publish) publish.hidden = !state.publish;
       const waiting = state.waiting ? String(state.waiting) : '';

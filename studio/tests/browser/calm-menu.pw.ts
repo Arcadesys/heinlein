@@ -40,7 +40,7 @@ test.describe('calm menu',{tag:'@regression'},()=>{
  test('the bar keeps every name in a narrow window, in no more than two lines',async({page})=>{
   await page.setViewportSize({width:1440,height:900});await open(page);await page.setViewportSize({width:640,height:800});
   const buttons=page.locator('.status-pill button:visible');
-  await expect(buttons).toHaveText(['Plan','Write','Edit','Navigation','Reading','Heinlein',/^Find or do/]);
+  await expect(buttons).toHaveText(['Home','Plan','Write','Edit','Navigation','Reading','Heinlein',/^Find or do/]);
   expect(new Set(await buttons.evaluateAll(nodes=>nodes.map(node=>Math.round(node.getBoundingClientRect().y)))).size).toBeLessThanOrEqual(2);
  });
 });

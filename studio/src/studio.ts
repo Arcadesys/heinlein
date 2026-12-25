@@ -46,7 +46,8 @@ import { sceneBreaks } from './sceneNavigator';
 import { rowMenu } from './rowMenu';
 import {createCorkboard} from './corkboard';
 import {createPlaces} from './places';
-import {createSpine, readingScenes} from './spine';
+import {createHome, lastWords} from './home';
+import {bookOf, createSpine, readingScenes} from './spine';
 import {withSummary} from './cardSummary';
 import {quietDetails} from './documentDetails';
 import { createNavigationDrawer } from './navigationDrawer';
@@ -408,6 +409,8 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     sceneId:path=>drafting.state?.scenes.find(scene=>scene.path===path)?.id??null,
     readerScrollTop:()=>primaryScroller()?.scrollTop??0, writerScrollTop:()=>writerScrollTop(), readingActive:()=>readingActive(),
     begin:beginProjectSelection, load:loadSelectedProject,
+    // Unsaved writing to recover comes before any welcome.
+    returned:()=>{if(chromeReady&&editor&&!docSession.recoveryPending&&!root.querySelector('dialog[open]'))openHome();},
     detach:()=>{repositoryDetached=true;docSession.pause('error');reportDetachedRepository();},
     resume:(position,current)=>showDocument(position.path,true,current,undefined,position),
     focus:position=>focusResumedDocument(position),
@@ -754,6 +757,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   navTop.append(pillProject,paletteButton);
   // The four places of a book, and the book itself along the bottom of the window.
   const places=createPlaces(place=>{
+    if(place==='home'){openHome();return;}
     if(place==='publish'){if(!canPublish()||bookPublish.isOpen)return;proposals.close();corkboard.close(false);bookPublish.open(drafting.state!.project);return;}
     bookPublish.close(false);
     if(place==='edit'){corkboard.close(false);void openRevisions();return;}
@@ -777,7 +781,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   function refreshPlaces(){
     if(!draftingStarted)return;
     const book=canCorkboard();
-    places.set({shown:book,here:corkboard.isOpen?'plan':deciding?'edit':bookPublish.isOpen?'publish':'write',waiting:changesWaiting,edit:proposals.supported,publish:canPublish()});
+    places.set({shown:book,here:corkboard.isOpen?'plan':deciding?'edit':bookPublish.isOpen?'publish':'write',waiting:changesWaiting,edit:proposals.supported,publish:canPublish(),home:projectLibrary.supported});
     spine.set(book?drafting.state:null,deciding?deciding.path:bookPublish.isOpen?printing??opened?.path??null:opened?.path??null,deciding?.counts);
     if(root.classList.contains('has-spine')===spine.element.hidden)root.classList.toggle('has-spine',!spine.element.hidden);
     if(book&&!stripShown&&root.classList.contains('document-open')){stripShown=true;if(navigation.stepAside())queueMicrotask(()=>focusWriterView());}
@@ -897,6 +901,19 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     turned: path => { printing = path; refreshPlaces(); spine.center(); },
     write: path => { if (opened?.path === path) focusWriterView(); else void showDocument(path); },
   }});
+  /** Home: where you stopped, and the shelf of books. The page stays open and unmoved underneath. */
+  const home = createHome({root,
+    books: () => projectLibrary.books(),
+    here: () => {
+      const draft = standalone?.active, state = drafting.state, book = !draft && state ? bookOf(state, opened?.path ?? null) : null, view = editor?.view;
+      return {id: draft ? null : repository?.projectId ?? null, title: draft ? 'Your draft' : book?.title || repository?.name || '',
+        scene: draft ? '' : opened ? sceneName(opened.path) : '', words: draft ? lastWords(standalone!.text, standalone!.text.length) : view ? lastWords(view.state.doc.toString(), view.state.selection.main.head) : '',
+        today: writingSummary && writingSummary.goal > 0 ? {done: writingSummary.credited, goal: writingSummary.goal} : null, waiting: draft ? 0 : changesWaiting};
+    },
+    write: () => focusWriterView(), decide: () => { void openRevisions(); },
+    open: id => projectLifecycle.switchProject(id), create: () => { void projectLibrary.create(); }, all: () => { void projectLibrary.open(); },
+  });
+  function openHome() { if (!projectLibrary.supported) return; proposals.close(); corkboard.close(false); bookPublish.close(false); home.open(); }
   const sceneName = (path: string) => drafting.state?.scenes.find(scene => scene.path === path)?.title || path.split('/').pop() || path;
   function canPublish() {return Boolean(repository&&!standalone?.active&&drafting.state?.revision&&core.publishBook);}
   draftingStarted = true;
@@ -1877,6 +1894,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       Boolean(fullScreenControl) && {key:'fullscreen',label:fullScreenControl?.active?'Exit full screen':'Full screen focus mode',run:()=>{void fullScreenControl?.toggle();}},
       Boolean(moreMenu) && {key: 'more-actions', label: 'More actions', sub: 'Every command, sorted by scene, book and app', run: () => moreMenu?.button.click()},
       Boolean(newDraftButton) && {key: 'new-draft', label: 'New Markdown draft', right: formatKeys('⌘N'), run: () => newDraftButton?.click()},
+      projectLibrary.supported&&{key:'home',label:'Home',sub:'Your books, and where you stopped',run:()=>openHome()},
       canPublish()&&{key:'publish-book',label:'Publish book…',sub:'Designed PDF, EPUB and DOCX from your current text',run:()=>{bookPublish.open(drafting.state!.project);}},
       Boolean(repository&&!standalone?.active&&drafting.state?.revision&&(core.exportManuscript||core.saveMarkdownExport))&&{key:'export-manuscript',label:'Export manuscript…',sub:'PDF, EPUB, Markdown, HTML or DOCX',run:()=>{void markdownExport.open(drafting.state!.project,{kind:'project'});}},
       Boolean(repository&&!standalone?.active&&core.revealRepository) && {key: 'reveal-source-folder', label: 'Open source folder in Finder', sub: 'Show this project\'s Markdown files on your Mac', run: () => { void revealSourceFolder(); }},
@@ -2541,6 +2559,6 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   }
   const unbindPreferences=bindPreferenceStatus(root,settingsNote);
   return { showDirectory, showDocument, showManuscript, selectRepository, saveCurrent,
-    destroy: () => { spine.destroy();document.body.classList.remove('questions-integrated');window.removeEventListener('resize',fitNavigation);navigationFit?.disconnect();wordCounts?.destroy();typingChrome.destroy();unbindPreferences();clearInterval(waitingTimer);window.removeEventListener('focus',refreshWaiting);moreMenu?.destroy();fullScreenControl?.destroy();writingChrome?.destroy();documentViews.clear();navigation.destroy();markdownExport.destroy();bookPublish.destroy();reference.clear();documentTabs.destroy();projectLifecycle.cancelPosition();projectLibrary.destroy();chatRail.destroy();threadSidebar.destroy();mcpAccess.destroy();pillMenus.forEach(menu => menu.destroy());busyObserver.disconnect();repositoryHome.destroy(); standalone?.destroy(); updates.destroy(); github.destroy(); firstStory.destroy(); themeBuilder.destroy(); reviewPanel?.destroy(); chapterEditor?.destroy(); manuscriptSearch.close(); questions?.destroy(); selectionAsk?.destroy(); noteHint?.destroy(); draftingQuestions?.destroy(); proposals.destroy(); drafting.destroy(); dropUnlisten?.(); dropErrorUnlisten?.(); writing.destroy(); disposed = true; docSession.reset(); composing = false; editor?.destroy(); closeUnlisten?.(); quitRefusedUnlisten?.(); checkUpdatesUnlisten?.();menuCommandUnlisten?.(); root.inert=false; window.removeEventListener('beforeunload', unload); if (zoomKeyHandler) document.removeEventListener('keydown', zoomKeyHandler, true);  document.removeEventListener('keydown', wakeFromKeys, true); statusQuiet.disconnect(); noticeResize?.disconnect(); if (statusTimer) clearTimeout(statusTimer); palette.close(); helpLayer?.remove(); root.classList.remove('studio', 'typing'); }
+    destroy: () => { spine.destroy();document.body.classList.remove('questions-integrated');window.removeEventListener('resize',fitNavigation);navigationFit?.disconnect();wordCounts?.destroy();typingChrome.destroy();unbindPreferences();clearInterval(waitingTimer);window.removeEventListener('focus',refreshWaiting);moreMenu?.destroy();fullScreenControl?.destroy();writingChrome?.destroy();documentViews.clear();navigation.destroy();markdownExport.destroy();bookPublish.destroy();home.destroy();reference.clear();documentTabs.destroy();projectLifecycle.cancelPosition();projectLibrary.destroy();chatRail.destroy();threadSidebar.destroy();mcpAccess.destroy();pillMenus.forEach(menu => menu.destroy());busyObserver.disconnect();repositoryHome.destroy(); standalone?.destroy(); updates.destroy(); github.destroy(); firstStory.destroy(); themeBuilder.destroy(); reviewPanel?.destroy(); chapterEditor?.destroy(); manuscriptSearch.close(); questions?.destroy(); selectionAsk?.destroy(); noteHint?.destroy(); draftingQuestions?.destroy(); proposals.destroy(); drafting.destroy(); dropUnlisten?.(); dropErrorUnlisten?.(); writing.destroy(); disposed = true; docSession.reset(); composing = false; editor?.destroy(); closeUnlisten?.(); quitRefusedUnlisten?.(); checkUpdatesUnlisten?.();menuCommandUnlisten?.(); root.inert=false; window.removeEventListener('beforeunload', unload); if (zoomKeyHandler) document.removeEventListener('keydown', zoomKeyHandler, true);  document.removeEventListener('keydown', wakeFromKeys, true); statusQuiet.disconnect(); noticeResize?.disconnect(); if (statusTimer) clearTimeout(statusTimer); palette.close(); helpLayer?.remove(); root.classList.remove('studio', 'typing'); }
   };
 }
