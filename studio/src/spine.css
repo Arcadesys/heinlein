@@ -5,6 +5,11 @@
 .studio .places > .place:hover { background:var(--control-bg-hover); }
 /* Where you are: a filled tab with reversed text. */
 .studio .places > .place[aria-current], .studio .places > .place[aria-current]:hover { background:var(--fg); color:var(--bg); }
+/* Heinlein and Find or do, in the corner they have on the page. */
+.place-tools { display:flex; flex-wrap:wrap; gap:4px; margin-inline-start:auto; }
+.studio .place-tools > .place-tool { display:inline-flex; align-items:center; gap:.5rem; min-block-size:48px; margin:0; padding:4px .75rem; border:0; border-radius:var(--control-radius,8px); background:transparent; box-shadow:none; color:var(--fg); font:600 1rem/1.2 var(--font-ui,var(--ui-fallback)); white-space:nowrap; }
+.studio .place-tools > .place-tool:hover { background:var(--control-bg-hover); }
+.place-tool kbd { padding:0; border:0; background:none; font:inherit; color:inherit; }
 /* Find or do reads like its neighbours in the bar. */
 .studio > .status-pill > button.pill-key { display:inline-flex; align-items:center; gap:.5rem; min-block-size:48px; margin:0; padding:4px .75rem; border:0; background:transparent; box-shadow:none; color:var(--fg); font:600 1rem/1.2 var(--font-ui,var(--ui-fallback)) !important; white-space:nowrap; }
 .studio > .status-pill > button.pill-key:hover { background:var(--control-bg-hover); }
@@ -52,6 +57,9 @@
 /* While words are typed the strip hides but keeps its room, so the text stays put. */
 .studio.writing-only > .spine { opacity:0; visibility:hidden; transition:opacity .16s ease,visibility 0s .16s; }
 .studio:not(.standalone-writing).document-open.has-spine > .notice-slot > .status { inset-block-end:6rem; }
+
+/* The button that closes Navigation goes with it. */
+.studio > .status-pill > .navigation-toggle[hidden] { display:none; }
 
 /* Plan holds the same tabs and the same strip, in the same places. */
 .corkboard > .corkboard-head { gap:0 1rem; padding:4px 8px; }

@@ -1,6 +1,7 @@
+import {openNavigation} from './heinlein';
 import {test,expect,type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-async function navigation(page:Page){const toggle=page.getByRole('button',{name:'Navigation',exact:true});if(await toggle.isVisible())await toggle.click();}
+async function navigation(page:Page){await openNavigation(page);}
 async function remove(page:Page,title:string){await navigation(page);await page.locator(`summary[aria-label="Actions for ${title}"]`).click();await page.locator(`.row-menu-items[aria-label="Actions for ${title}"]`).getByRole('button',{name:'Delete scene…',exact:true}).click();}
 test('sheet deletion confirms, cancels safely, preserves another editor and supports Undo',async({page},info)=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});

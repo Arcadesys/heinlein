@@ -1,6 +1,6 @@
-import {openHeinleinReview,openMore} from './heinlein';
+import {openNavigation,openHeinleinReview,openMore} from './heinlein';
 import {test,expect,type Page} from '@playwright/test'; import AxeBuilder from '@axe-core/playwright';
-async function openDrawer(page:Page){const toggle=page.getByRole('button',{name:'Navigation',exact:true}); if(await toggle.isVisible()) await toggle.click(); await expect(page.locator('.tree-project')).toBeVisible(); await expect(page.locator('#navigation-drawer')).toHaveAttribute('aria-hidden','false');}
+async function openDrawer(page:Page){await openNavigation(page); await expect(page.locator('.tree-project')).toBeVisible(); await expect(page.locator('#navigation-drawer')).toHaveAttribute('aria-hidden','false');}
 async function projectAction(page:Page,name:string){await page.locator('summary[aria-label="Project actions"]').click(); await page.getByRole('group',{name:'Project actions'}).getByRole('button',{name,exact:true}).click();}
 test('project tree and writing area stay within their workspace at enlarged text sizes',async({page},info)=>{
  test.skip(info.project.name==='narrow');
