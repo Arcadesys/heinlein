@@ -50,13 +50,16 @@ The bar holds what every page needs and nothing else: the places, **Navigation**
 the save state, **Reading**, **Heinlein** and **More**.
 
 - **Places** come first: **Plan** shows every scene as a card, **Write** is the page,
-  **Edit** opens the changes waiting for you and says how many there are, and
+  **Edit** puts one change at a time beside its scene and says how many wait, and
   **Publish** makes the finished book. The place you are in is a filled tab.
 - **The strip** along the bottom is the open book in reading order. The open chapter
   shows its scenes and the open scene is underlined. Click a scene or chapter to open
   it. Drag one to move it, or press **Alt+Left** and **Alt+Right**. In a narrow window
   or with large text, the strip shows only the open scene, its number, and a button
   for the scene before and after.
+- **In Edit**, press **A** to accept a change or **K** to keep your words, or choose
+  **Decide later**. The strip says how many decisions wait in each scene. **Hear it**
+  reads the new words aloud with your computer's own voice.
 - **Navigation** starts closed, because the strip and Plan hold the scenes. It still has
   files, threads and projects, and it stays open once you open it.
 - **While you type**, the bar and the scene list disappear and only your words are

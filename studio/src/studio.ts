@@ -46,7 +46,7 @@ import { sceneBreaks } from './sceneNavigator';
 import { rowMenu } from './rowMenu';
 import {createCorkboard} from './corkboard';
 import {createPlaces} from './places';
-import {createSpine} from './spine';
+import {createSpine, readingScenes} from './spine';
 import {withSummary} from './cardSummary';
 import {quietDetails} from './documentDetails';
 import { createNavigationDrawer } from './navigationDrawer';
@@ -603,7 +603,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     try{if(disposed||selecting||operations.busy||!await standalone.prepareReview())return false;void threadSidebar.refresh();return true;}
     catch(error){reportError(error);return false;}
   }
-  async function openRevisions(){if(await prepareWritingReview())await proposals.open();refreshWaiting();}
+  async function openRevisions(){if(await prepareWritingReview())await proposals.open(opened?.path??null);refreshWaiting();}
   const conversations: ReturnType<typeof createConversationContext> = createConversationContext(core, sessionHost, docSession, {
     drafting: () => drafting.state, reading: () => readingActive(), chapterText: () => chapterEditor?.text(),
     fromReference: () => reference.fromReference(), asking: () => draftingQuestions?.activity() === 'Asking…',
@@ -754,25 +754,28 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   navTop.append(pillProject,paletteButton);
   // The four places of a book, and the book itself along the bottom of the window.
   const places=createPlaces(place=>{
+    if(place==='edit'){corkboard.close(false);void openRevisions();return;}
+    proposals.close();
     if(place==='plan'){openCorkboard();return;}
     corkboard.close(false);
-    if(place==='edit')void openRevisions();
-    else if(place==='publish'){if(canPublish())bookPublish.open(drafting.state!.project);}
-    else focusWriterView();
+    if(place==='write')focusWriterView();
+    else if(canPublish())bookPublish.open(drafting.state!.project);
   });
   const spine=createSpine({
-    open:path=>{corkboard.close(false);if(opened?.path===path)focusWriterView();else void showDocument(path);},
+    open:path=>{if(proposals.editing){proposals.show(path);return;}corkboard.close(false);if(opened?.path===path)focusWriterView();else void showDocument(path);},
     report:message=>{status.textContent=message;status.classList.remove('error');corkboard.report(message);},
     entries:()=>drafting.entries(),beginMove:()=>drafting.beginMove(),
     move:(source,target,guard)=>drafting.dropItem(source,target,guard),step:(id,delta)=>drafting.reorderScene(id,delta),
   });
   let stripShown=false;
+  /** While Edit is open: the scene being decided, and what waits in each scene. */
+  let deciding:{path:string|null;counts:ReadonlyMap<string,number>}|null=null;
   /** Runs on every keystroke, like the bar it belongs to. Each part writes only what changed. */
   function refreshPlaces(){
     if(!draftingStarted)return;
     const book=canCorkboard();
-    places.set({shown:book,here:corkboard.isOpen?'plan':'write',waiting:changesWaiting,edit:proposals.supported,publish:canPublish()});
-    spine.set(book?drafting.state:null,opened?.path??null);
+    places.set({shown:book,here:corkboard.isOpen?'plan':deciding?'edit':'write',waiting:changesWaiting,edit:proposals.supported,publish:canPublish()});
+    spine.set(book?drafting.state:null,deciding?deciding.path:opened?.path??null,deciding?.counts);
     if(root.classList.contains('has-spine')===spine.element.hidden)root.classList.toggle('has-spine',!spine.element.hidden);
     if(book&&!stripShown&&root.classList.contains('document-open')){stripShown=true;if(navigation.stepAside())queueMicrotask(()=>focusWriterView());}
     if(!book)stripShown=false;
@@ -805,15 +808,18 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     moreMenu.tidy();
   }
   let waitingCheck=0;
+  function setWaiting(count:number){
+    if(count===changesWaiting)return;
+    changesWaiting=count;
+    proposalsEntry.setAttribute('aria-description',count?`${count} waiting for you`:'Nothing is waiting. Shows past decisions.');
+    refreshHeaderLayout();
+  }
   function refreshWaiting(){
     // Drafts can open while the workspace is still being put together.
     if(!draftingStarted||disposed||document.hidden||!proposals.supported)return;
     const check=++waitingCheck;
     void proposals.waiting().then(count=>{
-      if(disposed||check!==waitingCheck||count===null||count===changesWaiting)return;
-      changesWaiting=count;
-      proposalsEntry.setAttribute('aria-description',count?`${count} waiting for you`:'Nothing is waiting. Shows past decisions.');
-      refreshHeaderLayout();
+      if(!disposed&&check===waitingCheck&&count!==null)setWaiting(count);
     });
   }
   // Another app can add a change at any time (Claude over MCP, a merged pull request).
@@ -830,8 +836,10 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
     exportGroup: (core.exportManuscript||core.saveMarkdownExport) ? (id, title) => {void markdownExport.open(title, {kind:'group', id});} : undefined,
     report: (message, error = false) => { status.textContent = message; status.classList.toggle('error', error); corkboard.report(message, error); },
   });
+  /** Plan and Edit borrow the tabs and the strip. This puts them back around the page. */
+  function restoreChrome() { pill.prepend(places.element); layout.after(spine.element); }
   const corkboard = createCorkboard({root, panel: drafting.element, home: outline,
-    chrome: {places: places.element, spine: spine.element, restore: () => { pill.prepend(places.element); layout.after(spine.element); }, changed: () => { refreshPlaces(); spine.center(); }},
+    chrome: {places: places.element, spine: spine.element, restore: restoreChrome, changed: () => { refreshPlaces(); spine.center(); }},
     project: () => repository?.name ?? 'Manuscript', returnFocus: () => activeWriter()?.view.contentDOM ?? null});
   /** Write a scene's summary into its own file: through the open editor when it is open, otherwise straight to disk. */
   async function saveCardSummary(path: string, summary: string): Promise<string | null> {
@@ -877,6 +885,7 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   });
   // Publish shares Export's guarded snapshot: current editor text, no saves.
   const bookPublish = createBookPublish(core, {root, snapshot: markdownExportSnapshot, report: (message, error = false) => {status.textContent = message; status.classList.toggle('error', error);}});
+  const sceneName = (path: string) => drafting.state?.scenes.find(scene => scene.path === path)?.title || path.split('/').pop() || path;
   function canPublish() {return Boolean(repository&&!standalone?.active&&drafting.state?.revision&&core.publishBook);}
   draftingStarted = true;
   const proposals = createProposalPanel(core, {
@@ -886,6 +895,24 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
       if(standalone?.active){if(!await prepareWritingReview())return;draftingQuestions?.collapse();await reviewPanel?.openSaved(reviewId);syncHeinleinLayout();return;}
       if (opened?.path !== path) { await showDocument(path); if (opened?.path !== path) return; }
       draftingQuestions?.collapse(); await reviewPanel?.openSaved(reviewId); syncHeinleinLayout();
+    },
+    place: {
+      shown: canCorkboard,
+      enter: node => { node.prepend(places.element); node.append(spine.element); },
+      leave: () => { deciding = null; restoreChrome(); refreshPlaces(); spine.center(); queueMicrotask(() => { if (!proposals.editing && !corkboard.isOpen && !root.querySelector('dialog[open]')) focusWriterView(); }); },
+      scene: async path => {
+        const session = repository, state = drafting.state; if (!session || !state) return null;
+        const {text} = await core.readDocument(session.id, path), scene = state.scenes.find(item => item.path === path);
+        return {title: sceneName(path), chapter: state.groups.find(group => group.id === scene?.groupId)?.title ?? '', text};
+      },
+      name: path => sceneName(path),
+      order: path => { const at = drafting.state ? readingScenes(drafting.state).findIndex(scene => scene.path === path) : -1; return at < 0 ? Number.MAX_SAFE_INTEGER : at; },
+      write: path => { if (opened?.path === path) focusWriterView(); else void showDocument(path); },
+      changed: (path, counts) => {
+        deciding = {path, counts};
+        // A check already under way would bring back the number from before this decision.
+        waitingCheck++; setWaiting([...counts.values()].reduce((sum, count) => sum + count, 0)); refreshPlaces(); spine.center();
+      },
     },
     applied: receiptId => {status.classList.remove('quiet');status.append(' ',button('Undo change',()=>{void proposals.revert(receiptId);},'status-undo'));},
     report: (message, error = false) => { status.textContent = message; status.classList.toggle('error', error); },

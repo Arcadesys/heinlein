@@ -5,7 +5,7 @@ export type PlaceId = 'plan' | 'write' | 'edit' | 'publish';
 const PLACES: readonly {id: PlaceId; label: string; icon: IconName; title: string; dialog?: boolean}[] = [
   {id: 'plan', label: 'Plan', icon: 'corkboard', title: 'Every scene as a card you can move'},
   {id: 'write', label: 'Write', icon: 'source', title: 'Back to the page'},
-  {id: 'edit', label: 'Edit', icon: 'decide', title: 'Changes waiting for your decision', dialog: true},
+  {id: 'edit', label: 'Edit', icon: 'decide', title: 'Changes waiting for your decision'},
   {id: 'publish', label: 'Publish', icon: 'book', title: 'Make your book', dialog: true},
 ];
 
@@ -20,13 +20,13 @@ export function createPlaces(go: (place: PlaceId) => void) {
     element.append(node);
     return [id, node] as const;
   }));
-  const count = document.createElement('span'); count.className = 'place-count'; count.hidden = true; buttons.get('edit')!.append(count);
+  const count = document.createElement('span'); count.className = 'place-count'; count.hidden = true; buttons.get('edit')!.append(' ', count);
   return {
     element,
     /** Runs on every keystroke, so nothing is written unless it changed. */
-    set(state: {shown: boolean; here: 'plan' | 'write'; waiting: number; edit: boolean; publish: boolean}) {
+    set(state: {shown: boolean; here: 'plan' | 'write' | 'edit'; waiting: number; edit: boolean; publish: boolean}) {
       if (element.hidden === state.shown) element.hidden = !state.shown;
-      for (const id of ['plan', 'write'] as const) {
+      for (const id of ['plan', 'write', 'edit'] as const) {
         const node = buttons.get(id)!, current = state.here === id;
         if (node.hasAttribute('aria-current') !== current) { if (current) node.setAttribute('aria-current', 'page'); else node.removeAttribute('aria-current'); }
       }
@@ -36,7 +36,7 @@ export function createPlaces(go: (place: PlaceId) => void) {
       const waiting = state.waiting ? String(state.waiting) : '';
       if (count.textContent !== waiting) {
         setText(count, waiting); count.hidden = !waiting;
-        if (waiting) edit.setAttribute('aria-label', `Edit, ${waiting} to decide`); else edit.removeAttribute('aria-label');
+        if (waiting) edit.setAttribute('aria-label', `Edit ${waiting} to decide`); else edit.removeAttribute('aria-label');
       }
     },
   };

@@ -15,6 +15,10 @@
 .spine-track { display:flex; gap:8px; block-size:4.75rem; box-sizing:border-box; padding:6px 10px; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; scrollbar-color:var(--fg-muted) transparent; }
 .studio .spine button { margin:0; min-block-size:0; box-shadow:none; font-family:inherit; font-size:1.0625rem; font-weight:600; line-height:1.2; color:var(--fg); }
 .spine-title { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; text-align:start; }
+.spine-words { min-inline-size:0; display:grid; }
+/* The scene's name gives up its second line to the count, so the strip keeps its height. */
+.spine-words:has(> .spine-count) > .spine-title { -webkit-line-clamp:1; }
+.spine-count { font-weight:500; white-space:nowrap; }
 .spine-number { flex:none; font-size:1.25rem; font-weight:800; }
 .studio .spine .spine-chapter { flex:0 1 13rem; min-inline-size:9rem; display:flex; align-items:center; gap:.6rem; padding:4px .8rem; border:2px solid var(--border-strong); border-radius:var(--control-radius,8px); background:transparent; }
 .spine-open { flex:1 0 auto; display:flex; border:2px solid var(--fg); border-radius:var(--control-radius,8px); background:var(--surface); padding:3px; }

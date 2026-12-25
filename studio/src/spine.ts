@@ -7,7 +7,7 @@ export interface SpineChapter {id: string | null; title: string; number: number 
 const named = (scene: DraftingScene) => scene.title || scene.path.split('/').pop() || scene.path;
 
 /** The scenes that are read, in order. Reference sheets are kept beside the book, not in it. */
-function readingScenes(state: DraftingState): DraftingScene[] {
+export function readingScenes(state: DraftingState): DraftingScene[] {
   const scenes = state.scenes.filter(scene => !state.referenceSheets?.some(sheet => sheet.path === scene.path));
   if (!state.library || state.libraryLegacy) return scenes;
   const byId = new Map(scenes.map(scene => [scene.id, scene])), under = (parent: string | null): DraftingScene[] =>
@@ -55,25 +55,32 @@ export function createSpine(hooks: SpineHooks) {
   const track = document.createElement('div'); track.className = 'spine-track';
   const steps = document.createElement('div'); steps.className = 'spine-steps';
   element.append(track, steps);
-  let state: DraftingState | null = null, path: string | null = null, drawn = false;
+  let state: DraftingState | null = null, path: string | null = null, counts: ReadonlyMap<string, number> | null = null, drawn = false;
 
   const make = (className: string, label: string, run: () => void) => {
     const node = document.createElement('button'); node.type = 'button'; node.className = className; node.setAttribute('aria-label', label); node.addEventListener('click', run); return node;
   };
   const text = (className: string, value: string) => { const node = document.createElement('span'); node.className = className; node.textContent = value; return node; };
 
+  /** In Edit, each scene says how many decisions wait in it. */
+  function label(node: HTMLElement, name: string, title: string, scenes: DraftingScene[]) {
+    const waiting = scenes.reduce((sum, scene) => sum + (counts?.get(scene.path) ?? 0), 0), words = text('spine-words', '');
+    words.append(text('spine-title', title)); node.append(words);
+    if (!waiting) return;
+    words.append(' ', text('spine-count', `${waiting} to decide`)); node.setAttribute('aria-label', node.getAttribute('aria-label')!.replace(name, () => `${name} ${waiting} to decide`));
+  }
   function chapterButton(chapter: SpineChapter) {
     const node = make('spine-chapter', `${chapter.number ? `${chapter.number} ` : ''}${chapter.title}: ${chapter.number ? 'open this chapter' : 'open the scene'}`, () => hooks.open(chapter.scenes[0].path));
     node.title = chapter.title;
     if (chapter.id) node.dataset.chapterId = chapter.id;
     if (chapter.number) node.append(text('spine-number', String(chapter.number)), ' ');
-    node.append(text('spine-title', chapter.title));
+    label(node, `${chapter.number ? `${chapter.number} ` : ''}${chapter.title}`, chapter.title, chapter.scenes);
     return node;
   }
   function sceneButton(scene: DraftingScene, here: boolean) {
     const slot = document.createElement('div'); slot.className = 'spine-slot';
     const node = make('spine-scene', here ? `${named(scene)}, the open scene` : `Go to ${named(scene)}`, () => hooks.open(scene.path));
-    node.dataset.sceneId = scene.id; node.title = named(scene); node.append(text('spine-title', named(scene)));
+    node.dataset.sceneId = scene.id; node.title = named(scene); label(node, named(scene), named(scene), [scene]);
     if (here) node.setAttribute('aria-current', 'true');
     node.setAttribute('aria-keyshortcuts', 'Alt+ArrowLeft Alt+ArrowRight');
     drag.bind(node, {id: scene.id, kind: 'scene'});
@@ -146,10 +153,10 @@ export function createSpine(hooks: SpineHooks) {
   return {
     element, center,
     /** Runs on every keystroke. Redraws only when the book or the open scene is a different one. */
-    set(next: DraftingState | null, open: string | null) {
-      if (drawn && next === state && open === path) return;
+    set(next: DraftingState | null, open: string | null, waiting: ReadonlyMap<string, number> | null = null) {
+      if (drawn && next === state && open === path && waiting === counts) return;
       const focused = element.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.sceneId : undefined;
-      drag.cancel(); state = next; path = open; draw();
+      drag.cancel(); state = next; path = open; counts = waiting; draw();
       const empty = !next || !readingScenes(next).length; if (element.hidden !== empty) element.hidden = empty;
       if (focused) sceneNode(focused)?.focus({preventScroll: true});
       center();
