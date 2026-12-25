@@ -45,6 +45,8 @@ import { createReviewMarkPublisher, reviewMarkExtension, reviewMarksIn, setRevie
 import { sceneBreaks } from './sceneNavigator';
 import { rowMenu } from './rowMenu';
 import {createCorkboard} from './corkboard';
+import {withSummary} from './cardSummary';
+import {quietDetails} from './documentDetails';
 import { createNavigationDrawer } from './navigationDrawer';
 import { chapterSelection, frontmatterEnd, type AssembledChapter } from './assembledChapter';
 import { createManuscriptSearch, editorOffset, type SearchScope, type SearchMatch } from './manuscriptSearch';
@@ -795,12 +797,38 @@ export function mountStudio(root: HTMLElement, core: LocalCore) {
   const drafting = createDraftingPanel(core, {
     root, repository: () => standalone?.active?null:repository, run: runStructural, runOrganization: runLibraryOrganization, verify: verifyStructuralBuffer, selectedPath:()=>opened?.path??null,currentGroup:()=>{const match=currentChapter?/^__chapter__\/(.+)\.md$/.exec(currentChapter.chapter.source):null;return match?decodeURIComponent(match[1]):null;},
     show: () => { renderPill(); draftingEntry.hidden = Boolean(drafting.state?.revision); corkboard.place(); if (drafting.state) void writing.setManuscript(core, repository!, drafting.state); },
-    selectGroup:id=>{void openChapterGroup(id);},
+    selectGroup:id=>{void openChapterGroup(id);}, saveSummary: saveCardSummary,
     open: path => { corkboard.close(false); void showDocument(path); }, changed: draftingChanged,
     exportGroup: (core.exportManuscript||core.saveMarkdownExport) ? (id, title) => {void markdownExport.open(title, {kind:'group', id});} : undefined,
     report: (message, error = false) => { status.textContent = message; status.classList.toggle('error', error); corkboard.report(message, error); },
   });
   const corkboard = createCorkboard({root, panel: drafting.element, home: outline, project: () => repository?.name ?? 'Manuscript', returnFocus: () => activeWriter()?.view.contentDOM ?? null});
+  /** Write a scene's summary into its own file: through the open editor when it is open, otherwise straight to disk. */
+  async function saveCardSummary(path: string, summary: string): Promise<string | null> {
+    const session = repository, busy = 'Heinlein is finishing something else. Your summary is still in this box. Try again in a moment.';
+    if (!session || standalone?.active || repositoryDetached || docSession.recoveryPending || selecting || operations.busy || docSession.guardPending) return busy;
+    if (opened?.path === path && editor) {
+      const view = editor.view, source = view.state.doc.toString(), next = withSummary(source, summary);
+      if (view.state.readOnly) return busy;
+      let from = 0, tail = 0;
+      while (from < source.length && source[from] === next[from]) from++;
+      while (tail < Math.min(source.length, next.length) - from && source[source.length - 1 - tail] === next[next.length - 1 - tail]) tail++;
+      if (source !== next) {
+        const changes = view.state.changes({from, to: source.length - tail, insert: next.slice(from, next.length - tail)}), {anchor, head} = view.state.selection.main;
+        const end = frontmatterEnd(next) ?? 0, keep = (at: number) => Math.max(end, changes.mapPos(at, 1));
+        view.dispatch({changes, selection: {anchor: keep(anchor), head: keep(head)}, annotations: quietDetails.of(true)});
+      }
+      return await saveCurrent() ? null : 'The summary is in your open scene, but the scene could not be saved yet. Close this box and check the message on the page.';
+    }
+    if (currentChapter?.parts.some(part => part.document.path === path)) return 'This scene is open inside its chapter. Open the scene by itself, then write its summary.';
+    if (await core.readRecovery(session.id, path)) return 'This scene has unsaved writing to recover. Open the scene and decide about it first.';
+    const doc = await core.readDocument(session.id, path), next = withSummary(doc.text, summary);
+    if (repository !== session || opened?.path === path) return busy;
+    if (next !== doc.text) await core.saveDocument(session.id, path, doc.contentHash, next);
+    if (repository !== session) return null;
+    documentTabs.invalidate(path); reference.markChanged(path); searchScopeRevision++; manuscriptSearch.invalidate(); github.sourceChanged(); firstStory.sourceChanged();
+    return null;
+  }
   function canCorkboard() { return Boolean(repository && !standalone?.active && drafting.state?.revision && !drafting.state.recoveryRequired && drafting.state.scenes.length); }
   function openCorkboard() {
     if (canCorkboard()) corkboard.open();

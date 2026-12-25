@@ -10,7 +10,7 @@ use {
 
 const LIMIT: usize = 8 * 1024 * 1024;
 const SEPARATOR: &str = "\n\n---\n\n";
-const TREATMENT: &str = "All declared ms scenes, in manifest order; groups add no chapters. Exact scene bytes joined by two newlines, --- and two newlines. No scene frontmatter or references supported. A generated title/byline precedes scene text so the existing Python CLI strips only that generated block. No source headings are stripped. Source remains canonical; copies never synchronize.";
+const TREATMENT: &str = "All declared ms scenes, in manifest order; groups add no chapters. Exact scene bytes joined by two newlines, --- and two newlines, leaving out a scene's private card summary. No other scene frontmatter or references supported. A generated title/byline precedes scene text so the existing Python CLI strips only that generated block. No source headings are stripped. Source remains canonical; copies never synchronize.";
 /// Largest cover image copied into a publishing copy.
 pub const COVER_LIMIT: usize = 25 * 1024 * 1024;
 // These lists mirror the Python publisher (heinlein/config.py). A value the
@@ -258,6 +258,23 @@ fn validate_metadata(m: &PublishingMetadata) -> Result<()> {
     }
     Ok(())
 }
+/// The writer's own card summary is private. A details block that holds only that
+/// one line is left out; anything else stays, so it is still refused as frontmatter.
+fn without_card_summary(text: &str) -> &str {
+    fn line(text: &str) -> Option<(&str, &str)> {
+        let (line, rest) = text.split_once('\n')?;
+        Some((line.strip_suffix('\r').unwrap_or(line), rest))
+    }
+    let body = || {
+        let (open, rest) = line(text.trim_start_matches('\u{feff}'))?;
+        let (summary, rest) = line(rest)?;
+        let (close, rest) = line(rest)?;
+        let value = summary.strip_prefix("synopsis: ")?;
+        (open == "---" && close == "---" && serde_json::from_str::<String>(value).is_ok())
+            .then_some(rest)
+    };
+    body().unwrap_or(text)
+}
 fn text_only(text: &str) -> bool {
     let start = text.trim_start_matches('\u{feff}');
     !start.starts_with("---")
@@ -304,7 +321,7 @@ impl Repository {
                 content_hash: doc.content_hash,
                 size_bytes: doc.size_bytes,
             });
-            texts.push(doc.text);
+            texts.push(without_card_summary(&doc.text).to_owned());
         }
         self.check_story_sources(&manifest, &sources)?;
         Ok((manifest, sources, texts))

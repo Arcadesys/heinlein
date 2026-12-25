@@ -100,8 +100,8 @@ export function libraryPointerDrag<T>(root: HTMLElement, options: Options<T>) {
   }
   function down(e: PointerEvent) {
     if (e.button !== 0 || !['mouse', 'pen'].includes(e.pointerType)) return;
-    // The ⋯ menu sits on the sheet but is a button of its own.
-    if (e.target instanceof Element && e.target.closest('.row-menu')) return;
+    // The ⋯ menu and the summary button sit on the sheet but are controls of their own.
+    if (e.target instanceof Element && e.target.closest('.row-menu, .card-summary-edit')) return;
     const button = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-library-drag-id]') : null;
     if (!button || !root.contains(button)) return;
     cancel(); suppressClick = false;

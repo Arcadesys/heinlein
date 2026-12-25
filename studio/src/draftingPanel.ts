@@ -6,6 +6,7 @@ import { closeOpenMenus, rowMenu } from './rowMenu';
 import {withReferenceSheets} from './sheetManagement';
 import './referenceSheets.css';
 import {sheetPreview} from './sheetPreview';
+import {readSummary} from './cardSummary';
 import {libraryPointerDrag, type LibraryDragSource, type LibraryDropTarget} from './libraryPointerDrag';
 
 export const REPOSITORY_DRAG_TYPE = 'application/x-heinlein-repository-entry';
@@ -31,6 +32,8 @@ interface DraftingHooks {
   show(): void;
   open(path: string): void;
   selectGroup?(id:string):void;
+  /** Save the writer's own summary of a scene. Resolves to a message when it could not be saved. */
+  saveSummary?(path: string, summary: string): Promise<string | null>;
   exportGroup?(id: string, title: string): void;
   changed(state: DraftingState, previous: DraftingState | null, changes: DraftingFileChange[], focusPath?: string, organizationOnly?: boolean): Promise<void>;
   report(message: string, error?: boolean): void;
@@ -54,11 +57,17 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
   function closeDialogs() { for (const cancel of [...dialogs.values()]) cancel(); }
   function clear() { version++; resetExcerpts(); pointerMoves.cancel(); clearDrag(); activeBuffer = null; selectedGroup = null; collapsedGroups.clear(); canUndo = false; canRedo = false; closeDialogs(); state = null; undo = null; element.replaceChildren(); }
   const excerpts = new Map<string, string>();
+  /** Summaries the writer wrote. A card shows one in place of the scene's opening lines. */
+  const summaries = new Map<string, string>();
   let excerptGeneration = 0;
   let excerptLoading = false;
-  function resetExcerpts() { excerptGeneration++; excerpts.clear(); excerptLoading = false; }
+  function resetExcerpts() { excerptGeneration++; excerpts.clear(); summaries.clear(); excerptLoading = false; }
   const paintExcerpt = (node: HTMLElement, text: string) => {
-    node.textContent = text || 'No text yet'; node.classList.toggle('is-empty', !text); node.classList.remove('is-pending');
+    const summary = summaries.get(node.dataset.path ?? '');
+    if (summary) node.replaceChildren(el('strong', 'Summary: '), document.createTextNode(summary)); else node.textContent = text || 'No text yet';
+    node.classList.toggle('is-empty', !text && !summary); node.classList.toggle('is-summary', Boolean(summary)); node.classList.remove('is-pending');
+    const edit = node.parentElement?.querySelector<HTMLButtonElement>('.card-summary-edit');
+    if (edit) { edit.textContent = summary ? 'Edit summary' : 'Write summary'; edit.setAttribute('aria-label', `${edit.textContent} for ${edit.dataset.title}`); }
   };
   /** Fill previews after render; rows reserve their height first so nothing shifts when text arrives. */
   async function hydrateExcerpts() {
@@ -71,13 +80,14 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
     const worker = async () => {
       for (let path = queue.shift(); path; path = queue.shift()) {
         if (!isCurrent()) return;
-        let text: string;
+        let text: string, summary = '';
         try {
-          text = sheetPreview((await core.readDocument(repositoryId, path)).text);
+          const source = (await core.readDocument(repositoryId, path)).text;
+          text = sheetPreview(source); summary = readSummary(source);
         } catch { text = 'Preview unavailable'; }
         if (!isCurrent()) return;
         // A live editor update takes precedence over an earlier disk read.
-        if (!excerpts.has(path)) excerpts.set(path, text);
+        if (!excerpts.has(path)) keepExcerpt(path, text, summary);
         for (const node of element.querySelectorAll<HTMLElement>('.scene-excerpt')) {
           if (node.dataset.path === path) paintExcerpt(node, excerpts.get(path)!);
         }
@@ -92,14 +102,17 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
       }
     }
   }
+  function keepExcerpt(path: string, text: string, summary: string) {
+    excerpts.set(path, text); if (summary) summaries.set(path, summary); else summaries.delete(path);
+  }
   function updateBuffer(path: string, text: string) {
     const previous = activeBuffer?.path; activeBuffer = {path, text};
     const scene = state?.scenes.find(item => item.path === path);
     if (scene) {
-      const excerpt = sheetPreview(text);
+      const excerpt = sheetPreview(text), summary = readSummary(text);
       // Most keystrokes leave the first lines alone, and then the library cards need no change.
-      if (path === previous && excerpts.get(path) === excerpt) return;
-      excerpts.set(path, excerpt);
+      if (path === previous && excerpts.get(path) === excerpt && (summaries.get(path) ?? '') === summary) return;
+      keepExcerpt(path, excerpt, summary);
       for (const node of element.querySelectorAll<HTMLElement>('.scene-excerpt')) if (node.dataset.path === path) paintExcerpt(node, excerpt);
     }
     for (const control of element.querySelectorAll<HTMLButtonElement>('.scene-open')) {
@@ -114,7 +127,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
     const loaded = await core.loadDrafting!(repositoryId);
     if (disposed || current !== version || request !== loadRequest || repositoryId !== hooks.repository()?.id) return null;
     resetExcerpts(); state = withReferenceSheets(loaded);
-    if (activeBuffer && state.scenes.some(scene => scene.path === activeBuffer!.path)) excerpts.set(activeBuffer.path, sheetPreview(activeBuffer.text));
+    if (activeBuffer && state.scenes.some(scene => scene.path === activeBuffer!.path)) keepExcerpt(activeBuffer.path, sheetPreview(activeBuffer.text), readSummary(activeBuffer.text));
     render(); await hydrateExcerpts();
     if (disposed || current !== version || request !== loadRequest || repositoryId !== hooks.repository()?.id) return null;
     return state;
@@ -372,6 +385,34 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
         ? {kind: 'reorderScene', sceneId: scene.id, groupId: group.value || null, beforeId: before.value || null}
         : {kind: 'moveScene', sceneId: scene.id, path: path.value.trim(), groupId: group.value || null, beforeId: before.value || null}));
     });
+  }
+  /** The writer's own words on a card. Saving an empty box brings the scene's opening lines back. */
+  function editSummary(scene: DraftingScene) {
+    if (!hooks.saveSummary || dialogs.size || !state?.revision || state.recoveryRequired) return;
+    const repositoryId = hooks.repository()?.id, old = summaries.get(scene.path) ?? '';
+    const node = dialog(`Summary of “${scene.title || 'Untitled scene'}”`), body = el('form'); node.classList.add('card-summary-dialog');
+    const row = el('label', '', 'drafting-field'), input = el('textarea'); row.append(el('span', 'What happens in this scene?'), input);
+    input.rows = 5; input.value = old; input.maxLength = 2000;
+    const help = el('p', 'This shows on the card in place of the opening lines. It is saved with the scene and never printed in your book. Clear it to see the opening lines again.', 'muted');
+    const problem = el('p', '', 'drafting-warning'); problem.setAttribute('role', 'alert'); problem.hidden = true;
+    // The card may have been redrawn while the box was open, so look it up again.
+    const cancel = () => { remove(node); (rowFor({kind: 'scene', id: scene.id})?.querySelector<HTMLElement>(onBoard() ? '.card-summary-edit' : '.scene-open'))?.focus({preventScroll: true}); };
+    body.append(row, help, problem);
+    submitButton(body, 'Save summary', () => { void (async () => {
+      const text = input.value.trim(); if (text === old) { cancel(); return; }
+      const save = body.querySelector<HTMLButtonElement>('button[type="submit"]')!; if (save.disabled) return; save.disabled = true;
+      let refused: string | null;
+      try { refused = hooks.repository()?.id !== repositoryId ? 'The project changed. Your summary was not saved.' : await hooks.saveSummary!(scene.path, text); }
+      catch (error) { refused = error instanceof Error ? error.message : String(error); }
+      save.disabled = false;
+      // Keep the writer's words in the box until they are safely on disk.
+      if (refused) { problem.textContent = refused; problem.hidden = false; return; }
+      if (text) summaries.set(scene.path, text); else summaries.delete(scene.path);
+      for (const card of element.querySelectorAll<HTMLElement>('.scene-excerpt')) if (card.dataset.path === scene.path) paintExcerpt(card, excerpts.get(scene.path) ?? '');
+      cancel(); hooks.report(text ? `Summary of “${scene.title}” saved.` : `Summary of “${scene.title}” removed. The card shows its opening lines again.`);
+    })(); });
+    input.addEventListener('keydown', event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); body.requestSubmit(); } });
+    body.append(button('Cancel', cancel)); node.append(body); display(node, cancel); input.focus();
   }
   function libraryEntries(): LibraryEntry[] {
     return state?.library?.map(entry => ({...entry})) ?? [
@@ -860,7 +901,9 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
       open.dataset.path = scene.path; open.title = scene.path;
       open.addEventListener('keydown', event => moveByKey(event, {kind: 'scene', id: scene.id})); open.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
       // The whole sheet can be picked up, its edges included.
-      pointerMoves.bind(line, {kind: 'scene', id: scene.id}); line.addEventListener('click', event => { if (event.target === line) hooks.open(scene.path); });
+      pointerMoves.bind(line, {kind: 'scene', id: scene.id}); // Pressing a button on the card and sliding off it changes nothing, as everywhere else.
+      let pressed: EventTarget | null = line; line.addEventListener('pointerdown', event => { pressed = event.target; });
+      line.addEventListener('click', event => { const control = pressed instanceof Element && pressed.closest('.row-menu, .card-summary-edit'); pressed = line; if (event.target === line && !control) hooks.open(scene.path); });
       pointerMoves.bind(open, {kind: 'scene', id: scene.id});
       if (scene.path === current) open.setAttribute('aria-current', 'true');
       open.addEventListener('dragstart', event => { if (!event.dataTransfer) return; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData(SCENE_DRAG_TYPE, JSON.stringify({repositoryId: hooks.repository()!.id, sceneId: scene.id})); row.classList.add('dragging'); });
@@ -870,6 +913,7 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
       const later = button('Move later', () => state?.library ? reorderLibraryItem(scene.id, 1) : reorder(scene, 1)); later.disabled = state!.library ? siblingIndex === siblings.length - 1 : index === state!.scenes.length - 1;
       line.prepend(open, rowMenu(`Actions for ${scene.title || basename(scene.path)}`, [
         button('Rename…', () => renameLibraryItem(scene.id, 'scene')), button('Move to…', () => state?.library ? moveSheets([scene.id], scene.groupId) : moveScene(scene)),
+        ...(hooks.saveSummary ? [button('Summary…', () => editSummary(scene))] : []),
         button('Add scene above', () => newSheet({sceneId:scene.id,after:false})),
         button('Add scene below', () => newSheet({sceneId:scene.id,after:true})),
         earlier, later,
@@ -884,8 +928,9 @@ export function createDraftingPanel(core: LocalCore, hooks: DraftingHooks) {
       excerpt.id = `sheet-preview-${index}`; open.setAttribute('aria-describedby', excerpt.id);
       pointerMoves.bind(excerpt, {kind: 'scene', id: scene.id});
       excerpt.addEventListener('click', () => hooks.open(scene.path));
-      if (excerpts.has(scene.path)) paintExcerpt(excerpt, excerpts.get(scene.path)!); else excerpt.classList.add('is-pending');
       line.append(excerpt);
+      if (hooks.saveSummary) { const edit = button('Write summary', () => editSummary(scene), 'card-summary-edit'); edit.dataset.title = scene.title || 'Untitled scene'; edit.setAttribute('aria-label', `Write summary for ${edit.dataset.title}`); line.append(edit); }
+      if (excerpts.has(scene.path)) paintExcerpt(excerpt, excerpts.get(scene.path)!); else excerpt.classList.add('is-pending');
       row.append(line); sceneDropTarget(row, line, scene, entries);
       return row;
     };

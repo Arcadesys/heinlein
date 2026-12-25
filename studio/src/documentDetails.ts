@@ -1,4 +1,4 @@
-import {EditorState, StateEffect, StateField, Transaction} from '@codemirror/state';
+import {Annotation, EditorState, StateEffect, StateField, Transaction} from '@codemirror/state';
 import {Decoration, EditorView} from '@codemirror/view';
 import {isMap, parseDocument} from 'yaml';
 
@@ -26,8 +26,8 @@ function readDetails(match: RegExpExecArray): Details {
     return {end: 0, entries: [] as [string, unknown][], problem: 'These document details could not be read safely. Review them in the source below.'};
   }
 }
-const labels: Record<string, string> = {title: 'Title', slug: 'Short identifier', type: 'Document type', status: 'Status', canonical: 'Part of canon', universe: 'Story universe', words: 'Recorded word count', series: 'Series', part: 'Part number', venue: 'Publication venue', date: 'Date', supersedes: 'Replaces', duplicate_of: 'Duplicate of', tags: 'Tags'};
-const help: Record<string, string> = {slug: 'The identifier stored in this file.', canonical: 'Whether this document is marked as part of the story canon.', words: 'Stored in the file; this is not a live word count.', supersedes: 'Earlier documents this one replaces.', duplicate_of: 'The original document, if this is a duplicate.'};
+const labels: Record<string, string> = {title: 'Title', slug: 'Short identifier', type: 'Document type', status: 'Status', canonical: 'Part of canon', synopsis: 'Summary', universe: 'Story universe', words: 'Recorded word count', series: 'Series', part: 'Part number', venue: 'Publication venue', date: 'Date', supersedes: 'Replaces', duplicate_of: 'Duplicate of', tags: 'Tags'};
+const help: Record<string, string> = {synopsis: 'Your own summary, shown on this scene’s card. Never printed.', slug: 'The identifier stored in this file.', canonical: 'Whether this document is marked as part of the story canon.', words: 'Stored in the file; this is not a live word count.', supersedes: 'Earlier documents this one replaces.', duplicate_of: 'The original document, if this is a duplicate.'};
 export function detailValue(value: unknown, depth = 0): string {
   if (depth > 4) return 'Structured details · View in source';
   if (value == null || value === '') return 'Not set';
@@ -36,6 +36,8 @@ export function detailValue(value: unknown, depth = 0): string {
   if (typeof value === 'object') return 'Structured details · View in source';
   return String(value);
 }
+/** A change made for the writer, such as a card's summary: the details stay folded, so the page does not move. */
+export const quietDetails = Annotation.define<boolean>();
 const reveal = StateEffect.define<boolean>();
 const folded = StateField.define<{hidden: boolean; end: number}>({
   create: state => ({hidden: true, end: inspectDetails(state.doc.toString()).end}),
@@ -43,7 +45,7 @@ const folded = StateField.define<{hidden: boolean; end: number}>({
     let hidden = before.hidden;
     for (const effect of tr.effects) if (effect.is(reveal)) hidden = !effect.value;
     const end = tr.docChanged ? inspectDetails(tr.newDoc.toString()).end : before.end;
-    if (tr.docChanged) tr.changes.iterChangedRanges((from) => {if (from < before.end) hidden = false;});
+    if (tr.docChanged && !tr.annotation(quietDetails)) tr.changes.iterChangedRanges((from) => {if (from < before.end) hidden = false;});
     if (tr.selection && tr.newSelection.ranges.some(range => range.from < end)) hidden = false;
     return {hidden, end};
   },
