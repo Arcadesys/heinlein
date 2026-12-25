@@ -1,5 +1,5 @@
-/* The four places, first in the bar, so they stay put when Plan opens over the page. */
-.places { display:flex; align-items:stretch; gap:4px; flex:none; }
+/* Home and the four places, first in the bar, so they stay put when Plan opens over the page. */
+.places { display:flex; flex-wrap:wrap; align-items:stretch; gap:4px; flex:none; max-inline-size:100%; }
 .places[hidden], .place[hidden], .place-count[hidden] { display:none; }
 .studio .places > .place { display:inline-flex; align-items:center; gap:.5rem; min-block-size:48px; margin:0; padding:4px .9rem; border:0; border-radius:var(--control-radius,8px); background:transparent; box-shadow:none; color:var(--fg); font-family:inherit; font-size:1.125rem; font-weight:600; line-height:1.2; white-space:nowrap; }
 .studio .places > .place:hover { background:var(--control-bg-hover); }

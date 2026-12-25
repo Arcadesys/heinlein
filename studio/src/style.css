@@ -6,8 +6,8 @@
   --border: #3d2a1e; --border-strong: #a8641f; --chrome-bg: #0e0e1c;
   --accent: #ff3cac; --accent-glow: rgba(255, 60, 172, 0.22); --selection: rgba(255, 60, 172, 0.35);
   --gradient: var(--accent); --on-accent: #000000; --warn: #ffaa00; --danger: #ff9b8a;
-  --measure: 68ch; --leading-body: 1.75; --type-body: 1.1875rem;
-  --ui-fallback: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --measure: 42.9rem; --leading-body: 1.75; --type-body: 1.1875rem;
+  --ui-fallback: 'Atkinson Hyperlegible Next', 'Inter', ui-sans-serif, system-ui, sans-serif;
   --mono-fallback: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --text-fallback: 'Lora', Georgia, serif;
   --font-mono: var(--mono-fallback); --font-text: var(--text-fallback);
@@ -1397,12 +1397,12 @@ body.questions-integrated .selection-ask-action, body.questions-integrated .sele
 .cm-redpen-bars { position: absolute; top: 0; left: -1.25rem; width: 5px; pointer-events: none; }
 .cm-redpen-bars > span { position: absolute; left: 0; width: 5px; background: var(--redpen); border-radius: 1px; }
 .writing-controls-hidden .cm-redpen-bars { visibility: hidden; }
-.cm-redpen-chip { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 1.55em; height: 1.55em; margin: 0 .15em; vertical-align: .12em; border: 2px solid var(--redpen); border-radius: 50%; color: var(--redpen); font: 700 .72em/1 var(--font-ui, Inter, system-ui, sans-serif); cursor: pointer; }
+.cm-redpen-chip { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 1.55em; height: 1.55em; margin: 0 .15em; vertical-align: .12em; border: 2px solid var(--redpen); border-radius: 50%; color: var(--redpen); font: 700 .72em/1 var(--font-ui,var(--ui-fallback)); cursor: pointer; }
 .cm-redpen-chip-x { width: auto; margin-left: .5em; padding: 0 .35em; border-radius: 3px; white-space: nowrap; }
 .cm-redpen-note-x .cm-redpen-number { width: auto; min-width: 1.6rem; padding: 0 .3rem; border-radius: 3px; white-space: nowrap; }
 /* The same tags in Reading. Pressing one shows the note's words over the page. */
 .md-redpen-tag-wrap { position: relative; display: inline-block; user-select: none; text-indent: 0; }
-.markdown-reader .md-redpen-tag { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 1.55em; min-height: 1.55em; height: 1.55em; margin: 0 .15em; padding: 0 .2em; vertical-align: .12em; border: 2px solid var(--redpen); border-radius: 1em; background: transparent; box-shadow: none; color: var(--redpen); font: 700 .72em/1 var(--font-ui, Inter, system-ui, sans-serif); white-space: nowrap; }
+.markdown-reader .md-redpen-tag { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 1.55em; min-height: 1.55em; height: 1.55em; margin: 0 .15em; padding: 0 .2em; vertical-align: .12em; border: 2px solid var(--redpen); border-radius: 1em; background: transparent; box-shadow: none; color: var(--redpen); font: 700 .72em/1 var(--font-ui,var(--ui-fallback)); white-space: nowrap; }
 .markdown-reader .md-redpen-tag-x { margin-left: .5em; padding: 0 .35em; border-radius: 3px; }
 .markdown-reader .md-redpen-tag:is(:hover, [aria-expanded="true"]) { background: var(--redpen); color: var(--bg); }
 .markdown-reader .md-redpen-tag:focus-visible { outline: 3px solid var(--fg); outline-offset: 2px; }
@@ -1412,16 +1412,16 @@ body.questions-integrated .selection-ask-action, body.questions-integrated .sele
 .cm-redpen-chip:hover { background: var(--redpen); color: var(--bg); }
 .cm-redpen-margin { position: absolute; top: 0; z-index: 2; border-left: 2px dashed color-mix(in srgb, var(--redpen) 55%, transparent); padding-left: .9rem; min-height: 100%; box-sizing: border-box; }
 .cm-redpen-margin[hidden] { display: none; }
-.cm-redpen-note { position: absolute; left: .9rem; right: 0; display: flex; gap: .5rem; align-items: flex-start; padding: .15rem .3rem; border: 2px solid transparent; border-radius: 4px; background: none; color: var(--redpen); font: 600 1.0625rem/1.4 var(--font-ui, Inter, system-ui, sans-serif); text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; }
+.cm-redpen-note { position: absolute; left: .9rem; right: 0; display: flex; gap: .5rem; align-items: flex-start; padding: .15rem .3rem; border: 2px solid transparent; border-radius: 4px; background: none; color: var(--redpen); font: 600 1.0625rem/1.4 var(--font-ui,var(--ui-fallback)); text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; }
 .cm-redpen-note:hover, .cm-redpen-note:focus-visible { border-color: var(--redpen); outline: none; }
-.cm-redpen-number { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 1.6rem; height: 1.6rem; border: 2px solid var(--redpen); border-radius: 50%; font: 700 .85rem/1 var(--font-ui, Inter, system-ui, sans-serif); }
+.cm-redpen-number { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 1.6rem; height: 1.6rem; border: 2px solid var(--redpen); border-radius: 50%; font: 700 .85rem/1 var(--font-ui,var(--ui-fallback)); }
 .cm-redpen-margin.collapsed { width: 2.6rem; padding-left: .5rem; }
 .cm-redpen-margin.collapsed .cm-redpen-note { left: .35rem; right: auto; padding: .15rem; }
 .cm-redpen-head { position: absolute; top: 0; left: .9rem; right: 0; display: flex; flex-wrap: wrap; gap: .35rem; }
 .cm-redpen-margin.collapsed .cm-redpen-head { left: .35rem; right: auto; }
-.cm-redpen-step { min-height: 2.25rem; padding: .25rem .6rem; border: 2px solid var(--redpen); border-radius: 4px; background: var(--bg); color: var(--redpen); font: 700 1rem/1 var(--font-ui, Inter, system-ui, sans-serif); cursor: pointer; white-space: nowrap; }
+.cm-redpen-step { min-height: 2.25rem; padding: .25rem .6rem; border: 2px solid var(--redpen); border-radius: 4px; background: var(--bg); color: var(--redpen); font: 700 1rem/1 var(--font-ui,var(--ui-fallback)); cursor: pointer; white-space: nowrap; }
 .cm-redpen-step:hover, .cm-redpen-step:focus-visible { background: var(--redpen); color: var(--bg); outline: none; }
-.cm-redpen-toggle { min-height: 2.25rem; padding: .25rem .7rem; border: 2px solid var(--redpen); border-radius: 4px; background: var(--bg); color: var(--redpen); font: 700 1rem/1 var(--font-ui, Inter, system-ui, sans-serif); cursor: pointer; white-space: nowrap; }
+.cm-redpen-toggle { min-height: 2.25rem; padding: .25rem .7rem; border: 2px solid var(--redpen); border-radius: 4px; background: var(--bg); color: var(--redpen); font: 700 1rem/1 var(--font-ui,var(--ui-fallback)); cursor: pointer; white-space: nowrap; }
 .cm-redpen-margin.collapsed .cm-redpen-toggle { min-width: 2.25rem; display: inline-flex; align-items: center; justify-content: center; }
 .cm-redpen-toggle[aria-disabled="true"] { border-style: dashed; cursor: not-allowed; }
 .cm-redpen-toggle:hover, .cm-redpen-toggle:focus-visible { background: var(--redpen); color: var(--bg); outline: none; }
@@ -1614,8 +1614,8 @@ button[aria-pressed="true"] { border-color: var(--accent); color: var(--fg); box
 .more-group-main > button[hidden] { display:none; }
 .nav-top { display:flex; flex-direction:column; gap:.35rem; margin-block-end:.5rem; }
 .nav-top:empty { display:none; }
-.nav-top > button.pill-key { font-family:var(--font-ui, Inter, system-ui, sans-serif) !important; }
-.nav-top > button, .nav-top > button.pill-key { font:600 1rem/1.3 var(--font-ui, Inter, system-ui, sans-serif); letter-spacing:0; inline-size:100%; max-inline-size:none; min-block-size:48px; justify-content:flex-start; text-align:start; font-size:1rem; }
+.nav-top > button.pill-key { font-family:var(--font-ui,var(--ui-fallback)) !important; }
+.nav-top > button, .nav-top > button.pill-key { font:600 1rem/1.3 var(--font-ui,var(--ui-fallback)); letter-spacing:0; inline-size:100%; max-inline-size:none; min-block-size:48px; justify-content:flex-start; text-align:start; font-size:1rem; }
 .nav-top > .project-switcher::before { content:'Project: '; white-space:pre; font-weight:400; }
 .parked-controls { display:none !important; }
 .more-group-main > .pill-goal .pill-bar { display:none; }

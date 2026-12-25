@@ -420,7 +420,8 @@ position, width and line wrapping. Reduced motion uses an immediate transition.
   contrast), four accents, interface/text/monospace fonts with one-click presets
   (including Courier New), text size, line width, line spacing, fading chrome, and
   dimming all but the current paragraph. Changes apply instantly and are saved on
-  this device. Lora, Inter, JetBrains Mono, Atkinson Hyperlegible and OpenDyslexic
+  this device. Lora, Inter, JetBrains Mono, Atkinson Hyperlegible (and its newer Next cut, which
+  menus and buttons use unless you choose another) and OpenDyslexic
   ship with Studio, so they work offline.
 - **Cmd/Ctrl+/** or **?** shows every shortcut.
 

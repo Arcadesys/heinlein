@@ -268,7 +268,7 @@ test.describe('core regression',{tag:'@regression'},()=>{
   await openProject(page);await openScene(page,'Arrival');
   await page.getByRole('button',{name:'Close navigation'}).click();
   const shown=()=>page.locator('.studio button:visible').allTextContents();
-  await expect.poll(async()=>(await page.locator('.status-pill button:visible').allTextContents()).map(name=>name.trim())).toEqual(['Plan','Write','Edit','Navigation','Reading','Heinlein',expect.stringMatching(/^Find or do/)]);
+  await expect.poll(async()=>(await page.locator('.status-pill button:visible').allTextContents()).map(name=>name.trim())).toEqual(['Home','Plan','Write','Edit','Navigation','Reading','Heinlein',expect.stringMatching(/^Find or do/)]);
   // The strip names the open scene, so the bar does not say it twice.
   await expect(page.locator('.pill-title')).toBeHidden();await expect(page.locator('.spine [aria-current]')).toHaveText('Arrival');await expect(page.locator('.document-tabs')).toBeHidden();
   const line=()=>page.locator('.cm-line').first().evaluate(el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height];});

@@ -28,7 +28,7 @@ describe('appearance preferences', () => {
     const node = document.createElement('div');
     applyAppearance({...DEFAULT_APPEARANCE, theme: 'midnight', width: 'narrow', leading: 'double', focus: true, fade: false}, node);
     expect(node.style.getPropertyValue('--bg')).toBe('#000000');
-    expect(node.style.getPropertyValue('--measure')).toBe('52ch');
+    expect(node.style.getPropertyValue('--measure')).toBe('32.8rem');
     expect(node.style.getPropertyValue('--leading-body')).toBe('2');
     expect(node.dataset.theme).toBe('midnight');
     expect(node.hasAttribute('data-focus-mode')).toBe(true);

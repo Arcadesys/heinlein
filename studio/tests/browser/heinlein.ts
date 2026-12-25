@@ -35,3 +35,7 @@ export async function openMore(page:Page){
 export async function unfoldMore(page:Page){
  const all=page.getByRole('button',{name:'Show all commands',exact:true});if(await all.isVisible())await all.click();
 }
+/** A launch with a project to return to lands on Home. This goes on to the page, as a writer would. */
+export async function keepWriting(page:Page){
+ const go=page.locator('.home .home-write');await expect(go).toBeFocused();await page.keyboard.press('Enter');await expect(page.locator('.home')).toHaveCount(0);
+}

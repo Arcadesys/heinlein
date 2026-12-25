@@ -1,5 +1,6 @@
 import {test, expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import {keepWriting} from './heinlein';
 test('@smoke restart resumes unfinished review jobs without replaying completed work or disturbing writing', async ({page}, info) => {
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await page.goto('/tests/browser/review-recovery.html');
@@ -14,7 +15,7 @@ test('@smoke restart resumes unfinished review jobs without replaying completed 
   await expect(activity.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1');
   expect(await page.evaluate(() => (window as any).recoveryFixture.state().attempts)).toBe(2);
   await page.evaluate(async () => {await document.fonts.ready;});
-  await writer.focus();
+  await keepWriting(page); await writer.focus();
   const geometry = () => writer.evaluate(n => ({text: n.textContent, width: n.getBoundingClientRect().width, height: n.getBoundingClientRect().height}));
   const before = await geometry();
   await page.evaluate(() => (window as any).recoveryFixture.finish());

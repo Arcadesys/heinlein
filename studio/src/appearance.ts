@@ -13,7 +13,8 @@ export const ACCENTS = [
   { id: 'gold', name: 'Gold', dark: '#ffaa00', light: '#cc8800' },
   { id: 'magenta', name: 'Magenta', dark: '#ff6b9d', light: '#c44f7a' },
 ] as const;
-export const WIDTHS = [{ id: 'narrow', label: 'Narrow', value: '52ch' }, { id: 'medium', label: 'Medium', value: '68ch' }, { id: 'wide', label: 'Wide', value: '84ch' }] as const;
+/** In rem, about 52, 68 and 84 letters. Letter units would let the menu font decide where the manuscript's lines break. */
+export const WIDTHS = [{ id: 'narrow', label: 'Narrow', value: '32.8rem' }, { id: 'medium', label: 'Medium', value: '42.9rem' }, { id: 'wide', label: 'Wide', value: '53rem' }] as const;
 export const LEADINGS = [{ id: 'snug', label: 'Snug', value: 1.5 }, { id: 'airy', label: 'Airy', value: 1.75 }, { id: 'double', label: 'Double', value: 2 }] as const;
 
 export type ThemeId = typeof THEMES[number]['id'];

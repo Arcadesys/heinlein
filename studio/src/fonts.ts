@@ -7,14 +7,14 @@ export const FONT_ROLES = [
   { key: 'mono', label: 'Monospace font', hint: 'File paths, frontmatter, and code.', property: '--font-mono', fallback: 'var(--mono-fallback)' },
 ] as const;
 export type FontRole = typeof FONT_ROLES[number]['key'];
-// One-click choices. Lora, Inter, JetBrains Mono, Atkinson Hyperlegible and OpenDyslexic ship
+// One-click choices. Lora, Inter, Atkinson Hyperlegible Next, JetBrains Mono, Atkinson Hyperlegible and OpenDyslexic ship
 // with Studio; Courier New and Georgia come from the operating system.
 export const FONT_PRESETS: Record<FontRole, readonly string[]> = {
-  ui: ['Inter', 'Atkinson Hyperlegible', 'JetBrains Mono', 'OpenDyslexic'],
+  ui: ['Atkinson Hyperlegible Next', 'Inter', 'Atkinson Hyperlegible', 'JetBrains Mono', 'OpenDyslexic'],
   text: ['Lora', 'Atkinson Hyperlegible', 'Inter', 'JetBrains Mono', 'OpenDyslexic', 'Courier New', 'Georgia'],
   mono: ['JetBrains Mono', 'Courier New'],
 };
-export const BUNDLED_FONTS: readonly string[] = ['Lora', 'Inter', 'JetBrains Mono', 'Atkinson Hyperlegible', 'OpenDyslexic'];
+export const BUNDLED_FONTS: readonly string[] = ['Atkinson Hyperlegible Next', 'Lora', 'Inter', 'JetBrains Mono', 'Atkinson Hyperlegible', 'OpenDyslexic'];
 export type FontChoices = Partial<Record<FontRole, string>>;
 
 const STORAGE_KEY = 'heinlein-studio-fonts-v1';

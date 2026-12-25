@@ -1,8 +1,9 @@
 import {test,expect} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import {keepWriting} from './heinlein';
 test('@smoke failed output can be retried explicitly and changed writing starts a fresh capture',async({page},info)=>{
  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
- await page.goto('/tests/browser/review-retry.html');
+ await page.goto('/tests/browser/review-retry.html');await keepWriting(page);
  const writer=page.locator('.active-document-pane .cm-content');await expect(writer).toBeVisible();await page.evaluate(async()=>{await document.fonts.ready;});
  const shape=()=>writer.evaluate(n=>({text:n.textContent,width:n.getBoundingClientRect().width,height:n.getBoundingClientRect().height}));const before=await shape();
  await page.locator('.heinlein-launch:visible').first().click();await page.locator('.heinlein-door [data-choice="review"]').click();
@@ -27,7 +28,7 @@ test('@smoke failed output can be retried explicitly and changed writing starts 
 });
 
 for(const action of ['repair','discard']) test(`source mismatch offers accessible ${action}`,async({page},info)=>{
- await page.goto('/tests/browser/review-retry.html');
+ await page.goto('/tests/browser/review-retry.html');await keepWriting(page);
  await page.locator('.heinlein-launch:visible').first().click();await page.locator('.heinlein-door [data-choice="review"]').click();
  const panel=page.getByRole('region',{name:'Heinlein Review',exact:true});
  await panel.getByRole('button',{name:'Reopen saved review saved-failed'}).click();

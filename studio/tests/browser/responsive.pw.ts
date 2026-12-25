@@ -82,10 +82,11 @@ test.describe('responsive writing',{tag:'@regression'},()=>{
   },selector);
   // The editor draws the lines at the new place a moment after the scroll; until then the first one found is far below the window.
   await expect.poll(async()=>(await first('.cm-line'))?.y).toBeLessThan(400);
-  const writing=(await first('.cm-line'))!;
+  // Drawing them can correct the guessed heights above, so the place to come back to is read now.
+  const writing=(await first('.cm-line'))!,place=await pane.evaluate(node=>node.scrollTop);
   await page.mouse.move(400,400);await page.mouse.move(420,420);await page.getByRole('button',{name:'Reading',exact:true}).click();
   const reading=await page.locator('.markdown-reader-content > p',{hasText:`${writing.name}.`}).first().evaluate(node=>node.getBoundingClientRect().top);
   expect(Math.abs(reading-writing.y)).toBeLessThanOrEqual(2);
-  await page.getByRole('button',{name:'Source',exact:true}).click();expect(await pane.evaluate(node=>node.scrollTop)).toBe(1500);
+  await page.getByRole('button',{name:'Source',exact:true}).click();expect(await pane.evaluate(node=>node.scrollTop)).toBe(place);
  });
 });

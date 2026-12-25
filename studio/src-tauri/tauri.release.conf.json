@@ -14,6 +14,7 @@
     },
     "resources": {
       "../../heinlein/": "publishing/heinlein/",
+      "../node_modules/@fontsource/atkinson-hyperlegible-next/LICENSE": "licenses/fonts/Atkinson-Hyperlegible-Next-LICENSE.txt",
       "../node_modules/@fontsource/atkinson-hyperlegible/LICENSE": "licenses/fonts/Atkinson-Hyperlegible-LICENSE.txt",
       "../node_modules/@fontsource/inter/LICENSE": "licenses/fonts/Inter-LICENSE.txt",
       "../node_modules/@fontsource/jetbrains-mono/LICENSE": "licenses/fonts/JetBrains-Mono-LICENSE.txt",
