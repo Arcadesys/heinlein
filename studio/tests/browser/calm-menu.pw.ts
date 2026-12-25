@@ -36,10 +36,10 @@ test.describe('calm menu',{tag:'@regression'},()=>{
   await page.mouse.click(3,890);await expect(menu).toHaveCount(0);await expect(more).toBeFocused();
  });
 
- test('the bar keeps one line and every name in a narrow window',async({page})=>{
+ test('the bar keeps every name in a narrow window, in no more than two lines',async({page})=>{
   await page.setViewportSize({width:1440,height:900});await open(page);await page.setViewportSize({width:640,height:800});
   const buttons=page.locator('.status-pill button:visible');
-  await expect(buttons).toHaveText(['Navigation','Reading','Heinlein','More']);
-  expect(new Set(await buttons.evaluateAll(nodes=>nodes.map(node=>Math.round(node.getBoundingClientRect().y)))).size).toBe(1);
+  await expect(buttons).toHaveText(['Plan','Write','Edit','Navigation','Reading','Heinlein','More']);
+  expect(new Set(await buttons.evaluateAll(nodes=>nodes.map(node=>Math.round(node.getBoundingClientRect().y)))).size).toBeLessThanOrEqual(2);
  });
 });

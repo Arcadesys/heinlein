@@ -46,12 +46,22 @@ unchanged until the author adjusts it. Sound choices and volume are remembered.
 
 ## One bar, one menu
 
-The bar holds what every page needs and nothing else: **Navigation**, the scene's
-name and save state, **Reading**, **Heinlein** and **More**.
+The bar holds what every page needs and nothing else: the places, **Navigation**,
+the save state, **Reading**, **Heinlein** and **More**.
 
+- **Places** come first: **Plan** shows every scene as a card, **Write** is the page,
+  **Edit** opens the changes waiting for you and says how many there are, and
+  **Publish** makes the finished book. The place you are in is a filled tab.
+- **The strip** along the bottom is the open book in reading order. The open chapter
+  shows its scenes and the open scene is underlined. Click a scene or chapter to open
+  it. Drag one to move it, or press **Alt+Left** and **Alt+Right**. In a narrow window
+  or with large text, the strip shows only the open scene, its number, and a button
+  for the scene before and after.
+- **Navigation** starts closed, because the strip and Plan hold the scenes. It still has
+  files, threads and projects, and it stays open once you open it.
 - **While you type**, the bar and the scene list disappear and only your words are
   left. Move the pointer, press **Escape** or **Tab**, or use a command shortcut to
-  bring them back. The bar keeps its space, so the text never moves or rewraps. A
+  bring them back. The bar and the strip keep their space, so the text never moves or rewraps. A
   save problem still shows. To keep the bar in view, turn off **Appearance → Editor
   → Hide everything but the words while typing**.
 - **More** sorts every other command by what it acts on: **This scene**, **This
@@ -59,7 +69,7 @@ name and save state, **Reading**, **Heinlein** and **More**.
   common commands are one step further, under **Show all commands**. Press **Escape**
   or click beside the menu to close it.
 - **Tabs** appear once a second document is open.
-- **Changes to decide** joins the bar while something is waiting for you. Past
+- **Edit** counts the changes to decide. Past
   decisions are always under **More → Show all commands**.
 
 ## Markdown Reading

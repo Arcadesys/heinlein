@@ -6,7 +6,7 @@ export function createWritingChrome(root:HTMLElement,hooks:{focusWriting():void;
   const goal=document.createElement('p');goal.className='focus-word-goal';goal.hidden=true;goal.setAttribute('aria-live','off');element.append(showButton,goal);
   let hidden=false,goalEnabled=false,dead=false;
   const previous=new Map<HTMLElement,{inert:boolean;aria:string|null}>();
-  const targets=()=>[...root.querySelectorAll<HTMLElement>('.status-pill,.notice-slot,.typing-chrome,.document-tabs,.document-command-bar,.split-reading-offer,.reference-pane,.standalone-page > h2,.standalone-page > p,.standalone-toolbar,.selection-ask-action,.selection-ask-extras,.cm-gutters')];
+  const targets=()=>[...root.querySelectorAll<HTMLElement>('.status-pill,.spine,.notice-slot,.typing-chrome,.document-tabs,.document-command-bar,.split-reading-offer,.reference-pane,.standalone-page > h2,.standalone-page > p,.standalone-toolbar,.selection-ask-action,.selection-ask-extras,.cm-gutters')];
   function apply(){
     root.classList.toggle('writing-controls-hidden',hidden);hideButton.setAttribute('aria-expanded',String(!hidden));showButton.hidden=!hidden;goal.hidden=!hidden||!goalEnabled;
     if(hidden){for(const node of targets()){if(!previous.has(node))previous.set(node,{inert:node.inert,aria:node.getAttribute('aria-hidden')});node.inert=true;node.setAttribute('aria-hidden','true');}}

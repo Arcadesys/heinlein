@@ -264,12 +264,13 @@ test.describe('core regression',{tag:'@regression'},()=>{
   // And it never lies over them.
   expect(await page.evaluate(()=>document.querySelector('.navigator')!.getBoundingClientRect().right<=document.querySelector('.cm-content')!.getBoundingClientRect().left)).toBe(true);
  });
- test('calm layout: four buttons at rest, only words while typing, one sorted menu, and tabs only for a second document',async({page})=>{
+ test('calm layout: the places and one short bar at rest, only words while typing, one sorted menu, and tabs only for a second document',async({page})=>{
   await openProject(page);await openScene(page,'Arrival');
   await page.getByRole('button',{name:'Close navigation'}).click();
   const shown=()=>page.locator('.studio button:visible').allTextContents();
-  await expect.poll(shown).toEqual(['Navigation','Reading','Heinlein','More']);
-  await expect(page.locator('.pill-title')).toHaveText('Arrival');await expect(page.locator('.document-tabs')).toBeHidden();
+  await expect.poll(()=>page.locator('.status-pill button:visible').allTextContents()).toEqual(['Plan','Write','Edit','Navigation','Reading','Heinlein','More']);
+  // The strip names the open scene, so the bar does not say it twice.
+  await expect(page.locator('.pill-title')).toBeHidden();await expect(page.locator('.spine [aria-current]')).toHaveText('Arrival');await expect(page.locator('.document-tabs')).toBeHidden();
   const line=()=>page.locator('.cm-line').first().evaluate(el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height];});
   await editor(page).focus();await page.keyboard.press('ControlOrMeta+End');const before=await line();
   await page.keyboard.type('More words');

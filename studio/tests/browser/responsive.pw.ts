@@ -80,7 +80,8 @@ test.describe('responsive writing',{tag:'@regression'},()=>{
    for(const node of document.querySelectorAll(selector)){const box=node.getBoundingClientRect();if(box.height&&box.top>=top&&node.textContent!.trim())return{name:/Paragraph \d+/.exec(node.textContent!)![0],y:Math.round(box.top)};}
    return null;
   },selector);
-  await expect.poll(async()=>(await first('.cm-line'))?.name).not.toBe('Paragraph 1');
+  // The editor draws the lines at the new place a moment after the scroll; until then the first one found is far below the window.
+  await expect.poll(async()=>(await first('.cm-line'))?.y).toBeLessThan(400);
   const writing=(await first('.cm-line'))!;
   await page.mouse.move(400,400);await page.mouse.move(420,420);await page.getByRole('button',{name:'Reading',exact:true}).click();
   const reading=await page.locator('.markdown-reader-content > p',{hasText:`${writing.name}.`}).first().evaluate(node=>node.getBoundingClientRect().top);

@@ -1,5 +1,4 @@
 import './corkboard.css';
-import {withIcon} from './icons';
 
 interface CorkboardHooks {
   root: HTMLElement;
@@ -7,6 +6,8 @@ interface CorkboardHooks {
   panel: HTMLElement;
   /** Where the list lives when the board is closed. */
   home: HTMLElement;
+  /** The tabs above the page and the strip below it. The board borrows both, so Plan looks like a place and not a pop-up. */
+  chrome: {places: HTMLElement; spine: HTMLElement; restore(): void; changed(): void};
   project(): string;
   /** Where the keyboard goes when the board closes without opening a scene. */
   returnFocus(): HTMLElement | null;
@@ -17,29 +18,29 @@ export function createCorkboard(hooks: CorkboardHooks) {
   const element = document.createElement('dialog'); element.className = 'corkboard'; element.setAttribute('aria-labelledby', 'corkboard-title');
   const head = document.createElement('header'); head.className = 'corkboard-head';
   const title = document.createElement('h2'); title.id = 'corkboard-title';
-  const back = document.createElement('button'); back.type = 'button'; back.className = 'corkboard-close'; back.textContent = 'Back to writing'; withIcon(back, 'back');
   // The usual status line is under the board, so results of a move are shown here too.
   const notice = document.createElement('p'); notice.className = 'corkboard-notice'; notice.setAttribute('role', 'status');
   const body = document.createElement('div'); body.className = 'corkboard-body';
-  head.append(title, back, notice); element.append(head, body);
+  head.append(title, notice); element.append(head, body);
   const HINT = 'Click a card to open it. Drag a card to move it, or use its ⋯ menu.';
   let opener: HTMLElement | null = null;
 
   function open() {
     if (element.open) return;
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    title.textContent = `Corkboard: ${hooks.project()}`; report(HINT);
-    body.append(hooks.panel); hooks.root.append(element);
+    title.textContent = `Plan: ${hooks.project()}`; report(HINT);
+    body.append(hooks.panel); head.prepend(hooks.chrome.places); element.append(hooks.chrome.spine); hooks.root.append(element);
     if (element.showModal) element.showModal(); else element.setAttribute('open', '');
+    hooks.chrome.changed();
     const card = body.querySelector<HTMLElement>('.scene-open[aria-current]') ?? body.querySelector<HTMLElement>('.scene-open');
-    if (card) { card.focus({preventScroll: true}); card.closest('.tree-scene')?.scrollIntoView?.({block: 'center'}); } else back.focus();
+    if (card) { card.focus({preventScroll: true}); card.closest('.tree-scene')?.scrollIntoView?.({block: 'center'}); } else hooks.chrome.places.querySelector<HTMLElement>('button')?.focus();
   }
   function close(restore = true) {
     if (!element.open) return;
     // Put the list back first: removing it from a closed dialog would drop its place.
-    hooks.home.replaceChildren(hooks.panel);
+    hooks.home.replaceChildren(hooks.panel); hooks.chrome.restore();
     if (element.close) element.close(); else element.removeAttribute('open');
-    element.remove();
+    element.remove(); hooks.chrome.changed();
     if (restore) (opener?.isConnected && !opener.closest('[inert]') && opener !== document.body ? opener : hooks.returnFocus())?.focus({preventScroll: true});
     opener = null;
   }
@@ -64,7 +65,6 @@ export function createCorkboard(hooks: CorkboardHooks) {
     event.preventDefault(); if (!next) return;
     next.focus({preventScroll: true}); next.closest('.tree-scene')?.scrollIntoView?.({block: 'nearest'});
   }
-  back.addEventListener('click', () => close());
   body.addEventListener('keydown', walk);
   element.addEventListener('keydown', event => {
     if ((event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') { event.preventDefault(); if (!event.repeat) close(); }

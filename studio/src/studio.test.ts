@@ -198,7 +198,7 @@ describe('manifest discovery warnings', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: '\\', ctrlKey: true }));
     expect(layout.classList.contains('navigation-open')).toBe(true);
     toggle.click();
-    expect(JSON.parse(store.get('heinlein-studio-navigation-v1')!)).toEqual({open: false});
+    expect(JSON.parse(store.get('heinlein-studio-navigation-v1')!)).toEqual({open: false, v: 2});
     mountStudio(document.body.firstElementChild as HTMLElement, bridge());
     expect([...document.querySelectorAll<HTMLButtonElement>('.navigation-toggle')].at(-1)!.getAttribute('aria-expanded')).toBe('false');
     vi.unstubAllGlobals();
