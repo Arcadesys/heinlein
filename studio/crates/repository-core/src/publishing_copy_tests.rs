@@ -40,7 +40,7 @@ fn publishing_copy_excludes_reference_sheets_without_changing_sources() {
 impl Fixture {
     fn new() -> Self {
         let temp = TempDir::new().unwrap();
-        let root = temp.path().canonicalize().unwrap();
+        let root = platform_fs::canonicalize(temp.path()).unwrap();
         let source = root.join("source");
         fs::create_dir_all(source.join("ms")).unwrap();
         let group = uuid::Uuid::new_v4().to_string();
@@ -169,6 +169,7 @@ fn title_and_author_cannot_introduce_assets_or_references() {
     assert_eq!(f.sources(), before);
     assert_eq!(fs::read_dir(&f.parent).unwrap().count(), 0);
 }
+#[cfg(unix)]
 #[test]
 fn empty_nonempty_file_and_symlink_destinations_are_never_replaced() {
     // NOREPLACE must reject even an empty directory on both macOS and Linux;
@@ -328,6 +329,7 @@ fn pending_recovery_and_dirty_confirmation_preserve_source_and_prior_copies() {
     assert_eq!(f.sources(), before);
     assert_eq!(fs::read_dir(&f.parent).unwrap().count(), 0);
 }
+#[cfg(unix)]
 #[test]
 fn unsafe_parent_and_scene_paths_and_source_destination_are_rejected() {
     let f = Fixture::new();

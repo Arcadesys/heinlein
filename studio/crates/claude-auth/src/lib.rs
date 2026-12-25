@@ -57,7 +57,7 @@ impl std::fmt::Display for ClaudeAuthError {
             Self::Rejected => "Anthropic did not accept this API key. Check it at console.anthropic.com and paste it again.",
             Self::Network => "Heinlein could not reach Anthropic. Check your internet connection and try again.",
             Self::Unavailable => "Anthropic could not check the key right now. Try again in a minute.",
-            Self::Storage => "Heinlein could not use the Mac's Keychain or its private settings for Claude. Nothing was changed.",
+            Self::Storage => if cfg!(windows) { "Heinlein could not use Windows Credential Manager or its private settings for Claude. Nothing was changed." } else { "Heinlein could not use the Mac's Keychain or its private settings for Claude. Nothing was changed." },
             Self::NotConfigured => "Claude is not set up yet. Add your Anthropic API key first.",
             Self::Model => "That Claude model is not available for this key. Choose another model.",
             Self::Busy => "The Claude connection is already being updated. Wait a moment and try again.",
@@ -326,13 +326,16 @@ impl ClaudeAuth {
         vault: Box<dyn Vault>,
         transport: Box<dyn Transport>,
     ) -> Result<Self> {
-        use std::os::unix::fs::PermissionsExt;
         if !dir.is_absolute() {
             return Err(ClaudeAuthError::Storage);
         }
         std::fs::create_dir_all(&dir).map_err(|_| ClaudeAuthError::Storage)?;
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))
-            .map_err(|_| ClaudeAuthError::Storage)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))
+                .map_err(|_| ClaudeAuthError::Storage)?;
+        }
         let state = Self::load(&dir)?;
         Ok(Self {
             dir,
@@ -372,16 +375,19 @@ impl ClaudeAuth {
     }
 
     fn save(&self, state: &State) -> Result<()> {
-        use std::os::unix::fs::PermissionsExt;
         let path = self.dir.join(STATE_FILE);
         let mut state = state.clone();
         state.version = 1;
         let bytes = serde_json::to_vec_pretty(&state).map_err(|_| ClaudeAuthError::Storage)?;
         let mut temp =
             tempfile::NamedTempFile::new_in(&self.dir).map_err(|_| ClaudeAuthError::Storage)?;
-        temp.as_file()
-            .set_permissions(std::fs::Permissions::from_mode(0o600))
-            .map_err(|_| ClaudeAuthError::Storage)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            temp.as_file()
+                .set_permissions(std::fs::Permissions::from_mode(0o600))
+                .map_err(|_| ClaudeAuthError::Storage)?;
+        }
         temp.write_all(&bytes)
             .map_err(|_| ClaudeAuthError::Storage)?;
         temp.as_file()

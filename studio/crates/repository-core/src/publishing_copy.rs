@@ -1,10 +1,12 @@
 //! One-way, text-only ms snapshot. No publisher, source mutation or reverse sync.
 use crate::{content_hash, Error, RecoveryStore, Repository, Result};
+use platform_fs::FileExt;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
-#[cfg(unix)]
 use {
-    rustix::fs::{mkdirat, openat, renameat_with, unlinkat, AtFlags, Mode, OFlags, RenameFlags},
+    platform_fs::fs::{
+        mkdirat, openat, renameat_with, unlinkat, AtFlags, Mode, OFlags, RenameFlags,
+    },
     std::{fs::File, io::Write},
 };
 
@@ -375,7 +377,6 @@ impl Repository {
     }
     /// Parent is chosen by the native host. New directory is exposed only after all
     /// staged files are synced. NOREPLACE also rejects collisions racing confirmation.
-    #[cfg(unix)]
     pub fn write_publishing_copy(
         &self,
         plan: &PublishingPlan,
@@ -425,11 +426,11 @@ impl Repository {
                     let fd = openat(&directory, name, OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC, Mode::from_raw_mode(0o600)).map_err(crate::errno)?;
                     let mut file = File::from(fd); file.write_all(bytes).map_err(|_| Error::Io)?; file.sync_all().map_err(|_| Error::Io)?;
                 }
-                File::from(directory).sync_all().map_err(|_| Error::Io)?;
+                File::from(directory).sync_directory().map_err(|_| Error::Io)?;
                 self.check_story_sources(&plan.preview.manifest_revision, &plan.preview.sources)?;
                 clean_editor()?;
                 renameat_with(&destination.fd, stage.as_str(), &destination.fd, plan.metadata.folder_name.as_str(), RenameFlags::NOREPLACE).map_err(|_| Error::PublishingDestination)?;
-                File::from(rustix::io::dup(&destination.fd).map_err(crate::errno)?).sync_all().map_err(|_| Error::SaveUncertain)
+                File::from(platform_fs::io::dup(&destination.fd).map_err(crate::errno)?).sync_directory().map_err(|_| Error::SaveUncertain)
             })();
             if result.is_err() {
                 if let Ok(directory) = openat(&destination.fd, stage.as_str(), OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW, Mode::empty()) {
@@ -448,6 +449,6 @@ fn sha256_hex(bytes: &[u8]) -> String {
 fn revision(manifest: &str, sources: &[PublishingSource]) -> String {
     content_hash(&serde_json::to_string(&(manifest, sources)).expect("serializable source receipt"))
 }
-#[cfg(all(test, unix))]
+#[cfg(all(test, any(unix, windows)))]
 #[path = "publishing_copy_tests.rs"]
 mod tests;

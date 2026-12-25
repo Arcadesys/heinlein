@@ -2,15 +2,14 @@
 //! Unix descriptor-relative opens reject every symlink component, including concurrent swaps.
 mod drafting;
 pub mod illustrations;
-#[cfg(all(test, unix))]
+#[cfg(all(test, any(unix, windows)))]
 mod fuzz_support;
-#[cfg(unix)]
 pub mod mcp_selection;
 mod publishing_copy;
 mod recovery;
 pub mod standalone;
-#[cfg(unix)]
 pub mod standalone_placement;
+use platform_fs::{FileExt, MetadataExt};
 pub use drafting::LiteralScene;
 pub mod workspace_update;
 pub use drafting::{
@@ -24,10 +23,9 @@ pub use publishing_copy::{
 };
 pub use recovery::history::SceneVersion;
 pub use recovery::{RecoveryDraft, RecoveryStore};
-#[cfg(unix)]
-use rustix::{
+use platform_fs::{
     fd::OwnedFd,
-    fs::{open, openat, Mode, OFlags},
+    fs::{openat, Mode, OFlags},
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -262,7 +260,6 @@ pub struct Repository {
     project_key: String,
     save_gate: Mutex<()>,
     standalone_review: Option<standalone::ReviewDocument>,
-    #[cfg(unix)]
     fd: OwnedFd,
 }
 fn parts(path: &str) -> Result<Vec<&str>> {
@@ -343,12 +340,11 @@ fn text_extension(path: &str) -> bool {
         Some("md" | "markdown" | "txt" | "json" | "yaml" | "yml" | "toml" | "rst" | "csv" | "tsv")
     )
 }
-#[cfg(unix)]
-fn errno(e: rustix::io::Errno) -> Error {
+fn errno(e: platform_fs::io::Errno) -> Error {
     match e {
-        rustix::io::Errno::NOENT => Error::NotFound,
-        rustix::io::Errno::LOOP => Error::Denied,
-        rustix::io::Errno::NOTDIR => Error::Denied,
+        platform_fs::io::Errno::NOENT => Error::NotFound,
+        platform_fs::io::Errno::LOOP => Error::Denied,
+        platform_fs::io::Errno::NOTDIR => Error::Denied,
         _ => Error::Io,
     }
 }
@@ -371,22 +367,17 @@ impl Repository {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         Self::open_with_identity(path.as_ref(), None)
     }
-    #[cfg(unix)]
     pub fn open_with_identity(path: &Path, identity_path: Option<&Path>) -> Result<Self> {
         // Root selection is native-host-only. Walk the selection itself with no-follow
         // descriptors, rather than canonicalize-then-open (which has a symlink race).
         if !path.is_absolute() {
             return Err(Error::InvalidPath);
         }
-        let mut fd = open(
-            "/",
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
+        let mut fd = platform_fs::open_root(path, OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC)
         .map_err(errno)?;
         for component in path.components() {
             match component {
-                std::path::Component::RootDir => {}
+                std::path::Component::Prefix(_) | std::path::Component::RootDir => {}
                 std::path::Component::Normal(name) => {
                     fd = openat(
                         &fd,
@@ -399,14 +390,13 @@ impl Repository {
                 _ => return Err(Error::InvalidPath),
             }
         }
-        let root = path.canonicalize().map_err(|_| Error::Io)?;
+        let root = platform_fs::canonicalize(path).map_err(|_| Error::Io)?;
         // Keep durable identity canonical as well as descriptor-bound. A concurrent
         // root replacement must not associate the held repository with another path.
-        let held = std::fs::File::from(rustix::io::dup(&fd).map_err(errno)?)
-            .metadata()
+        let held = std::fs::File::from(platform_fs::io::dup(&fd).map_err(errno)?)
+            .stat()
             .map_err(|_| Error::Io)?;
-        let resolved = std::fs::metadata(&root).map_err(|_| Error::Io)?;
-        use std::os::unix::fs::MetadataExt;
+        let resolved = platform_fs::stat(&root).map_err(|_| Error::Io)?;
         if (held.dev(), held.ino()) != (resolved.dev(), resolved.ino()) {
             return Err(Error::Conflict);
         }
@@ -421,27 +411,20 @@ impl Repository {
         })
     }
     /// Verify the selected path still names the directory held by this repository.
-    #[cfg(unix)]
     pub fn verified_root_identity(&self) -> Result<(u64, u64)> {
-        use std::os::unix::fs::MetadataExt;
-        let held = self.handle("", true)?.metadata().map_err(|_| Error::Io)?;
-        let current = std::fs::symlink_metadata(&self.root).map_err(|_| Error::Io)?;
+        let held = self.handle("", true)?.stat().map_err(|_| Error::Io)?;
+        let current = platform_fs::lstat(&self.root).map_err(|_| Error::Io)?;
         if !current.is_dir() || (held.dev(), held.ino()) != (current.dev(), current.ino()) {
             return Err(Error::Conflict);
         }
         Ok((held.dev(), held.ino()))
     }
-    #[cfg(not(unix))]
-    pub fn open_with_identity(_path: &Path, _identity_path: Option<&Path>) -> Result<Self> {
-        Err(Error::UnsupportedPlatform)
-    }
-    #[cfg(unix)]
     fn handle(&self, path: &str, internal: bool) -> Result<std::fs::File> {
         let components = parts(path)?;
         if !internal && components.iter().any(|s| blocked(s)) {
             return Err(Error::Denied);
         }
-        let mut fd = rustix::io::dup(&self.fd).map_err(errno)?;
+        let mut fd = platform_fs::io::dup(&self.fd).map_err(errno)?;
         for (i, component) in components.iter().enumerate() {
             let mut flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK;
             if i + 1 < components.len() {
@@ -451,13 +434,9 @@ impl Repository {
         }
         Ok(fd.into())
     }
-    #[cfg(not(unix))]
-    fn handle(&self, _path: &str, _internal: bool) -> Result<std::fs::File> {
-        Err(Error::UnsupportedPlatform)
-    }
     fn raw(&self, path: &str, max: u64, internal: bool) -> Result<String> {
         let file = self.handle(path, internal)?;
-        let meta = file.metadata().map_err(|_| Error::Io)?;
+        let meta = file.stat().map_err(|_| Error::Io)?;
         if !meta.is_file() {
             return Err(Error::NotFile);
         }
@@ -518,15 +497,14 @@ impl Repository {
     pub fn list(&self, path: &str) -> Result<Vec<Entry>> {
         self.allowed(path, true)?;
         let file = self.handle(path, false)?;
-        if !file.metadata().map_err(|_| Error::Io)?.is_dir() {
+        if !file.stat().map_err(|_| Error::Io)?.is_dir() {
             return Err(Error::NotDirectory);
         }
         self.list_handle(path, &file)
     }
-    #[cfg(unix)]
     fn list_handle(&self, path: &str, file: &std::fs::File) -> Result<Vec<Entry>> {
         let mut entries = Vec::new();
-        let dir = rustix::fs::Dir::read_from(file).map_err(errno)?;
+        let dir = platform_fs::fs::Dir::read_from(file).map_err(errno)?;
         for (count, entry) in dir.enumerate() {
             if count >= MAX_ENTRIES {
                 return Err(Error::LimitExceeded);
@@ -544,7 +522,7 @@ impl Repository {
             let Ok(handle) = self.handle(&relative, false) else {
                 continue;
             };
-            let meta = handle.metadata().map_err(|_| Error::Io)?;
+            let meta = handle.stat().map_err(|_| Error::Io)?;
             if !meta.is_file() && !meta.is_dir() {
                 continue;
             }
@@ -566,10 +544,6 @@ impl Repository {
             ))
         });
         Ok(entries)
-    }
-    #[cfg(not(unix))]
-    fn list_handle(&self, _path: &str, _file: &std::fs::File) -> Result<Vec<Entry>> {
-        Err(Error::UnsupportedPlatform)
     }
     pub fn read(&self, path: &str) -> Result<Document> {
         if let Some(draft) = &self.standalone_review {
@@ -738,7 +712,6 @@ impl Repository {
         }
         Ok(())
     }
-    #[cfg(unix)]
     fn replace(
         &self,
         path: &str,
@@ -746,12 +719,11 @@ impl Repository {
         text: &str,
         before_commit: impl FnOnce() -> Result<()>,
     ) -> Result<()> {
-        use rustix::fs::{fchmod, renameat, unlinkat, AtFlags};
-        use std::os::unix::fs::MetadataExt;
+        use platform_fs::fs::{fchmod, renameat, unlinkat, AtFlags};
         let directory = self.handle(parent(path), false)?;
         let name = parts(path)?.pop().ok_or(Error::InvalidPath)?;
         let original = self.handle(path, false)?;
-        let metadata = original.metadata().map_err(|_| Error::Io)?;
+        let metadata = original.stat().map_err(|_| Error::Io)?;
         if !metadata.is_file() {
             return Err(Error::NotFile);
         }
@@ -781,9 +753,9 @@ impl Repository {
             self.check_write_manifests(path)?;
             let resolved_directory = self
                 .handle(parent(path), false)?
-                .metadata()
+                .stat()
                 .map_err(|_| Error::Io)?;
-            let held_directory = directory.metadata().map_err(|_| Error::Io)?;
+            let held_directory = directory.stat().map_err(|_| Error::Io)?;
             if (resolved_directory.dev(), resolved_directory.ino())
                 != (held_directory.dev(), held_directory.ino())
             {
@@ -793,7 +765,7 @@ impl Repository {
             let latest = self.read(path)?;
             let latest_meta = self
                 .handle(path, false)?
-                .metadata()
+                .stat()
                 .map_err(|_| Error::Io)?;
             if latest.content_hash != expected_hash
                 || (latest_meta.dev(), latest_meta.ino()) != (metadata.dev(), metadata.ino())
@@ -801,22 +773,12 @@ impl Repository {
                 return Err(Error::Conflict);
             }
             renameat(&directory, temporary.as_str(), &directory, name).map_err(errno)?;
-            directory.sync_all().map_err(|_| Error::SaveUncertain)?;
+            directory.sync_directory().map_err(|_| Error::SaveUncertain)?;
             Ok(())
         })();
         // After rename this name is absent. Before rename, failures never touch the original.
         let _ = unlinkat(&directory, temporary.as_str(), AtFlags::empty());
         result
-    }
-    #[cfg(not(unix))]
-    fn replace(
-        &self,
-        _path: &str,
-        _expected_hash: &str,
-        _text: &str,
-        _before_commit: impl FnOnce() -> Result<()>,
-    ) -> Result<()> {
-        Err(Error::UnsupportedPlatform)
     }
     fn is_generated(&self, path: &str) -> Result<bool> {
         let mut base = parent(path);
@@ -999,7 +961,7 @@ impl Repository {
     fn manifest_item(&self, base: &str, path: &str, is_dir: bool) -> Result<String> {
         let p = join(base, path)?;
         self.allowed(&p, is_dir)?;
-        let meta = self.handle(&p, false)?.metadata().map_err(|_| Error::Io)?;
+        let meta = self.handle(&p, false)?.stat().map_err(|_| Error::Io)?;
         if is_dir && !meta.is_dir() {
             return Err(Error::NotDirectory);
         }
@@ -1034,12 +996,12 @@ fn content_hash(text: &str) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
 
-#[cfg(all(test, unix))]
+#[cfg(all(test, any(unix, windows)))]
 mod save_failure_tests {
     use super::*;
     #[test]
     fn staged_write_failure_leaves_original_and_cleans_temporary() {
-        let dir = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let dir = tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         let path = dir.path().join("scene.md");
         std::fs::write(&path, "Original—safe.\r\n").unwrap();
         let repo = Repository::open(dir.path()).unwrap();
@@ -1054,7 +1016,7 @@ mod save_failure_tests {
     }
     #[test]
     fn newer_recovery_can_stage_while_manuscript_save_is_pending() {
-        let temp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let temp = tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         let root = temp.path().join("repository");
         std::fs::create_dir(&root).unwrap();
         std::fs::write(root.join("scene.md"), "Original").unwrap();
@@ -1079,7 +1041,7 @@ mod save_failure_tests {
     }
     #[test]
     fn external_edit_during_staging_is_not_overwritten() {
-        let dir = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let dir = tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         let path = dir.path().join("scene.md");
         std::fs::write(&path, "Original").unwrap();
         let repo = Repository::open(dir.path()).unwrap();

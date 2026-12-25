@@ -1,3 +1,4 @@
+#[cfg(unix)]
 #[test]
 fn delete_sheet_preserves_other_sheets_and_restores_exact_bytes_index_modes_and_redo() {
     use std::os::unix::fs::PermissionsExt;
@@ -173,6 +174,7 @@ fn delete_sheet_failed_or_interrupted_transaction_restores_source_and_index() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn delete_sheet_preserves_path_permissions_and_legacy_authority() {
     use std::os::unix::fs::PermissionsExt;

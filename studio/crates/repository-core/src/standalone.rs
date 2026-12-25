@@ -1,9 +1,9 @@
 //! Host-private standalone documents. These are not repositories or manuscripts.
 //! Text is acknowledged only after descriptor-relative, fsynced publication.
-#[cfg(unix)]
-use rustix::fs::{
+use platform_fs::fs::{
     flock, linkat, openat, renameat, unlinkat, AtFlags, FlockOperation, Mode, OFlags,
 };
+use platform_fs::{FileExt, MetadataExt};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::File,
@@ -255,7 +255,6 @@ impl StateProof {
 /// The file descriptor owns a stable per-draft process-lifetime flock. No unlink.
 pub struct DraftLease {
     id: String,
-    #[cfg(unix)]
     lock: File,
 }
 impl DraftLease {
@@ -263,7 +262,6 @@ impl DraftLease {
         &self.id
     }
 }
-#[cfg(unix)]
 impl Drop for DraftLease {
     fn drop(&mut self) {
         // Closing is not enough: a child process being started may still hold a copy.
@@ -272,35 +270,26 @@ impl Drop for DraftLease {
 }
 pub struct DraftStore {
     path: PathBuf,
-    #[cfg(unix)]
     directory: File,
 }
 impl DraftStore {
-    #[cfg(unix)]
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let directory =
             crate::recovery::open_directory(path.as_ref(), true).map_err(|_| error())?;
         crate::recovery::private_metadata(&directory, true).map_err(|_| error())?;
-        let path = path.as_ref().canonicalize().map_err(|_| error())?;
+        let path = platform_fs::canonicalize(path.as_ref()).map_err(|_| error())?;
         Ok(Self { path, directory })
     }
-    #[cfg(not(unix))]
-    pub fn open(_path: impl AsRef<Path>) -> Result<Self> {
-        Err("Standalone draft storage currently requires macOS or Linux".into())
-    }
-    #[cfg(unix)]
     fn check(&self) -> Result<()> {
-        use std::os::unix::fs::MetadataExt;
         let current = crate::recovery::open_directory(&self.path, false).map_err(|_| error())?;
         crate::recovery::private_metadata(&current, true).map_err(|_| error())?;
-        let a = current.metadata().map_err(|_| error())?;
-        let b = self.directory.metadata().map_err(|_| error())?;
+        let a = current.stat().map_err(|_| error())?;
+        let b = self.directory.stat().map_err(|_| error())?;
         if a.dev() != b.dev() || a.ino() != b.ino() {
             return Err(error());
         }
         Ok(())
     }
-    #[cfg(unix)]
     pub fn acquire(&self, id: &str) -> Result<DraftLease> {
         self.check()?;
         if !valid_id(id) {
@@ -321,7 +310,7 @@ impl DraftStore {
             lock,
         };
         // Only this draft's stable lease can own its interrupted temporary files.
-        for (n, entry) in rustix::fs::Dir::read_from(&self.directory)
+        for (n, entry) in platform_fs::fs::Dir::read_from(&self.directory)
             .map_err(|_| error())?
             .enumerate()
         {
@@ -340,12 +329,10 @@ impl DraftStore {
                 }
             }
         }
-        self.directory.sync_all().map_err(|_| error())?;
+        self.directory.sync_directory().map_err(|_| error())?;
         Ok(lease)
     }
-    #[cfg(unix)]
     fn check_temporary(&self, name: &str) -> Result<()> {
-        use std::os::unix::fs::MetadataExt;
         let fd = openat(
             &self.directory,
             name,
@@ -354,7 +341,7 @@ impl DraftStore {
         )
         .map_err(|_| error())?;
         let file = File::from(fd);
-        let meta = file.metadata().map_err(|_| error())?;
+        let meta = file.stat().map_err(|_| error())?;
         if meta.nlink() == 1 {
             return crate::recovery::private_metadata(&file, false).map_err(|_| error());
         }
@@ -362,7 +349,7 @@ impl DraftStore {
         // names for this private inode. Require the native publication witness.
         if !meta.is_file()
             || meta.nlink() != 2
-            || meta.uid() != rustix::process::geteuid().as_raw()
+            || meta.uid() != platform_fs::process::geteuid().as_raw()
             || meta.mode() & 0o777 != 0o600
         {
             return Err(error());
@@ -380,19 +367,17 @@ impl DraftStore {
             Mode::empty(),
         )
         .map_err(|_| error())?;
-        let witness = File::from(fd).metadata().map_err(|_| error())?;
+        let witness = File::from(fd).stat().map_err(|_| error())?;
         if meta.dev() != witness.dev() || meta.ino() != witness.ino() {
             return Err(error());
         }
         Ok(())
     }
-    #[cfg(unix)]
     fn check_lease(&self, lease: &DraftLease) -> Result<()> {
-        use std::os::unix::fs::MetadataExt;
         self.check()?;
         let file = self.read_file(&format!("{}.lock", lease.id))?;
-        let a = file.metadata().map_err(|_| error())?;
-        let b = lease.lock.metadata().map_err(|_| error())?;
+        let a = file.stat().map_err(|_| error())?;
+        let b = lease.lock.stat().map_err(|_| error())?;
         if a.dev() != b.dev() || a.ino() != b.ino() {
             return Err(
                 "Draft writer ownership changed; keep your text here and reopen Drafts.".into(),
@@ -400,7 +385,6 @@ impl DraftStore {
         }
         Ok(())
     }
-    #[cfg(unix)]
     fn read_file(&self, name: &str) -> Result<File> {
         let fd = openat(
             &self.directory,
@@ -413,10 +397,9 @@ impl DraftStore {
         crate::recovery::private_metadata(&file, false).map_err(|_| error())?;
         Ok(file)
     }
-    #[cfg(unix)]
     fn value<T: serde::de::DeserializeOwned>(&self, name: &str) -> Result<T> {
         let file = self.read_file(name)?;
-        if file.metadata().map_err(|_| error())?.len() > MAX_RECORD_BYTES {
+        if file.stat().map_err(|_| error())?.len() > MAX_RECORD_BYTES {
             return Err(error());
         }
         let mut bytes = Vec::new();
@@ -425,7 +408,6 @@ impl DraftStore {
             .map_err(|_| error())?;
         serde_json::from_slice(&bytes).map_err(|_| error())
     }
-    #[cfg(unix)]
     fn current(&self, id: &str) -> Result<Draft> {
         self.check()?;
         if !valid_id(id) {
@@ -442,7 +424,6 @@ impl DraftStore {
         }
         Ok(record)
     }
-    #[cfg(unix)]
     fn proof(&self, id: &str) -> Result<StateProof> {
         let proof: StateProof = self.value(&format!("{id}.state.json"))?;
         if proof.schema_version != 1
@@ -454,7 +435,6 @@ impl DraftStore {
         }
         Ok(proof)
     }
-    #[cfg(unix)]
     pub fn read(&self, id: &str) -> Result<LoadedDraft> {
         match self.current(id) {
             Ok(draft) => Ok(LoadedDraft {
@@ -479,11 +459,9 @@ impl DraftStore {
             }
         }
     }
-    #[cfg(unix)]
     fn atomic<T: Serialize>(&self, name: &str, value: &T, new: bool) -> Result<()> {
         self.atomic_checked(name, value, new, || Ok(()))
     }
-    #[cfg(unix)]
     fn atomic_checked<T: Serialize>(
         &self,
         name: &str,
@@ -531,12 +509,11 @@ impl DraftStore {
             }
             #[cfg(test)]
             fault(name, "sync")?;
-            self.directory.sync_all().map_err(|_|"The draft may be kept, but disk durability is uncertain. Keep this window open and retry.".into())
+            self.directory.sync_directory().map_err(|_|"The draft may be kept, but disk durability is uncertain. Keep this window open and retry.".into())
         })();
         let _ = unlinkat(&self.directory, temporary.as_str(), AtFlags::empty());
         result
     }
-    #[cfg(unix)]
     pub fn create(&self, text: &str) -> Result<(DraftLease, Draft)> {
         if text.len() > MAX_DRAFT_BYTES {
             return Err("This draft exceeds the 64 MiB local preservation bound. Keep the buffer open; nothing is truncated.".into());
@@ -562,7 +539,6 @@ impl DraftStore {
         self.atomic(&format!("{}.json", draft.id), &draft, true)?;
         Ok((lease, draft))
     }
-    #[cfg(unix)]
     pub fn save(&self, lease: &DraftLease, revision: u64, hash: &str, text: &str) -> Result<Draft> {
         self.check_lease(lease)?;
         let before = self.current(&lease.id)?;
@@ -575,9 +551,9 @@ impl DraftStore {
             && before.text_hash == crate::content_hash(text)
         {
             self.read_file(&format!("{}.json", lease.id))?
-                .sync_all()
+                .sync_saved()
                 .map_err(|_| error())?;
-            self.directory.sync_all().map_err(|_| error())?;
+            self.directory.sync_directory().map_err(|_| error())?;
             return Ok(before);
         }
         self.match_revision(&before, revision, hash)?;
@@ -592,7 +568,6 @@ impl DraftStore {
         }
         Ok(())
     }
-    #[cfg(unix)]
     fn publish(&self, lease: &DraftLease, before: &Draft, mut next: Draft) -> Result<Draft> {
         self.check_lease(lease)?;
         next.revision = before.revision.checked_add(1).ok_or_else(error)?;
@@ -609,7 +584,6 @@ impl DraftStore {
         self.atomic(&format!("{}.json", lease.id), &next, false)?;
         Ok(next)
     }
-    #[cfg(unix)]
     pub fn transition(
         &self,
         lease: &DraftLease,
@@ -627,7 +601,6 @@ impl DraftStore {
         next.state = state.into();
         self.publish(lease, &before, next)
     }
-    #[cfg(unix)]
     pub fn restore_last_good(
         &self,
         lease: &DraftLease,
@@ -656,12 +629,11 @@ impl DraftStore {
         self.atomic(&format!("{}.json", lease.id), &next, false)?;
         Ok(next)
     }
-    #[cfg(unix)]
     pub fn list(&self) -> Result<Vec<DraftSummary>> {
         self.check()?;
         let mut out = vec![];
         let mut seen = std::collections::HashSet::new();
-        for (index, entry) in rustix::fs::Dir::read_from(&self.directory)
+        for (index, entry) in platform_fs::fs::Dir::read_from(&self.directory)
             .map_err(|_| error())?
             .enumerate()
         {
@@ -720,7 +692,6 @@ impl DraftStore {
         out.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then(a.id.cmp(&b.id)));
         Ok(out)
     }
-    #[cfg(unix)]
     pub fn intent(&self, lease: &DraftLease, intent: &PlacementIntent) -> Result<()> {
         self.check_lease(lease)?;
         intent.validate()?;
@@ -743,7 +714,6 @@ impl DraftStore {
             true,
         )
     }
-    #[cfg(unix)]
     pub fn pending(&self, id: &str) -> Result<Vec<PlacementIntent>> {
         self.check()?;
         if !valid_id(id) {
@@ -751,7 +721,7 @@ impl DraftStore {
         }
         let current = self.read(id)?.draft;
         let mut intents = vec![];
-        for (n, entry) in rustix::fs::Dir::read_from(&self.directory)
+        for (n, entry) in platform_fs::fs::Dir::read_from(&self.directory)
             .map_err(|_| error())?
             .enumerate()
         {
@@ -776,7 +746,6 @@ impl DraftStore {
         Ok(intents)
     }
     /// Native may forget an intent only after proving the destination absent.
-    #[cfg(unix)]
     pub fn cancel_intent(&self, lease: &DraftLease, operation: &str) -> Result<()> {
         self.check_lease(lease)?;
         if !valid_id(operation) {
@@ -788,10 +757,9 @@ impl DraftStore {
             AtFlags::empty(),
         )
         .map_err(|_| error())?;
-        self.directory.sync_all().map_err(|_| error())
+        self.directory.sync_directory().map_err(|_| error())
     }
     /// Called only after native destination bytes and optional membership verify.
-    #[cfg(unix)]
     pub fn finish_placement(&self, lease: &DraftLease, intent: &PlacementIntent) -> Result<Draft> {
         self.check_lease(lease)?;
         let before = self.current(&lease.id)?;
@@ -821,7 +789,7 @@ impl DraftStore {
         self.publish(lease, &before, next)
     }
 }
-#[cfg(all(test, unix))]
+#[cfg(all(test, any(unix, windows)))]
 #[path = "standalone_tests.rs"]
 mod tests;
 

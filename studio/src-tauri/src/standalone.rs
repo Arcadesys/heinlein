@@ -604,7 +604,7 @@ fn execute(
                 );
             }
             if destination != "file" && draft.text.len() as u64 > repository_core::MAX_FILE_BYTES {
-                return Err("This draft is larger than the project scene limit. It is retained in full on this Mac; choose a new local file instead.".into());
+                return Err(format!("This draft is larger than the project scene limit. It is retained in full on this {}; choose a new local file instead.", platform_fs::COMPUTER));
             }
             let scene_id = id();
             let recovery = super::recovery_store(app)?;
@@ -859,7 +859,7 @@ mod tests {
         String,
         repository_core::standalone::Draft,
     ) {
-        let t = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let t = tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         let store = DraftStore::open(t.path().join("isolated-drafts")).unwrap();
         let (lease, d) = store.create("Synthetic — text\r\n").unwrap();
         let handle = id();
@@ -1003,6 +1003,7 @@ mod tests {
         );
         host.leases.clear();
     }
+    #[cfg(unix)]
     #[test]
     fn reopening_a_copy_never_follows_a_replaced_symlink() {
         let (t, _host, _h, d) = fixture();

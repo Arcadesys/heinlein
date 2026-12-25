@@ -6,33 +6,29 @@
 //! Advisory locks assume cooperating trusted processes; they do not protect against
 //! an attacker who already controls the account or the native host.
 
-#[cfg(unix)]
-pub(crate) use unix::Store;
+pub(crate) use private::Store;
 
 /// The descriptor owns the lock, so the guard can safely cross an async await.
 /// Never remove the stable lock file on unlock or sign-out.
-#[cfg(unix)]
 pub(crate) struct StoreGuard(std::fs::File);
 
-#[cfg(unix)]
 impl Drop for StoreGuard {
     fn drop(&mut self) {
-        let _ = rustix::fs::flock(&self.0, rustix::fs::FlockOperation::Unlock);
+        let _ = platform_fs::fs::flock(&self.0, platform_fs::fs::FlockOperation::Unlock);
     }
 }
 
-#[cfg(unix)]
-mod unix {
+mod private {
     use super::StoreGuard;
     use crate::AuthError;
-    use rustix::fs::{
-        flock, mkdirat, open, openat, renameat, unlinkat, AtFlags, FlockOperation, Mode, OFlags,
+    use platform_fs::fs::{
+        flock, mkdirat, openat, renameat, unlinkat, AtFlags, FlockOperation, Mode, OFlags,
     };
+    use platform_fs::{FileExt, MetadataExt};
     use serde::{de::DeserializeOwned, Serialize};
     use std::{
         fs::File,
         io::{Read, Write},
-        os::unix::fs::MetadataExt,
         path::{Component, Path, PathBuf},
     };
 
@@ -68,7 +64,7 @@ mod unix {
             );
             private_lock(&lock_anchor)?;
             lock_anchor.sync_all().map_err(|_| AuthError::Storage)?;
-            directory.sync_all().map_err(|_| AuthError::Storage)?;
+            directory.sync_directory().map_err(|_| AuthError::Storage)?;
             let store = Self {
                 path,
                 directory,
@@ -86,7 +82,7 @@ mod unix {
             private_lock(&file)?;
             same_inode(&file, &self.lock_anchor)?;
             flock(&file, FlockOperation::NonBlockingLockExclusive).map_err(|error| {
-                if error == rustix::io::Errno::WOULDBLOCK {
+                if error == platform_fs::io::Errno::WOULDBLOCK {
                     AuthError::Busy
                 } else {
                     AuthError::Storage
@@ -165,7 +161,9 @@ mod unix {
                 self.check_entry(&temporary, &file)?;
                 renameat(&self.directory, temporary.as_str(), &self.directory, RECORD)
                     .map_err(|_| AuthError::Storage)?;
-                self.directory.sync_all().map_err(|_| AuthError::Storage)?;
+                self.directory
+                    .sync_directory()
+                    .map_err(|_| AuthError::Storage)?;
                 // Do not report a successful save if a concurrent external writer
                 // replaced the store or newly committed entry while it was synced.
                 self.check_store()?;
@@ -186,7 +184,7 @@ mod unix {
                 Mode::empty(),
             ) {
                 Ok(fd) => Ok(Some(File::from(fd))),
-                Err(rustix::io::Errno::NOENT) => Ok(None),
+                Err(platform_fs::io::Errno::NOENT) => Ok(None),
                 Err(_) => Err(AuthError::Storage),
             }
         }
@@ -230,8 +228,8 @@ mod unix {
     }
 
     fn same_inode(first: &File, second: &File) -> Result<()> {
-        let first = first.metadata().map_err(|_| AuthError::Storage)?;
-        let second = second.metadata().map_err(|_| AuthError::Storage)?;
+        let first = first.stat().map_err(|_| AuthError::Storage)?;
+        let second = second.stat().map_err(|_| AuthError::Storage)?;
         if (first.dev(), first.ino()) != (second.dev(), second.ino()) {
             return Err(AuthError::Storage);
         }
@@ -239,8 +237,8 @@ mod unix {
     }
 
     fn private_metadata(file: &File, directory: bool) -> Result<()> {
-        let metadata = file.metadata().map_err(|_| AuthError::Storage)?;
-        if metadata.uid() != rustix::process::geteuid().as_raw()
+        let metadata = file.stat().map_err(|_| AuthError::Storage)?;
+        if metadata.uid() != platform_fs::process::geteuid().as_raw()
             || metadata.mode() & 0o7777 != if directory { 0o700 } else { 0o600 }
             || if directory {
                 !metadata.is_dir() || metadata.nlink() == 0
@@ -255,7 +253,7 @@ mod unix {
 
     fn private_record(file: &File) -> Result<()> {
         private_metadata(file, false)?;
-        if file.metadata().map_err(|_| AuthError::Storage)?.len() > MAX_BYTES {
+        if file.stat().map_err(|_| AuthError::Storage)?.len() > MAX_BYTES {
             return Err(AuthError::Storage);
         }
         Ok(())
@@ -263,36 +261,38 @@ mod unix {
 
     fn private_lock(file: &File) -> Result<()> {
         private_metadata(file, false)?;
-        if file.metadata().map_err(|_| AuthError::Storage)?.len() != 0 {
+        if file.stat().map_err(|_| AuthError::Storage)?.len() != 0 {
             return Err(AuthError::Storage);
         }
         Ok(())
     }
 
     fn open_directory(path: &Path, create: bool) -> Result<File> {
-        if !path.is_absolute() || path == Path::new("/") {
+        if !path.is_absolute() || path.parent().is_none() {
             return Err(AuthError::Storage);
         }
         // Validate before making any directories; never traverse `..` or a symlink.
-        if path
-            .components()
-            .any(|part| !matches!(part, Component::RootDir | Component::Normal(_)))
-        {
+        if path.components().any(|part| {
+            !matches!(
+                part,
+                Component::Prefix(_) | Component::RootDir | Component::Normal(_)
+            )
+        }) {
             return Err(AuthError::Storage);
         }
         let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
         let mut directory =
-            File::from(open("/", flags, Mode::empty()).map_err(|_| AuthError::Storage)?);
+            File::from(platform_fs::open_root(path, flags).map_err(|_| AuthError::Storage)?);
         for component in path.components() {
             let Component::Normal(name) = component else {
                 continue;
             };
             let fd = match openat(&directory, name, flags, Mode::empty()) {
                 Ok(fd) => fd,
-                Err(rustix::io::Errno::NOENT) if create => {
+                Err(platform_fs::io::Errno::NOENT) if create => {
                     match mkdirat(&directory, name, Mode::from_bits_truncate(0o700)) {
-                        Ok(()) => directory.sync_all().map_err(|_| AuthError::Storage)?,
-                        Err(rustix::io::Errno::EXIST) => {}
+                        Ok(()) => directory.sync_directory().map_err(|_| AuthError::Storage)?,
+                        Err(platform_fs::io::Errno::EXIST) => {}
                         Err(_) => return Err(AuthError::Storage),
                     }
                     openat(&directory, name, flags, Mode::empty())
@@ -309,11 +309,9 @@ mod unix {
     mod tests {
         use super::*;
         use serde::{Deserialize, Serialize};
-        use std::{
-            fs,
-            os::unix::fs::{symlink, PermissionsExt},
-            process::Command,
-        };
+        #[cfg(unix)]
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        use std::{fs, process::Command};
 
         #[derive(Debug, PartialEq, Serialize, Deserialize)]
         struct Synthetic {
@@ -331,11 +329,12 @@ mod unix {
         fn temporary() -> tempfile::TempDir {
             // Some Unix systems expose their temp directory through a symlink;
             // canonicalize only this test-owned base, never a production store.
-            tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap()
+            tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap()
         }
 
         fn private_file(path: &Path, contents: &[u8]) {
             fs::write(path, contents).unwrap();
+            #[cfg(unix)]
             fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
         }
 
@@ -343,6 +342,7 @@ mod unix {
             assert!(matches!(result, Err(AuthError::Storage)));
         }
 
+        #[cfg(unix)]
         #[test]
         fn private_atomic_roundtrip_and_owned_guard() {
             fn is_send<T: Send>() {}
@@ -364,7 +364,7 @@ mod unix {
             ] {
                 let metadata = fs::metadata(entry).unwrap();
                 assert_eq!(metadata.mode() & 0o7777, mode);
-                assert_eq!(metadata.uid(), rustix::process::geteuid().as_raw());
+                assert_eq!(metadata.uid(), platform_fs::process::geteuid().as_raw());
             }
             assert_eq!(fs::read_dir(&path).unwrap().count(), 2);
             drop(store);
@@ -404,7 +404,7 @@ mod unix {
             let output = Command::new(std::env::current_exe().unwrap())
                 .args([
                     "--exact",
-                    "storage::unix::tests::lock_process_probe",
+                    "storage::private::tests::lock_process_probe",
                     "--nocapture",
                 ])
                 .env("HEINLEIN_SYNTHETIC_AUTH_LOCK_PATH", path)
@@ -440,6 +440,7 @@ mod unix {
             assert!(!temp.path().join("new").exists());
         }
 
+        #[cfg(unix)]
         #[test]
         fn rejects_symlink_ancestors_and_final_directory() {
             let temp = temporary();
@@ -452,6 +453,7 @@ mod unix {
             assert!(!real.join("auth").exists());
         }
 
+        #[cfg(unix)]
         #[test]
         fn rejects_nonprivate_directory_and_permission_changes() {
             let temp = temporary();
@@ -471,6 +473,7 @@ mod unix {
             storage_error(store.lock());
         }
 
+        #[cfg(unix)]
         #[test]
         fn rejects_symlink_hardlink_and_nonprivate_record_without_target_changes() {
             let temp = temporary();
@@ -496,6 +499,7 @@ mod unix {
             }
         }
 
+        #[cfg(unix)]
         #[test]
         fn rejects_special_record_and_lock_files_without_blocking() {
             let temp = temporary();
@@ -524,6 +528,7 @@ mod unix {
             storage_error(store.save(&record(1)));
         }
 
+        #[cfg(unix)]
         #[test]
         fn rejects_invalid_lock_entries() {
             let temp = temporary();
@@ -558,6 +563,7 @@ mod unix {
             storage_error(store.save(&record(1)));
         }
 
+        #[cfg(unix)]
         #[test]
         fn directory_replacement_and_symlink_races_fail_closed() {
             for symlink_replacement in [false, true] {
@@ -590,6 +596,7 @@ mod unix {
             }
         }
 
+        #[cfg(unix)]
         #[test]
         fn failed_stage_and_temporary_replacement_preserve_previous_record() {
             let temp = temporary();
@@ -611,6 +618,7 @@ mod unix {
             assert_eq!(fs::read_dir(&path).unwrap().count(), 2);
         }
 
+        #[cfg(unix)]
         #[test]
         fn destination_link_race_is_rejected_without_following_link() {
             let temp = temporary();
@@ -650,29 +658,5 @@ mod unix {
                 storage_error(store.load::<Synthetic>());
             }
         }
-    }
-}
-
-// No weaker fallback on platforms where this descriptor-relative implementation
-// cannot guarantee the same owner-only, no-symlink storage semantics.
-#[cfg(not(unix))]
-pub(crate) struct Store;
-#[cfg(not(unix))]
-pub(crate) struct StoreGuard;
-#[cfg(not(unix))]
-impl Store {
-    pub(crate) fn open(_path: std::path::PathBuf) -> Result<Self, crate::AuthError> {
-        Err(crate::AuthError::Storage)
-    }
-    pub(crate) fn lock(&self) -> Result<StoreGuard, crate::AuthError> {
-        Err(crate::AuthError::Storage)
-    }
-    pub(crate) fn load<T: serde::de::DeserializeOwned>(
-        &self,
-    ) -> Result<Option<T>, crate::AuthError> {
-        Err(crate::AuthError::Storage)
-    }
-    pub(crate) fn save<T: serde::Serialize>(&self, _value: &T) -> Result<(), crate::AuthError> {
-        Err(crate::AuthError::Storage)
     }
 }

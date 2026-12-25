@@ -109,7 +109,7 @@ fn atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         file.write_all(bytes)?;
         file.sync_all()?;
         fs::rename(&tmp, path)?;
-        File::open(path.parent().unwrap())?.sync_all()
+        platform_fs::sync_directory(path.parent().unwrap())
     })();
     if result.is_err() {
         let _ = fs::remove_file(tmp);

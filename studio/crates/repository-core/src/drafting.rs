@@ -1,5 +1,6 @@
 //! Explicit ms/ membership, stable scene identity, and guarded structural transactions.
 //! Plans and external bytes stay in the native host. Renderer approval selects an opaque ID.
+use platform_fs::{FileExt, MetadataExt};
 use crate::{
     content_hash, join, parent, parts, Error, RecoveryStore, Repository, Result, MAX_FILE_BYTES,
     MAX_MANIFEST_BYTES,
@@ -9,13 +10,12 @@ use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
 };
-#[cfg(unix)]
 use {
     crate::errno,
-    rustix::fs::{
+    platform_fs::fs::{
         flock, mkdirat, openat, renameat, unlinkat, AtFlags, FlockOperation, Mode, OFlags,
     },
-    std::{fs::File, io::Write, os::unix::fs::MetadataExt},
+    std::{fs::File, io::Write},
 };
 
 const MANIFEST: &str = "ms/manuscript.json";
@@ -270,8 +270,8 @@ impl DraftingExternalFile {
             let relative = path
                 .strip_prefix(ancestor)
                 .map_err(|_| Error::InvalidPath)?;
-            let relative = relative.to_str().ok_or(Error::InvalidPath)?;
-            root.check_write_manifests(relative)?;
+            let relative = platform_fs::project_path(relative).ok_or(Error::InvalidPath)?;
+            root.check_write_manifests(&relative)?;
         }
         let doc = source.read(name)?;
         if doc.generated_compatibility {
@@ -1322,7 +1322,7 @@ impl Repository {
                     source: Some(path),
                     destination: None,
                 });
-                plan.preview.warnings.push("Deletes this sheet’s Markdown file from this Mac and removes it from the library. Undo is available during this session. Links to this sheet are not rewritten.".into());
+                plan.preview.warnings.push(format!("Deletes this sheet’s Markdown file from this {} and removes it from the library. Undo is available during this session. Links to this sheet are not rewritten.", platform_fs::COMPUTER));
             }
             DraftingChange::SetSheetReference { path, reference } => {
                 scene_path(&path)?;
@@ -2419,15 +2419,12 @@ impl Repository {
         };
         match self.raw(path, max, false) {
             Ok(text) => {
-                #[cfg(unix)]
                 let mode = self
                     .handle(path, false)?
-                    .metadata()
+                    .stat()
                     .map_err(|_| Error::Io)?
                     .mode()
                     & 0o777;
-                #[cfg(not(unix))]
-                let mode = 0o600;
                 Ok(Some(Bytes { text, mode }))
             }
             Err(Error::NotFound) => Ok(None),
@@ -2508,7 +2505,6 @@ impl Repository {
         let inverse = self.apply_drafting(&undo.plan, recovery)?;
         Ok((self.load_drafting()?, inverse))
     }
-    #[cfg(unix)]
     fn apply_drafting_locked(
         &self,
         plan: &DraftingPlan,
@@ -2657,14 +2653,6 @@ impl Repository {
             available: plan.recovery_journal_hash.is_none(),
         })
     }
-    #[cfg(not(unix))]
-    fn apply_drafting_locked(
-        &self,
-        _plan: &DraftingPlan,
-        _recovery: &RecoveryStore,
-    ) -> Result<DraftingUndo> {
-        Err(Error::UnsupportedPlatform)
-    }
     fn preview_interrupted(&self, recovery: &RecoveryStore) -> Result<DraftingPlan> {
         let text = self.raw(JOURNAL, MAX_JOURNAL_BYTES, true)?;
         recovery.verify_structure_receipt(self, &content_hash(&text))?;
@@ -2726,7 +2714,6 @@ impl Repository {
         recovery.with_clean_paths(self, &plan.recovery_paths, || Ok(()))?;
         Ok(plan)
     }
-    #[cfg(unix)]
     pub(crate) fn ensure_directory(&self, path: &str) -> Result<File> {
         let mut base = String::new();
         let mut held = self.handle("", false)?;
@@ -2740,9 +2727,9 @@ impl Repository {
                 Mode::empty(),
             ) {
                 Ok(fd) => held = fd.into(),
-                Err(rustix::io::Errno::NOENT) => {
+                Err(platform_fs::io::Errno::NOENT) => {
                     mkdirat(&held, component, Mode::from_bits_truncate(0o700)).map_err(errno)?;
-                    held.sync_all().map_err(|_| Error::Io)?;
+                    held.sync_directory().map_err(|_| Error::Io)?;
                     held = openat(
                         &held,
                         component,
@@ -2757,7 +2744,6 @@ impl Repository {
         }
         Ok(held)
     }
-    #[cfg(unix)]
     pub(crate) fn write_transition(&self, edit: &Edit) -> Result<()> {
         if self.snapshot(&edit.path)? != edit.before {
             return Err(Error::DraftingChanged);
@@ -2790,7 +2776,7 @@ impl Repository {
                     .map_err(|_| Error::Io)?;
                 // Journal validation restricts these bits to 0o777. mode_t is
                 // u16 on macOS and u32 on Linux; both preserve every allowed bit.
-                rustix::fs::fchmod(&file, Mode::from_bits_truncate(after.mode as _))
+                platform_fs::fs::fchmod(&file, Mode::from_bits_truncate(after.mode as _))
                     .map_err(errno)?;
                 file.sync_all().map_err(|_| Error::Io)?;
                 self.check_directory_identity(parent(&edit.path), &directory)?;
@@ -2805,7 +2791,7 @@ impl Repository {
                 } else {
                     self.check_case_collision(&edit.path)?;
                     // Atomic exclusive publish: POSIX link never overwrites a destination.
-                    rustix::fs::linkat(
+                    platform_fs::fs::linkat(
                         &directory,
                         temporary.as_str(),
                         &directory,
@@ -2813,7 +2799,7 @@ impl Repository {
                         AtFlags::empty(),
                     )
                     .map_err(|e| {
-                        if e == rustix::io::Errno::EXIST {
+                        if e == platform_fs::io::Errno::EXIST {
                             Error::DraftingCollision
                         } else {
                             errno(e)
@@ -2834,22 +2820,20 @@ impl Repository {
             }
             unlinkat(&directory, name, AtFlags::empty()).map_err(errno)?;
         }
-        directory.sync_all().map_err(|_| Error::DraftingUncertain)?;
+        directory.sync_directory().map_err(|_| Error::DraftingUncertain)?;
         Ok(())
     }
-    #[cfg(unix)]
     fn check_directory_identity(&self, path: &str, held: &File) -> Result<()> {
         let current = self
             .handle(path, false)?
-            .metadata()
+            .stat()
             .map_err(|_| Error::Io)?;
-        let held = held.metadata().map_err(|_| Error::Io)?;
+        let held = held.stat().map_err(|_| Error::Io)?;
         if (current.dev(), current.ino()) != (held.dev(), held.ino()) {
             return Err(Error::DraftingChanged);
         }
         Ok(())
     }
-    #[cfg(unix)]
     fn write_journal(&self, journal: &Journal, recovery: &RecoveryStore) -> Result<String> {
         validate_journal(journal, &self.project_key())?;
         let root = self.handle("", false)?;
@@ -2868,30 +2852,29 @@ impl Repository {
         let result = (|| {
             file.write_all(bytes.as_bytes()).map_err(|_| Error::Io)?;
             file.sync_all().map_err(|_| Error::Io)?;
-            rustix::fs::linkat(&root, temporary.as_str(), &root, JOURNAL, AtFlags::empty())
+            platform_fs::fs::linkat(&root, temporary.as_str(), &root, JOURNAL, AtFlags::empty())
                 .map_err(|e| {
-                    if e == rustix::io::Errno::EXIST {
+                    if e == platform_fs::io::Errno::EXIST {
                         Error::DraftingPending
                     } else {
                         errno(e)
                     }
                 })?;
-            root.sync_all().map_err(|_| Error::DraftingUncertain)
+            root.sync_directory().map_err(|_| Error::DraftingUncertain)
         })();
         let _ = unlinkat(&root, temporary.as_str(), AtFlags::empty());
         result.map(|()| hash)
     }
-    #[cfg(unix)]
     fn remove_journal(&self) -> Result<()> {
         let root = self.handle("", false)?;
         unlinkat(&root, JOURNAL, AtFlags::empty()).map_err(|_| Error::DraftingUncertain)?;
-        root.sync_all().map_err(|_| Error::DraftingUncertain)
+        root.sync_directory().map_err(|_| Error::DraftingUncertain)
     }
 }
 #[cfg(test)]
 thread_local! { static FAIL_AFTER_EDIT: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) }; }
 
-#[cfg(all(test, unix))]
+#[cfg(all(test, any(unix, windows)))]
 mod tests {
     use super::*;
     use std::fs;
@@ -2903,9 +2886,9 @@ mod tests {
     }
     impl Fixture {
         fn new() -> Self {
-            let temp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+            let temp = tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
             fs::create_dir(temp.path().join("repo")).unwrap();
-            let repo = Repository::open(temp.path().join("repo").canonicalize().unwrap()).unwrap();
+            let repo = Repository::open(platform_fs::canonicalize(temp.path().join("repo")).unwrap()).unwrap();
             let recovery = RecoveryStore::open(temp.path().join("private")).unwrap();
             Self {
                 temp,
@@ -2941,6 +2924,7 @@ mod tests {
             });
         }
     }
+    #[cfg(unix)]
     #[test]
     fn scene_history_follows_rename_move_and_reopen_when_old_filename_is_reused() {
         let f = Fixture::new();
@@ -4351,7 +4335,7 @@ mod tests {
     #[test]
     fn portable_permission_bits_preserve_every_allowed_mode() {
         for mode in 0u32..=0o777 {
-            let native = rustix::fs::Mode::from_bits_truncate(mode as _);
+            let native = platform_fs::fs::Mode::from_bits_truncate(mode as _);
             assert_eq!(u64::from(native.bits()), u64::from(mode));
         }
     }
@@ -4457,6 +4441,7 @@ mod tests {
         assert_eq!(state.scenes.len(), 2);
         assert_eq!(state.scenes[1].id, original);
     }
+    #[cfg(unix)]
     #[test]
     fn collision_traversal_case_symlink_and_generated_sources_fail_without_writes() {
         let f = Fixture::new();
@@ -4988,6 +4973,7 @@ mod tests {
             Err(Error::UntrustedTransaction)
         );
     }
+    #[cfg(unix)]
     #[test]
     fn captured_external_generated_sources_symlinks_and_reference_text_are_denied() {
         let f = Fixture::new();
@@ -5069,7 +5055,7 @@ mod tests {
     }
     #[test]
     fn abrupt_structure_exit_requires_explicit_authenticated_rollback() {
-        let temp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let temp = tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         fs::create_dir(temp.path().join("repo")).unwrap();
         {
             let repo = Repository::open(temp.path().join("repo")).unwrap();
@@ -5170,6 +5156,6 @@ mod tests {
     include!("reference_sheet_tests.rs");
 }
 
-#[cfg(all(test, unix))]
+#[cfg(all(test, any(unix, windows)))]
 #[path = "drafting_fuzz.rs"]
 mod fuzz;
