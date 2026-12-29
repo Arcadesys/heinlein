@@ -5,9 +5,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{fmt, path::Path};
 
-#[cfg(unix)]
 mod storage;
-#[cfg(unix)]
 pub use storage::{ProposalStore, ReviewStore};
 
 pub const MAX_PROPOSALS: usize = 256;

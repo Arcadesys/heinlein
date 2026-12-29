@@ -198,7 +198,7 @@ fn clean_root(path: &Path, files: &Files) -> Result<()> {
             if p.as_os_str().is_empty() {
                 break;
             }
-            expected.insert(p.to_str().ok_or(Error::UnsafeTree)?.into());
+            expected.insert(platform_fs::project_path(p).ok_or(Error::UnsafeTree)?);
             parent = p.parent();
         }
     }
@@ -211,13 +211,11 @@ fn clean_root(path: &Path, files: &Files) -> Result<()> {
             if meta.file_type().is_symlink() {
                 return Err(Error::UnsafeTree);
             }
-            let relative = entry
-                .path()
+            let path = entry.path();
+            let relative = path
                 .strip_prefix(root.root())
-                .map_err(|_| Error::UnsafeTree)?
-                .to_str()
-                .ok_or(Error::UnsafeTree)?
-                .to_owned();
+                .map_err(|_| Error::UnsafeTree)?;
+            let relative = platform_fs::project_path(relative).ok_or(Error::UnsafeTree)?;
             transport::safe_path(&relative)?;
             if !expected.contains(&relative) {
                 return Err(Error::Uncommitted);
@@ -547,7 +545,7 @@ fn finish(
             return Err(Error::Recovery);
         }
         fs::rename(&root, &backup)?;
-        fs::File::open(registry.sources_root())?.sync_all()?;
+        platform_fs::sync_directory(registry.sources_root())?;
         hook(1)?;
     }
     if stage.exists() {
@@ -555,7 +553,7 @@ fn finish(
             return Err(Error::Recovery);
         }
         fs::rename(&stage, &root)?;
-        fs::File::open(registry.sources_root())?.sync_all()?;
+        platform_fs::sync_directory(registry.sources_root())?;
         hook(2)?;
     }
     let target = transport::tree_files(repo, r.after.head_oid.parse()?)?;
@@ -586,7 +584,7 @@ fn finish(
     let prior = transport::tree_files(repo, r.before.head_oid.parse()?)?;
     clean_root(&backup, &prior).map_err(|_| Error::Recovery)?;
     fs::remove_dir_all(&backup)?;
-    fs::File::open(registry.sources_root())?.sync_all()?;
+    platform_fs::sync_directory(registry.sources_root())?;
     hook(5)?;
     dir.write(JOURNAL, &Option::<Record>::None)?;
     Ok(r.after.clone())

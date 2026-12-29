@@ -1,8 +1,9 @@
 //! Native-selected destinations. No overwrite, no source edits, no network.
 use crate::{LiteralScene, RecoveryStore, Repository};
-use rustix::fs::{
+use platform_fs::fs::{
     linkat, mkdirat, openat, renameat_with, unlinkat, AtFlags, Mode, OFlags, RenameFlags,
 };
+use platform_fs::{FileExt, MetadataExt};
 use std::{
     fs::File,
     io::{Read, Write},
@@ -47,23 +48,22 @@ impl DraftDestination {
         self.parent.join(&self.name)
     }
     fn check(&self) -> Result<()> {
-        use std::os::unix::fs::MetadataExt;
         let current =
             crate::recovery::open_directory(&self.parent, false).map_err(|_| failure())?;
-        let a = current.metadata().map_err(|_| failure())?;
-        let b = self.directory.metadata().map_err(|_| failure())?;
+        let a = current.stat().map_err(|_| failure())?;
+        let b = self.directory.stat().map_err(|_| failure())?;
         if a.dev() != b.dev() || a.ino() != b.ino() {
             return Err(failure());
         }
         Ok(())
     }
     fn absent(&self) -> Result<()> {
-        match rustix::fs::statat(
+        match platform_fs::fs::statat(
             &self.directory,
             self.name.as_str(),
             AtFlags::SYMLINK_NOFOLLOW,
         ) {
-            Err(rustix::io::Errno::NOENT) => Ok(()),
+            Err(platform_fs::io::Errno::NOENT) => Ok(()),
             _ => Err(
                 "That destination already exists. Choose a new name; nothing was overwritten."
                     .into(),
@@ -80,7 +80,7 @@ impl DraftDestination {
         )
         .map_err(|_| failure())?;
         let file = File::from(fd);
-        if !file.metadata().map_err(|_| failure())?.is_file() {
+        if !file.stat().map_err(|_| failure())?.is_file() {
             return Err(failure());
         }
         let mut text = String::new();
@@ -101,12 +101,9 @@ impl DraftDestination {
         for root in self.parent.ancestors() {
             let repo = Repository::open(root).map_err(|_| failure())?;
             let path = self.path();
-            let relative = path
-                .strip_prefix(root)
-                .map_err(|_| failure())?
-                .to_str()
-                .ok_or_else(failure)?;
-            repo.check_write_manifests(relative)
+            let relative = path.strip_prefix(root).map_err(|_| failure())?;
+            let relative = platform_fs::project_path(relative).ok_or_else(failure)?;
+            repo.check_write_manifests(&relative)
                 .map_err(|e| e.to_string())?;
         }
         let temporary = format!(".heinlein-draft-{}.tmp", uuid::Uuid::new_v4());
@@ -126,7 +123,7 @@ impl DraftDestination {
             linkat(&self.directory,temporary.as_str(),&self.directory,self.name.as_str(),AtFlags::empty()).map_err(|_|"The destination appeared while placing. Nothing was overwritten; check the existing file.".to_string())?;
             unlinkat(&self.directory, temporary.as_str(), AtFlags::empty())
                 .map_err(|_| failure())?;
-            self.directory.sync_all().map_err(|_|"The copy may exist, but disk durability is uncertain. Keep the original and check placement.".to_string())?;
+            self.directory.sync_directory().map_err(|_|"The copy may exist, but disk durability is uncertain. Keep the original and check placement.".to_string())?;
             self.verify_file(&crate::content_hash(text))
         })();
         let _ = unlinkat(&self.directory, temporary.as_str(), AtFlags::empty());
@@ -176,7 +173,7 @@ impl DraftDestination {
         guard()?;
         self.check()?;
         renameat_with(&self.directory,stage.as_str(),&self.directory,self.name.as_str(),RenameFlags::NOREPLACE).map_err(|_|"The new project destination appeared or could not be published. The original draft and unpublished stage are retained; check placement.".to_string())?;
-        self.directory.sync_all().map_err(|_|"The project may exist, but its disk durability is uncertain. Check placement before retrying.".to_string())?;
+        self.directory.sync_directory().map_err(|_|"The project may exist, but its disk durability is uncertain. Check placement before retrying.".to_string())?;
         let repo = Repository::open(self.path()).map_err(|e| e.to_string())?;
         verify_scene(
             &repo,

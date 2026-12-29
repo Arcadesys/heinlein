@@ -17,21 +17,17 @@ pub(crate) struct RootId {
     device: u64,
     inode: u64,
 }
-#[cfg(unix)]
 fn root_id(path: &Path) -> Result<RootId> {
-    use std::os::unix::fs::MetadataExt;
-    let m = std::fs::symlink_metadata(path).map_err(|_| "Writing folder is missing")?;
-    if !m.is_dir() || m.file_type().is_symlink() {
+    use platform_fs::MetadataExt;
+    // `is_dir` is false for a link to a folder, because this never follows one.
+    let m = platform_fs::lstat(path).map_err(|_| "Writing folder is missing")?;
+    if !m.is_dir() {
         return Err("Writing folder is unavailable".into());
     }
     Ok(RootId {
         device: m.dev(),
         inode: m.ino(),
     })
-}
-#[cfg(not(unix))]
-fn root_id(_: &Path) -> Result<RootId> {
-    Err("Project locations are unsupported on this platform".into())
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
@@ -282,7 +278,7 @@ impl Store {
                     if !r.path.is_absolute() {
                         return Err("Older folder location is invalid; originals preserved".into());
                     }
-                    let root = r.path.canonicalize().unwrap_or(r.path);
+                    let root = platform_fs::canonicalize(&r.path).unwrap_or(r.path);
                     if root.starts_with(sources) {
                         continue;
                     }
@@ -367,7 +363,7 @@ impl Store {
         Ok(gone)
     }
     pub fn local_root(p: &Project) -> Result<PathBuf> {
-        match &p.location{Location::Local{root,identity:Some(expected)} if root.canonicalize().ok().as_ref()==Some(root)&&root_id(root).ok().as_ref()==Some(expected)=>Ok(root.clone()),_=>Err("The original writing folder is missing or changed. It has not been recreated or replaced".into())}
+        match &p.location{Location::Local{root,identity:Some(expected)} if platform_fs::canonicalize(root).ok().as_ref()==Some(root)&&root_id(root).ok().as_ref()==Some(expected)=>Ok(root.clone()),_=>Err("The original writing folder is missing or changed. It has not been recreated or replaced".into())}
     }
 }
 fn store(app: &tauri::AppHandle) -> Result<Store> {
@@ -728,7 +724,7 @@ fn managed_warnings(r: &Registry, workspace_id: &str) -> Vec<String> {
         super::github::local_project(r, &w, &root)
     })();
     match checked {
-        Err(e) => vec![format!("Heinlein could not check this GitHub copy for unsent changes ({e}). Anything not yet sent would be lost from this Mac.")],
+        Err(e) => vec![format!("Heinlein could not check this GitHub copy for unsent changes ({e}). Anything not yet sent would be lost from this {}.", platform_fs::COMPUTER)],
         Ok(v) => {
             let mut out = vec![];
             if v["uncommitted"].as_bool() != Some(false) {
@@ -746,10 +742,12 @@ fn local_warnings(root: &Path) -> Vec<String> {
         return vec![];
     }
     let Ok(repo) = git2::Repository::discover(root) else {
-        return vec!["This folder is not connected to Git or GitHub. Its writing may exist only on this Mac.".into()];
+        return vec![format!("This folder is not connected to Git or GitHub. Its writing may exist only on this {}.", platform_fs::COMPUTER)];
     };
     let mut out = vec![];
-    let workdir = repo.workdir().and_then(|w| w.canonicalize().ok());
+    let workdir = repo
+        .workdir()
+        .and_then(|w| platform_fs::canonicalize(w).ok());
     let prefix = workdir
         .as_ref()
         .and_then(|w| root.strip_prefix(w).ok())
@@ -761,7 +759,7 @@ fn local_warnings(root: &Path) -> Vec<String> {
             .and_then(|w| w.file_name())
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        out.push(format!("This folder is inside a larger Git repository ({name}). Moving it to the Trash shows up there as deleted files."));
+        out.push(format!("This folder is inside a larger Git repository ({name}). Moving it to the {} shows up there as deleted files.", platform_fs::TRASH));
     }
     let mut opts = git2::StatusOptions::new();
     opts.include_untracked(true)
@@ -829,7 +827,7 @@ fn remove(
                 Ok(_) | Err(github_workspace::Error::Missing) => {}
                 Err(e) => {
                     return Err(format!(
-                        "The writing copy was moved to the Trash, but Heinlein could not finish removing the project ({e}). Try Remove again."
+                        "The writing copy was moved to the {}, but Heinlein could not finish removing the project ({e}). Try Remove again.", platform_fs::TRASH
                     ))
                 }
             }
@@ -849,7 +847,7 @@ mod tests {
     use tempfile::TempDir;
     fn setup() -> (TempDir, Store, PathBuf) {
         let t = TempDir::new().unwrap();
-        let root = t.path().canonicalize().unwrap();
+        let root = platform_fs::canonicalize(t.path()).unwrap();
         let s = Store::open(&root.join("private-library")).unwrap();
         (t, s, root)
     }

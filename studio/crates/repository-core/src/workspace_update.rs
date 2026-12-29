@@ -10,13 +10,12 @@ use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
 };
-#[cfg(unix)]
 use {
-    rustix::fs::{flock, openat, renameat, unlinkat, AtFlags, FlockOperation, Mode, OFlags},
+    platform_fs::fs::{flock, openat, renameat, unlinkat, AtFlags, FlockOperation, Mode, OFlags},
+    platform_fs::{FileExt, MetadataExt},
     std::{
         fs::File,
         io::{Read, Write},
-        os::unix::fs::MetadataExt,
     },
 };
 pub struct UpdatePlan {
@@ -42,31 +41,23 @@ struct Record {
     edits: Vec<Edit>,
 }
 pub struct UpdateStore {
-    #[cfg(unix)]
     path: PathBuf,
-    #[cfg(unix)]
     directory: File,
 }
 impl UpdateStore {
-    #[cfg(unix)]
     pub fn open(path: &Path) -> Result<Self> {
         let directory = crate::recovery::open_directory(path, true)?;
         crate::recovery::private_metadata(&directory, true)?;
         Ok(Self {
-            path: path.canonicalize().map_err(|_| Error::RecoveryIo)?,
+            path: platform_fs::canonicalize(path).map_err(|_| Error::RecoveryIo)?,
             directory,
         })
     }
-    #[cfg(not(unix))]
-    pub fn open(_: &Path) -> Result<Self> {
-        Err(Error::UnsupportedPlatform)
-    }
-    #[cfg(unix)]
     fn check(&self, repo: &Repository) -> Result<()> {
         crate::recovery::private_metadata(&self.directory, true)?;
         let current = crate::recovery::open_directory(&self.path, false)?;
-        let a = current.metadata().map_err(|_| Error::RecoveryIo)?;
-        let b = self.directory.metadata().map_err(|_| Error::RecoveryIo)?;
+        let a = current.stat().map_err(|_| Error::RecoveryIo)?;
+        let b = self.directory.stat().map_err(|_| Error::RecoveryIo)?;
         if a.dev() != b.dev()
             || a.ino() != b.ino()
             || self.path.starts_with(repo.root())
@@ -79,7 +70,6 @@ impl UpdateStore {
     fn name(repo: &Repository) -> String {
         format!("workspace-{}.json", repo.project_key())
     }
-    #[cfg(unix)]
     fn read(&self, repo: &Repository) -> Result<Option<Record>> {
         self.check(repo)?;
         let name = Self::name(repo);
@@ -90,10 +80,10 @@ impl UpdateStore {
             Mode::empty(),
         ) {
             Ok(fd) => File::from(fd),
-            Err(e) if e == rustix::io::Errno::NOENT => return Ok(None),
+            Err(e) if e == platform_fs::io::Errno::NOENT => return Ok(None),
             _ => return Err(Error::RecoveryIo),
         };
-        if !fd.metadata().map_err(|_| Error::RecoveryIo)?.is_file() {
+        if !fd.stat().map_err(|_| Error::RecoveryIo)?.is_file() {
             return Err(Error::RecoveryIo);
         }
         let mut bytes = Vec::new();
@@ -121,7 +111,6 @@ impl UpdateStore {
         }
         Ok(Some(r))
     }
-    #[cfg(unix)]
     fn write(&self, repo: &Repository, r: &Record) -> Result<()> {
         self.check(repo)?;
         let bytes = serde_json::to_vec(r).map_err(|_| Error::RecoveryIo)?;
@@ -150,7 +139,7 @@ impl UpdateStore {
             )
             .map_err(|_| Error::RecoveryIo)?;
             self.directory
-                .sync_all()
+                .sync_directory()
                 .map_err(|_| Error::RecoveryUncertain)
         })();
         if result.is_err() {
@@ -158,24 +147,17 @@ impl UpdateStore {
         }
         result
     }
-    #[cfg(unix)]
     fn remove(&self, repo: &Repository) -> Result<()> {
         self.check(repo)?;
         unlinkat(&self.directory, Self::name(repo).as_str(), AtFlags::empty())
             .map_err(|_| Error::RecoveryIo)?;
         self.directory
-            .sync_all()
+            .sync_directory()
             .map_err(|_| Error::RecoveryUncertain)
     }
-    #[cfg(unix)]
     pub fn pending(&self, repo: &Repository) -> Result<bool> {
         Ok(self.read(repo)?.is_some())
     }
-    #[cfg(not(unix))]
-    pub fn pending(&self, _: &Repository) -> Result<bool> {
-        Err(Error::UnsupportedPlatform)
-    }
-    #[cfg(unix)]
     pub fn finalize(&self, repo: &Repository, id: &str) -> Result<()> {
         let _save = repo.save_gate.lock().map_err(|_| Error::Io)?;
         let r = self.read(repo)?.ok_or(Error::InvalidRecovery)?;
@@ -188,16 +170,10 @@ impl UpdateStore {
         }
         self.remove(repo)
     }
-    #[cfg(not(unix))]
-    pub fn finalize(&self, _: &Repository, _: &str) -> Result<()> {
-        Err(Error::UnsupportedPlatform)
-    }
-    #[cfg(unix)]
     pub fn rollback(&self, repo: &Repository) -> Result<()> {
         let _save = repo.save_gate.lock().map_err(|_| Error::Io)?;
         self.rollback_unlocked(repo)
     }
-    #[cfg(unix)]
     fn rollback_unlocked(&self, repo: &Repository) -> Result<()> {
         let Some(r) = self.read(repo)? else {
             return Ok(());
@@ -217,10 +193,6 @@ impl UpdateStore {
             })?;
         }
         self.remove(repo)
-    }
-    #[cfg(not(unix))]
-    pub fn rollback(&self, _: &Repository) -> Result<()> {
-        Err(Error::UnsupportedPlatform)
     }
 }
 fn author_path(path: &str) -> Result<()> {
@@ -311,7 +283,6 @@ impl Repository {
         }
         Ok(())
     }
-    #[cfg(unix)]
     pub fn apply_workspace_update(
         &self,
         plan: &UpdatePlan,
@@ -368,15 +339,5 @@ impl Repository {
             }
             Ok(())
         })
-    }
-    #[cfg(not(unix))]
-    pub fn apply_workspace_update(
-        &self,
-        _: &UpdatePlan,
-        _: &UpdateStore,
-        _: &RecoveryStore,
-        _: impl Fn(usize) -> Result<()>,
-    ) -> Result<()> {
-        Err(Error::UnsupportedPlatform)
     }
 }

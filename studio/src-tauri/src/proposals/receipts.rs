@@ -4,13 +4,12 @@ use super::{id, now, valid_id, Receipt, Result, Review};
 use repository_core::Repository;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
-#[cfg(unix)]
 use {
-    rustix::fs::{flock, mkdirat, open, openat, FlockOperation, Mode, OFlags},
+    platform_fs::fs::{flock, mkdirat, openat, FlockOperation, Mode, OFlags},
+    platform_fs::{FileExt, MetadataExt},
     std::{
         fs::File,
         io::{Read, Write},
-        os::unix::fs::MetadataExt,
         path::PathBuf,
     },
 };
@@ -123,29 +122,24 @@ impl Intent {
 }
 pub struct ReceiptStore {
     gate: std::sync::Mutex<()>,
-    #[cfg(unix)]
     path: PathBuf,
-    #[cfg(unix)]
     directory: File,
     #[cfg(test)]
     fail_completion: std::cell::Cell<bool>,
     #[cfg(test)]
     fail_intent: std::cell::Cell<bool>,
 }
-#[cfg(unix)]
 struct Lock<'a>(&'a File);
-#[cfg(unix)]
 impl Drop for Lock<'_> {
     fn drop(&mut self) {
         let _ = flock(self.0, FlockOperation::Unlock);
     }
 }
 impl ReceiptStore {
-    #[cfg(unix)]
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let directory = open_directory(path.as_ref(), true)?;
         private(&directory, true)?;
-        let path = path.as_ref().canonicalize().map_err(|e| e.to_string())?;
+        let path = platform_fs::canonicalize(path.as_ref()).map_err(|e| e.to_string())?;
         Ok(Self {
             gate: std::sync::Mutex::new(()),
             path,
@@ -156,11 +150,6 @@ impl ReceiptStore {
             fail_intent: false.into(),
         })
     }
-    #[cfg(not(unix))]
-    pub fn open(_path: impl AsRef<Path>) -> Result<Self> {
-        Err("Proposal receipts currently require macOS or Linux".into())
-    }
-    #[cfg(unix)]
     pub(crate) fn with_lock<T>(
         &self,
         repo: &Repository,
@@ -176,21 +165,12 @@ impl ReceiptStore {
         self.check(repo)?;
         operation()
     }
-    #[cfg(not(unix))]
-    pub(crate) fn with_lock<T>(
-        &self,
-        _repo: &Repository,
-        _operation: impl FnOnce() -> Result<T>,
-    ) -> Result<T> {
-        Err("Unsupported platform".into())
-    }
-    #[cfg(unix)]
     fn check(&self, repo: &Repository) -> Result<()> {
         private(&self.directory, true)?;
         let fresh = open_directory(&self.path, false)?;
         private(&fresh, true)?;
-        let current = fresh.metadata().map_err(|e| e.to_string())?;
-        let held = self.directory.metadata().map_err(|e| e.to_string())?;
+        let current = fresh.stat().map_err(|e| e.to_string())?;
+        let held = self.directory.stat().map_err(|e| e.to_string())?;
         if (held.dev(), held.ino()) != (current.dev(), current.ino())
             || self.path.starts_with(repo.root())
             || repo.root().starts_with(&self.path)
@@ -199,11 +179,10 @@ impl ReceiptStore {
         }
         Ok(())
     }
-    #[cfg(unix)]
     fn inventory(&self) -> Result<(Vec<String>, u64)> {
         let mut names = vec![];
         let mut total = 0;
-        for (i, entry) in rustix::fs::Dir::read_from(&self.directory)
+        for (i, entry) in platform_fs::fs::Dir::read_from(&self.directory)
             .map_err(|e| e.to_string())?
             .enumerate()
         {
@@ -225,7 +204,7 @@ impl ReceiptStore {
                 );
             }
             let file = self.file(name)?;
-            let size = file.metadata().map_err(|e| e.to_string())?.len();
+            let size = file.stat().map_err(|e| e.to_string())?.len();
             if size > MAX_RECORD_BYTES {
                 return Err("Local receipt is too large".into());
             }
@@ -237,7 +216,6 @@ impl ReceiptStore {
         }
         Ok((names, total))
     }
-    #[cfg(unix)]
     fn file(&self, name: &str) -> Result<File> {
         let file = File::from(
             openat(
@@ -251,7 +229,6 @@ impl ReceiptStore {
         private(&file, false)?;
         Ok(file)
     }
-    #[cfg(unix)]
     fn read<T: serde::de::DeserializeOwned>(&self, name: &str) -> Result<T> {
         let file = self.file(name)?;
         let mut bytes = vec![];
@@ -263,7 +240,6 @@ impl ReceiptStore {
         }
         serde_json::from_slice(&bytes).map_err(|_| "Incomplete or invalid receipt. Preserve it and inspect current source; automatic retry is blocked".into())
     }
-    #[cfg(unix)]
     fn append(&self, repo: &Repository, name: &str, record: &impl Serialize) -> Result<()> {
         self.check(repo)?;
         let (names, total) = self.inventory()?;
@@ -289,12 +265,11 @@ impl ReceiptStore {
             .map_err(|_| "Receipt write failed; inspect source before retrying")?;
         file.sync_all()
             .map_err(|_| "Receipt durability is uncertain; inspect source before retrying")?;
-        self.directory.sync_all().map_err(|_| {
+        self.directory.sync_directory().map_err(|_| {
             "Receipt directory durability is uncertain; inspect source before retrying"
         })?;
         Ok(())
     }
-    #[cfg(unix)]
     pub(crate) fn read_all(&self, repo: &Repository) -> Result<Vec<Receipt>> {
         self.check(repo)?;
         let (names, _) = self.inventory()?;
@@ -349,10 +324,6 @@ impl ReceiptStore {
         records.sort_by(|a, b| (b.created_at_ms, &b.id).cmp(&(a.created_at_ms, &a.id)));
         Ok(records)
     }
-    #[cfg(not(unix))]
-    pub(crate) fn read_all(&self, _repo: &Repository) -> Result<Vec<Receipt>> {
-        Err("Unsupported platform".into())
-    }
     pub(super) fn require_unattempted(&self, repo: &Repository, proposal_id: &str) -> Result<()> {
         if self
             .read_all(repo)?
@@ -363,7 +334,6 @@ impl ReceiptStore {
         }
         Ok(())
     }
-    #[cfg(unix)]
     pub(super) fn write_rejection(
         &self,
         repo: &Repository,
@@ -391,14 +361,6 @@ impl ReceiptStore {
         )?;
         Ok(rejection.receipt())
     }
-    #[cfg(not(unix))]
-    pub(super) fn write_rejection(
-        &self,
-        _repo: &Repository,
-        _proposal: proposal_store::PendingProposal,
-    ) -> Result<Receipt> {
-        Err("Unsupported platform".into())
-    }
     pub(super) fn require_unreverted(&self, repo: &Repository, receipt_id: &str) -> Result<()> {
         if self
             .read_all(repo)?
@@ -412,7 +374,6 @@ impl ReceiptStore {
         }
         Ok(())
     }
-    #[cfg(unix)]
     pub(super) fn write_intent(&self, repo: &Repository, intent: &Intent) -> Result<()> {
         #[cfg(test)]
         if self.fail_intent.get() {
@@ -430,11 +391,6 @@ impl ReceiptStore {
         }
         self.append(repo, &intent_name(intent), intent)
     }
-    #[cfg(not(unix))]
-    pub(super) fn write_intent(&self, _repo: &Repository, _intent: &Intent) -> Result<()> {
-        Err("Unsupported platform".into())
-    }
-    #[cfg(unix)]
     pub(super) fn write_completion(
         &self,
         repo: &Repository,
@@ -456,16 +412,6 @@ impl ReceiptStore {
                 message,
             },
         )
-    }
-    #[cfg(not(unix))]
-    pub(super) fn write_completion(
-        &self,
-        _repo: &Repository,
-        _intent: &Intent,
-        _status: &str,
-        _message: Option<String>,
-    ) -> Result<()> {
-        Err("Unsupported platform".into())
     }
     #[cfg(test)]
     pub(super) fn fail_completions(&self) {
@@ -505,16 +451,13 @@ fn valid_name(name: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
         && valid_id(id)
 }
-#[cfg(unix)]
 fn private(file: &File, directory: bool) -> Result<()> {
-    let meta = file
-        .metadata()
-        .map_err(|_| "Receipt metadata unavailable")?;
+    let meta = file.stat().map_err(|_| "Receipt metadata unavailable")?;
     if (if directory {
         !meta.is_dir()
     } else {
         !meta.is_file() || meta.nlink() != 1
-    }) || meta.uid() != rustix::process::geteuid().as_raw()
+    }) || meta.uid() != platform_fs::process::geteuid().as_raw()
         || meta.mode() & 0o077 != 0
     {
         return Err(
@@ -523,21 +466,19 @@ fn private(file: &File, directory: bool) -> Result<()> {
     }
     Ok(())
 }
-#[cfg(unix)]
 fn open_directory(path: &Path, create_leaf: bool) -> Result<File> {
     if !path.is_absolute() {
         return Err("Receipt storage must be an absolute native-selected path".into());
     }
     let components: Vec<_> = path.components().collect();
-    let mut fd = open(
-        "/",
+    let mut fd = platform_fs::open_root(
+        path,
         OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-        Mode::empty(),
     )
     .map_err(|_| "Receipt root is unavailable")?;
     for (index, component) in components.iter().enumerate() {
         match component {
-            std::path::Component::RootDir => {}
+            std::path::Component::Prefix(_) | std::path::Component::RootDir => {}
             std::path::Component::Normal(name) => {
                 let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
                 match openat(&fd, *name, flags, Mode::empty()) {
@@ -546,14 +487,15 @@ fn open_directory(path: &Path, create_leaf: bool) -> Result<File> {
                             // Also retry parent durability when a previous creation
                             // succeeded but its parent fsync reported an error.
                             File::from(
-                                rustix::io::dup(&fd).map_err(|_| "Receipt parent unavailable")?,
+                                platform_fs::io::dup(&fd)
+                                    .map_err(|_| "Receipt parent unavailable")?,
                             )
-                            .sync_all()
+                            .sync_directory()
                             .map_err(|_| "Receipt parent durability is uncertain")?;
                         }
                         fd = next;
                     }
-                    Err(rustix::io::Errno::NOENT)
+                    Err(platform_fs::io::Errno::NOENT)
                         if create_leaf && index + 1 == components.len() =>
                     {
                         match mkdirat(&fd, *name, Mode::from_bits_truncate(0o700)) {
@@ -561,13 +503,13 @@ fn open_directory(path: &Path, create_leaf: bool) -> Result<File> {
                                 // Make the new directory entry durable before any
                                 // intent inside it can authorize a manuscript save.
                                 File::from(
-                                    rustix::io::dup(&fd)
+                                    platform_fs::io::dup(&fd)
                                         .map_err(|_| "Receipt parent unavailable")?,
                                 )
-                                .sync_all()
+                                .sync_directory()
                                 .map_err(|_| "Receipt parent durability is uncertain")?;
                             }
-                            Err(rustix::io::Errno::EXIST) => {}
+                            Err(platform_fs::io::Errno::EXIST) => {}
                             Err(_) => return Err("Cannot create private receipt directory".into()),
                         }
                         fd = openat(&fd, *name, flags, Mode::empty())

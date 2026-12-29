@@ -16,26 +16,127 @@ struct OsVault {
     account: String,
 }
 #[cfg(not(test))]
-impl OsVault {
-    fn entry(&self) -> Result<keyring::Entry> {
-        keyring::Entry::new("me.thearcades.heinlein.studio.chatgpt", &self.account)
-            .map_err(|_| AuthError::Storage)
-    }
-}
-#[cfg(not(test))]
-impl Vault for OsVault {
-    fn load(&self) -> Result<Option<Vec<u8>>> {
-        match self.entry()?.get_secret() {
+impl Entries for OsVault {
+    fn get(&self, suffix: &str) -> Result<Option<Vec<u8>>> {
+        match self.entry(suffix)?.get_secret() {
             Ok(bytes) => Ok(Some(bytes)),
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(_) => Err(AuthError::Storage),
         }
     }
-    fn save(&self, bytes: &[u8]) -> Result<()> {
-        self.entry()?
+    fn set(&self, suffix: &str, bytes: &[u8]) -> Result<()> {
+        self.entry(suffix)?
             .set_secret(bytes)
             .map_err(|_| AuthError::Storage)
     }
+    #[cfg(windows)]
+    fn delete(&self, suffix: &str) -> Result<()> {
+        match self.entry(suffix)?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(_) => Err(AuthError::Storage),
+        }
+    }
+}
+#[cfg(not(test))]
+impl OsVault {
+    fn entry(&self, suffix: &str) -> Result<keyring::Entry> {
+        keyring::Entry::new(
+            "me.thearcades.heinlein.studio.chatgpt",
+            &format!("{}{suffix}", self.account),
+        )
+        .map_err(|_| AuthError::Storage)
+    }
+}
+#[cfg(not(test))]
+impl Vault for OsVault {
+    fn load(&self) -> Result<Option<Vec<u8>>> {
+        load_parts(self)
+    }
+    fn save(&self, bytes: &[u8]) -> Result<()> {
+        #[cfg(windows)]
+        return save_parts(self, bytes);
+        #[cfg(not(windows))]
+        self.set("", bytes)
+    }
+}
+
+/// Named entries in one vault. The empty suffix is the entry readers start from.
+trait Entries {
+    fn get(&self, suffix: &str) -> Result<Option<Vec<u8>>>;
+    fn set(&self, suffix: &str, bytes: &[u8]) -> Result<()>;
+    #[cfg(any(windows, test))]
+    fn delete(&self, suffix: &str) -> Result<()>;
+}
+/// Windows Credential Manager holds at most 2,560 bytes per entry, less than one set of
+/// sign-in tokens. Larger secrets are written as a fresh set of parts, and only then does
+/// the main entry point at them, so an interrupted save leaves the previous secret whole.
+#[cfg(any(windows, test))]
+const PART_BYTES: usize = 2048;
+const PARTS: &[u8] = b"heinlein-parts-v1:";
+const MAX_PARTS: usize = 1024;
+fn parts_index(bytes: &[u8]) -> Result<Option<(String, usize)>> {
+    let Some(index) = bytes.strip_prefix(PARTS) else {
+        return Ok(None);
+    };
+    let text = std::str::from_utf8(index).map_err(|_| AuthError::Storage)?;
+    let (id, count) = text.split_once(':').ok_or(AuthError::Storage)?;
+    let count: usize = count.parse().map_err(|_| AuthError::Storage)?;
+    if uuid::Uuid::parse_str(id).is_err() || count == 0 || count > MAX_PARTS {
+        return Err(AuthError::Storage);
+    }
+    Ok(Some((id.to_owned(), count)))
+}
+fn load_parts(entries: &impl Entries) -> Result<Option<Vec<u8>>> {
+    let Some(main) = entries.get("")? else {
+        return Ok(None);
+    };
+    let Some((id, count)) = parts_index(&main)? else {
+        return Ok(Some(main));
+    };
+    let mut bytes = Vec::new();
+    for part in 0..count {
+        let part = entries.get(&format!("#{id}#{part}"))?;
+        bytes.extend(part.ok_or(AuthError::Storage)?);
+    }
+    Ok(Some(bytes))
+}
+#[cfg(any(windows, test))]
+fn save_parts(entries: &impl Entries, bytes: &[u8]) -> Result<()> {
+    let previous = match entries.get("")? {
+        Some(main) => parts_index(&main).unwrap_or_default(),
+        None => None,
+    };
+    if bytes.len() <= PART_BYTES {
+        entries.set("", bytes)?;
+    } else {
+        let id = uuid::Uuid::new_v4().to_string();
+        let parts = bytes.chunks(PART_BYTES);
+        let count = parts.len();
+        if count > MAX_PARTS {
+            return Err(AuthError::Storage);
+        }
+        let written = parts
+            .enumerate()
+            .try_for_each(|(at, part)| entries.set(&format!("#{id}#{at}"), part))
+            .and_then(|()| {
+                let mut index = PARTS.to_vec();
+                index.extend(format!("{id}:{count}").into_bytes());
+                entries.set("", &index)
+            });
+        if let Err(error) = written {
+            for at in 0..count {
+                let _ = entries.delete(&format!("#{id}#{at}"));
+            }
+            return Err(error);
+        }
+    }
+    // The new secret is already in place; a leftover old part is only clutter.
+    if let Some((id, count)) = previous {
+        for at in 0..count {
+            let _ = entries.delete(&format!("#{id}#{at}"));
+        }
+    }
+    Ok(())
 }
 
 #[derive(Serialize, Deserialize)]
@@ -123,7 +224,7 @@ impl Store {
             account: format!(
                 "profile-{:x}",
                 Sha256::digest(
-                    path.canonicalize()
+                    platform_fs::canonicalize(&path)
                         .map_err(|_| AuthError::Storage)?
                         .as_os_str()
                         .as_encoded_bytes()
@@ -285,7 +386,8 @@ mod tests {
     }
     #[test]
     fn migration_and_restart_keep_preferences_and_only_vault_has_secrets() {
-        let temp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let temp =
+            tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         let path = temp.path().join("auth");
         let file = storage::Store::open(path.clone()).unwrap();
         let db = legacy();
@@ -321,7 +423,9 @@ mod tests {
     #[test]
     fn denied_vault_read_or_write_preserves_legacy_bytes_and_can_retry() {
         for read in [false, true] {
-            let temp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+            let temp =
+                tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap())
+                    .unwrap();
             let path = temp.path().join("auth");
             let file = storage::Store::open(path.clone()).unwrap();
             file.save(&legacy()).unwrap();
@@ -343,7 +447,8 @@ mod tests {
     }
     #[test]
     fn interrupted_cleanup_uses_rotated_vault_never_old_file_token() {
-        let temp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let temp =
+            tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         let path = temp.path().join("auth");
         let file = storage::Store::open(path.clone()).unwrap();
         let old = legacy();
@@ -376,7 +481,9 @@ mod tests {
     #[test]
     fn missing_or_corrupt_vault_never_falls_back_to_legacy_or_overwrites_it() {
         for variant in 0..4 {
-            let temp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+            let temp =
+                tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap())
+                    .unwrap();
             let path = temp.path().join("auth");
             let file = storage::Store::open(path.clone()).unwrap();
             let mut db = legacy();
@@ -408,5 +515,74 @@ mod tests {
             assert_eq!(before, std::fs::read(path.join("auth.json")).unwrap());
             assert_eq!(saved, vault.load().unwrap());
         }
+    }
+}
+
+#[cfg(test)]
+mod parts_tests {
+    use super::*;
+    use std::{cell::RefCell, collections::BTreeMap};
+
+    #[derive(Default)]
+    struct Small {
+        entries: RefCell<BTreeMap<String, Vec<u8>>>,
+        writes_left: std::cell::Cell<Option<usize>>,
+    }
+    impl Entries for Small {
+        fn get(&self, suffix: &str) -> Result<Option<Vec<u8>>> {
+            Ok(self.entries.borrow().get(suffix).cloned())
+        }
+        fn set(&self, suffix: &str, bytes: &[u8]) -> Result<()> {
+            assert!(bytes.len() <= 2560, "over the Windows limit");
+            if let Some(left) = self.writes_left.get() {
+                if left == 0 {
+                    return Err(AuthError::Storage);
+                }
+                self.writes_left.set(Some(left - 1));
+            }
+            self.entries
+                .borrow_mut()
+                .insert(suffix.into(), bytes.into());
+            Ok(())
+        }
+        fn delete(&self, suffix: &str) -> Result<()> {
+            self.entries.borrow_mut().remove(suffix);
+            Ok(())
+        }
+    }
+    #[test]
+    fn large_secrets_round_trip_and_leave_no_old_parts() {
+        let vault = Small::default();
+        assert_eq!(load_parts(&vault).unwrap(), None);
+        for size in [10, 2048, 2049, 9000, 5000, 3] {
+            let secret: Vec<u8> = (0..size).map(|n| n as u8).collect();
+            save_parts(&vault, &secret).unwrap();
+            assert_eq!(load_parts(&vault).unwrap(), Some(secret));
+            let parts = if size <= 2048 {
+                0
+            } else {
+                (size as usize).div_ceil(2048)
+            };
+            assert_eq!(vault.entries.borrow().len(), 1 + parts);
+        }
+    }
+    #[test]
+    fn an_interrupted_save_keeps_the_previous_secret() {
+        let vault = Small::default();
+        save_parts(&vault, &[7; 6000]).unwrap();
+        for writes in 0..5 {
+            vault.writes_left.set(Some(writes));
+            assert!(save_parts(&vault, &[8; 9000]).is_err());
+            assert_eq!(load_parts(&vault).unwrap(), Some(vec![7; 6000]));
+            assert_eq!(vault.entries.borrow().len(), 4);
+        }
+    }
+    #[test]
+    fn a_missing_part_is_an_error_rather_than_a_shorter_secret() {
+        let vault = Small::default();
+        save_parts(&vault, &[7; 6000]).unwrap();
+        let part = vault.entries.borrow().keys().last().cloned().unwrap();
+        vault.delete(&part).unwrap();
+        assert!(load_parts(&vault).is_err());
     }
 }

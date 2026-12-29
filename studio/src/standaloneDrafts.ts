@@ -288,7 +288,7 @@ export function createStandaloneDrafts(core: LocalCore, hooks: {
         if (opened?.pending.length)
             toolbar.append(btn('Check previous placement', () => void reconcile()));
         for (const receipt of opened?.loaded.draft.placements ?? [])
-            actions.append(btn(`Open placed copy: ${receipt.destination.split('/').pop()}`, () => void openCopy(receipt.id)));
+            actions.append(btn(`Open placed copy: ${receipt.destination.split(/[\\/]/).pop()}`, () => void openCopy(receipt.id)));
         const body = node('div');
         body.className = 'standalone-editor';
         view.append(title, status, toolbar, body, node('p', 'Choosing a destination makes an independent copy. Nothing is uploaded or shared by keeping this draft here.'));

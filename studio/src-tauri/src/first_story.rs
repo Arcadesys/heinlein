@@ -461,7 +461,7 @@ mod tests {
     #[test]
     fn native_preview_is_session_bound_single_use_and_cancel_does_not_write() {
         let temp = tempfile::TempDir::new().unwrap();
-        let root = temp.path().canonicalize().unwrap();
+        let root = platform_fs::canonicalize(temp.path()).unwrap();
         let source = root.join("source");
         fs::create_dir_all(source.join("ms")).unwrap();
         fs::write(source.join("ms/scene.md"), "Synthetic scene.").unwrap();

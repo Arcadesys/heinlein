@@ -3,12 +3,12 @@ use crate::{
     recovery::{open_directory, private_metadata},
     Error, Repository, Result,
 };
-use rustix::fs::{flock, openat, renameat, unlinkat, AtFlags, FlockOperation, Mode, OFlags};
+use platform_fs::fs::{flock, openat, renameat, unlinkat, AtFlags, FlockOperation, Mode, OFlags};
+use platform_fs::{FileExt, MetadataExt};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::File,
     io::{Read, Write},
-    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
 };
 const RECORD: &str = "selection-v1.json";
@@ -63,8 +63,8 @@ impl SelectionStore {
     fn lock(&self) -> Result<File> {
         let current = open_directory(&self.path, false)?;
         private_metadata(&current, true)?;
-        let a = current.metadata().map_err(|_| Error::RecoveryIo)?;
-        let b = self.directory.metadata().map_err(|_| Error::RecoveryIo)?;
+        let a = current.stat().map_err(|_| Error::RecoveryIo)?;
+        let b = self.directory.stat().map_err(|_| Error::RecoveryIo)?;
         if (a.dev(), a.ino()) != (b.dev(), b.ino()) {
             return Err(Error::RecoveryIo);
         }
@@ -93,7 +93,7 @@ impl SelectionStore {
             Mode::empty(),
         ) {
             Ok(fd) => File::from(fd),
-            Err(rustix::io::Errno::NOENT) => return Ok(None),
+            Err(platform_fs::io::Errno::NOENT) => return Ok(None),
             Err(_) => return Err(Error::RecoveryIo),
         };
         private_metadata(&file, false)?;
@@ -171,7 +171,7 @@ impl SelectionStore {
             renameat(&self.directory, name.as_str(), &self.directory, RECORD)
                 .map_err(|_| Error::RecoveryIo)?;
             self.directory
-                .sync_all()
+                .sync_directory()
                 .map_err(|_| Error::RecoveryUncertain)?;
             Ok(state)
         })();
@@ -290,7 +290,8 @@ mod tests {
     use super::*;
     #[test]
     fn selection_restart_switch_revoke_and_root_replacement() {
-        let tmp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let tmp =
+            tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         let root = tmp.path();
         for name in ["a", "b"] {
             std::fs::create_dir(root.join(name)).unwrap();
@@ -334,9 +335,11 @@ mod tests {
             "Exact — 🦊\r\n".as_bytes()
         );
     }
+    #[cfg(unix)]
     #[test]
     fn corrupt_symlink_and_repository_overlap_never_expand_access() {
-        let tmp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let tmp =
+            tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         let dir = tmp.path().join("selection");
         let s = SelectionStore::open(&dir).unwrap();
         std::fs::write(dir.join(RECORD), b"bad").unwrap();

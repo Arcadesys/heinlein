@@ -82,7 +82,7 @@ pub fn disk_files(root: &repository_core::Repository, tracked: &Files) -> Result
         let meta = std::fs::symlink_metadata(&target).map_err(|_| Error::Changed)?;
         if !meta.is_file()
             || meta.file_type().is_symlink()
-            || target.canonicalize().map_err(|_| Error::Changed)? != target
+            || platform_fs::canonicalize(&target).map_err(|_| Error::Changed)? != target
             || meta.len() != entry.size as u64
             || Oid::hash_file(git2::ObjectType::Blob, &target)? != entry.oid
         {

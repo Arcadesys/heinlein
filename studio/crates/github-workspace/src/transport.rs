@@ -406,7 +406,7 @@ pub fn materialize(repo: &Repository, root: &Path, files: &Files) -> Result<()> 
     let mut directories: Vec<_> = directories.into_iter().collect();
     directories.sort_by_key(|p| std::cmp::Reverse(p.components().count()));
     for dir in directories {
-        fs::File::open(dir)?.sync_all()?;
+        platform_fs::sync_directory(dir)?;
     }
     Ok(())
 }

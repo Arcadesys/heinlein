@@ -1,4 +1,4 @@
-//! Move folders to the macOS Trash so the author can put them back from Finder.
+//! Move folders to the Trash or Recycle Bin so the author can put them back.
 use std::path::Path;
 
 #[cfg(target_os = "macos")]
@@ -18,7 +18,12 @@ pub(crate) fn move_to_trash(path: &Path) -> Result<(), String> {
         })
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+pub(crate) fn move_to_trash(path: &Path) -> Result<(), String> {
+    platform_fs::recycle(path).map_err(|e| e.to_string())
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 pub(crate) fn move_to_trash(_: &Path) -> Result<(), String> {
-    Err("Moving folders to the Trash is only available on macOS".into())
+    Err("Moving folders to the Trash is only available on macOS and Windows".into())
 }

@@ -57,7 +57,6 @@ struct Scope {
     store: Option<ProposalStore>,
     origin: ProposalOrigin,
     snapshots: Mutex<BTreeMap<String, SnapshotPin>>,
-    #[cfg(unix)]
     root_identity: (u64, u64),
 }
 struct SnapshotPin {
@@ -74,10 +73,8 @@ pub struct LocalMcp {
 #[derive(Clone)]
 enum Source {
     Pinned(Pinned),
-    #[cfg(unix)]
     Studio(Arc<StudioSelection>),
 }
-#[cfg(unix)]
 struct StudioSelection {
     store: repository_core::mcp_selection::SelectionStore,
     client_label: String,
@@ -138,11 +135,9 @@ impl LocalMcp {
     pub fn tools(&self) -> Vec<Tool> {
         match &self.source {
             Source::Pinned(server) => server.tools(),
-            #[cfg(unix)]
             Source::Studio(_) => tool_definitions(),
         }
     }
-    #[cfg(unix)]
     pub fn follow_studio(directory: &Path, client_label: String) -> Result<Self, String> {
         if client_label.is_empty()
             || client_label.len() > 128
@@ -223,7 +218,6 @@ impl LocalMcp {
     fn execute_source(&self, name: &str, arguments: Value) -> AppResult<Value> {
         match &self.source {
             Source::Pinned(server) => server.execute(name, arguments),
-            #[cfg(unix)]
             Source::Studio(studio) => {
                 let _gate = studio.call_gate.lock().unwrap_or_else(|e| e.into_inner());
                 studio.store.with_current(|state|{
@@ -281,7 +275,6 @@ impl Pinned {
         store: Option<&Path>,
         client_label: String,
     ) -> Result<Self, String> {
-        #[cfg(unix)]
         let root_identity = repository
             .verified_root_identity()
             .map_err(|_| "Selected repository moved or changed")?;
@@ -376,7 +369,6 @@ impl Pinned {
                 return Err("Selected scenes must be unique".into());
             }
         }
-        #[cfg(unix)]
         if repository
             .verified_root_identity()
             .map_err(|_| "Selected repository moved or changed")?
@@ -414,13 +406,11 @@ impl Pinned {
                 store,
                 origin: ProposalOrigin::local_mcp(uuid::Uuid::new_v4().to_string(), client_label),
                 snapshots: Mutex::new(BTreeMap::new()),
-                #[cfg(unix)]
                 root_identity,
             }),
         })
     }
     fn check_root(&self) -> AppResult<()> {
-        #[cfg(unix)]
         if self
             .scope
             .repository
@@ -771,13 +761,14 @@ pub async fn serve_stdio(server: LocalMcp) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(all(test, unix))]
+#[cfg(all(test, any(unix, windows)))]
 mod bound_repository_tests {
     use super::*;
     #[test]
     fn scope_construction_cannot_reopen_a_replaced_authorized_root() {
         for project_wide in [false, true] {
-            let t = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+            let t = tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap())
+                .unwrap();
             let root = t.path().join("allowed");
             std::fs::create_dir(&root).unwrap();
             std::fs::write(root.join("scene.md"), "Allowed bytes").unwrap();

@@ -254,6 +254,7 @@ fn unreadable_or_newer_settings_are_reported_and_kept() {
     .is_err());
 }
 
+#[cfg(unix)]
 #[test]
 fn private_settings_are_owner_only() {
     use std::os::unix::fs::PermissionsExt;

@@ -1357,7 +1357,7 @@ mod tests {
     #[test]
     fn private_account_storage_cannot_overlap_manuscript_roots() {
         let temp = tempfile::tempdir().unwrap();
-        let root = temp.path().canonicalize().unwrap();
+        let root = platform_fs::canonicalize(temp.path()).unwrap();
         let manuscript = root.join("manuscript");
         std::fs::create_dir(&manuscript).unwrap();
         let future_private = root.join("private").join("chatgpt-auth");
@@ -1381,7 +1381,7 @@ mod tests {
     #[test]
     fn private_storage_overlap_resolves_symlinked_existing_parent() {
         let temp = tempfile::tempdir().unwrap();
-        let root = temp.path().canonicalize().unwrap();
+        let root = platform_fs::canonicalize(temp.path()).unwrap();
         let manuscript = root.join("manuscript");
         std::fs::create_dir(&manuscript).unwrap();
         let alias = root.join("storage-alias");

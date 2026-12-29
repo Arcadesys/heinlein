@@ -6,6 +6,7 @@ fn file_split_change(source: &str, path: &str, text: &str, offset: usize) -> Dra
         byte_offset: offset,
     }
 }
+#[cfg(unix)]
 #[test]
 fn file_split_exact_bytes_modes_no_metadata_reopen_and_inverse() {
     use std::os::unix::fs::PermissionsExt;
@@ -125,6 +126,7 @@ fn file_split_strict_private_two_file_journals_forward_inverse_and_forgery() {
     f.put(JOURNAL, &serde_json::to_string(&journal).unwrap());
     assert!(f.repo.preview_interrupted(&f.recovery).is_err());
 }
+#[cfg(unix)]
 #[test]
 fn file_split_registration_after_interruption_refuses_rollback_before_inverse_planning() {
     use std::os::unix::fs::MetadataExt;
@@ -201,6 +203,7 @@ fn file_split_registration_after_interruption_refuses_rollback_before_inverse_pl
         assert_eq!(fs::metadata(receipt).unwrap().mode(), receipt_mode);
     }
 }
+#[cfg(unix)]
 #[test]
 fn file_split_registration_after_rollback_preview_is_already_guarded_at_apply() {
     use std::os::unix::fs::MetadataExt;
@@ -289,7 +292,11 @@ fn file_split_refuses_boundaries_stale_recovery_and_destination_races() {
         );
         assert!(!f.repo.root().join("suffix.md").exists());
     }
-    for race in ["source", "destination", "case", "recovery", "symlink"] {
+    let mut races = vec!["source", "destination", "case", "recovery"];
+    if cfg!(unix) {
+        races.push("symlink");
+    }
+    for race in races {
         let f = Fixture::new();
         f.put("story.md", "first second");
         let plan = f
@@ -315,6 +322,7 @@ fn file_split_refuses_boundaries_stale_recovery_and_destination_races() {
                     .unwrap();
             }
             _ => {
+                #[cfg(unix)]
                 std::os::unix::fs::symlink(f.temp.path(), f.repo.root().join("suffix.md")).unwrap()
             }
         }
@@ -382,6 +390,7 @@ fn file_split_transition_failure_and_interrupted_rollback_preserve_intervening_e
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn file_split_metadata_permissions_and_existing_destinations_remain_authoritative() {
     use std::os::unix::fs::PermissionsExt;
@@ -480,6 +489,7 @@ fn split_destination_extension_error_is_specific_and_never_changes_source() {
 fn rename_change(source: &str, destination: &str) -> DraftingChange {
     DraftingChange::RenameFile {source_path:source.into(),path:destination.into()}
 }
+#[cfg(unix)]
 #[test]
 fn sidebar_rename_preserves_bytes_mode_reopen_and_undo_without_manuscript_setup() {
     use std::os::unix::fs::PermissionsExt;
@@ -509,6 +519,7 @@ fn sidebar_rename_collision_traversal_legacy_generated_and_source_races_fail_clo
     f.put("scene-manifest.json",r#"{"schema_version":1,"project":"Old","volumes":[{"number":1,"title":"V","directory":"v","chapters":[{"number":1,"title":"C","directory":"c","source":"generated.md","scenes":["old.md"]}]}]}"#);assert_eq!(f.preview(rename_change("old.md","new.md")).unwrap_err(),Error::LegacySceneMove);
 }
 
+#[cfg(unix)]
 #[test]
 fn sidebar_rename_refuses_readonly_source_and_edited_undo() {
     use std::os::unix::fs::PermissionsExt;

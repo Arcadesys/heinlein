@@ -42,14 +42,8 @@ async fn run() -> Result<(), String> {
         if repository.is_some() || store.is_some() || !scenes.is_empty() || manuscript.is_some() {
             return Err(USAGE.into());
         }
-        #[cfg(unix)]
         {
             LocalMcp::follow_studio(&directory, client_label)?
-        }
-        #[cfg(not(unix))]
-        {
-            let _ = (directory, client_label);
-            return Err("Studio selection is unsupported on this platform".into());
         }
     } else {
         let selection = match manuscript {

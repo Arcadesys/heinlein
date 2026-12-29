@@ -84,8 +84,36 @@ impl Spec {
         Ok(())
     }
 }
+/// Where uv, pipx and the system keep the publishing runtime.
+#[cfg(windows)]
+fn runtimes(home: &Path) -> Vec<PathBuf> {
+    let roaming = home.join("AppData/Roaming");
+    let mut found = vec![
+        roaming.join("uv/tools/heinlein/Scripts/python.exe"),
+        home.join("pipx/venvs/heinlein/Scripts/python.exe"),
+    ];
+    if let Ok(entries) = fs::read_dir(home.join("AppData/Local/Programs/Python")) {
+        let mut installed: Vec<_> = entries
+            .flatten()
+            .map(|entry| entry.path().join("python.exe"))
+            .collect();
+        installed.sort();
+        found.extend(installed.into_iter().rev());
+    }
+    found
+}
+#[cfg(not(windows))]
+fn runtimes(home: &Path) -> Vec<PathBuf> {
+    vec![
+        home.join(".local/share/uv/tools/heinlein/bin/python3"),
+        home.join(".local/pipx/venvs/heinlein/bin/python"),
+        PathBuf::from("/opt/homebrew/bin/python3"),
+        PathBuf::from("/usr/local/bin/python3"),
+        PathBuf::from("/usr/bin/python3"),
+    ]
+}
 pub fn python_runtime(home: &Path) -> Result<PathBuf, String> {
-    [home.join(".local/share/uv/tools/heinlein/bin/python3"),home.join(".local/pipx/venvs/heinlein/bin/python"),PathBuf::from("/opt/homebrew/bin/python3"),PathBuf::from("/usr/local/bin/python3"),PathBuf::from("/usr/bin/python3")]
+    runtimes(home)
         .into_iter().find(|p|p.is_file()).ok_or_else(||"The Heinlein Python publishing runtime is missing. Install the Heinlein Python CLI; non-Markdown exports also need Pandoc, and PDF needs Chrome.".into())
 }
 #[cfg(test)]
@@ -205,21 +233,23 @@ pub(crate) fn run_publisher(
         .args(args)
         .env("PYTHONPATH", root)
         .env("PYTHONDONTWRITEBYTECODE", "1")
-        .env(
-            "PATH",
-            format!(
-                "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:{}",
-                std::env::var("PATH").unwrap_or_default()
-            ),
-        )
         .current_dir(work)
         .stdout(Stdio::null())
         .stderr(Stdio::from(log));
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
+        cmd.env(
+            "PATH",
+            format!(
+                "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:{}",
+                std::env::var("PATH").unwrap_or_default()
+            ),
+        );
         cmd.process_group(0);
     }
+    #[cfg(windows)]
+    crate::mcp_setup::hide_console(&mut cmd);
     let mut child=cmd.spawn().map_err(|_|"Could not start the Heinlein Python runtime. Install the Heinlein Python CLI and Pandoc; PDF also requires Chrome.")?;
     let started = Instant::now();
     let status = loop {
@@ -301,7 +331,8 @@ mod tests {
         use image::{DynamicImage, ImageFormat, Rgb, RgbImage};
         use repository_core::illustrations::Illustration;
         use repository_core::{DraftingChange, RecoveryStore, Repository};
-        let tmp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let tmp =
+            tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         let project = tmp.path().join("book");
         fs::create_dir(&project).unwrap();
         let store = RecoveryStore::open(tmp.path().join("recovery")).unwrap();

@@ -267,19 +267,8 @@ fn relocate_sources(old: &Path, new: &Path) -> Result<()> {
     StateDir::open(old).map_err(|e| e.to_string())?;
     // A single no-replace rename keeps every saved file and the checkout inode.
     // If the volume cannot rename the folder atomically, leave it in place.
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
-    rustix::fs::renameat_with(
-        rustix::fs::CWD,
-        old,
-        rustix::fs::CWD,
-        new,
-        rustix::fs::RenameFlags::NOREPLACE,
-    )
-    .map_err(|e| format!("Could not move managed writing to Documents/Heinlein: {e}"))?;
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
-    return Err("Moving managed writing is unavailable on this platform".into());
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
-    Ok(())
+    platform_fs::rename_new(old, new)
+        .map_err(|e| format!("Could not move managed writing to Documents/Heinlein: {e}"))
 }
 fn services(app: &tauri::AppHandle) -> Result<Arc<Services>> {
     let state = app.state::<BrowserState>();
@@ -312,7 +301,7 @@ fn services(app: &tauri::AppHandle) -> Result<Arc<Services>> {
 }
 /// Checked without opening a credential store. No private state can be selected as source.
 pub(crate) fn selection(app: &tauri::AppHandle, path: &Path) -> Result<Option<Workspace>> {
-    let root = path.canonicalize().map_err(|_| "Folder is unavailable")?;
+    let root = platform_fs::canonicalize(path).map_err(|_| "Folder is unavailable")?;
     let d = data(app)?;
     for name in [
         "projects-v1",
@@ -1399,7 +1388,7 @@ mod tests {
     use super::*;
     #[test]
     fn managed_writing_move_preserves_saved_bytes_and_recovery_identity() {
-        let temp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let temp = tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         let data = temp.path().join("private");
         let legacy = legacy_sources(&data);
         let id = uuid::Uuid::new_v4().to_string();
@@ -1424,7 +1413,7 @@ mod tests {
 
     #[test]
     fn managed_writing_move_keeps_both_locations_on_collision() {
-        let temp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let temp = tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         let old = temp.path().join("old");
         let new = temp.path().join("new");
         StateDir::open(&old).unwrap();
@@ -1533,7 +1522,7 @@ mod local_identity_tests {
     #[test]
     fn offline_registry_identity_and_full_disk_evidence_need_no_auth_store_and_never_reclone() {
         let temp = tempfile::TempDir::new().unwrap();
-        let root = temp.path().canonicalize().unwrap();
+        let root = platform_fs::canonicalize(temp.path()).unwrap();
         let r = Registry::open(&root.join("state"), &root.join("sources")).unwrap();
         let w = r
             .register(

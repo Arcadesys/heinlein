@@ -27,7 +27,8 @@ impl Fixture {
         Self::with_source(BEFORE, edits)
     }
     fn with_source(source: &str, edits: Vec<(usize, usize, &str)>) -> Self {
-        let temp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let temp =
+            tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         let root = temp.path().join("source");
         fs::create_dir(&root).unwrap();
         fs::write(root.join("scene.md"), source).unwrap();
@@ -887,7 +888,8 @@ fn consolidated_assessment_and_individual_passes_survive_disk_reopen_without_sou
 fn standalone_review_workflow_persists_across_writer_sessions_without_project() {
     use repository_core::standalone::DraftStore;
     use std::sync::Arc;
-    let temp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+    let temp =
+        tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
     let drafts = Arc::new(DraftStore::open(temp.path().join("drafts")).unwrap());
     let (lease, draft) = drafts.create(BEFORE).unwrap();
     let lease = Arc::new(lease);

@@ -1,4 +1,4 @@
 [workspace]
-members = ["macos/tests/native-quit-probe", "crates/github-workspace", "crates/repository-core", "crates/proposal-store", "crates/local-mcp", "crates/drafting-questions", "crates/chatgpt-auth", "crates/claude-auth", "src-tauri"]
-default-members = ["crates/repository-core"]
+members = ["crates/platform-fs", "macos/tests/native-quit-probe", "crates/github-workspace", "crates/repository-core", "crates/proposal-store", "crates/local-mcp", "crates/drafting-questions", "crates/chatgpt-auth", "crates/claude-auth", "src-tauri"]
+default-members = ["crates/platform-fs", "crates/repository-core"]
 resolver = "2"

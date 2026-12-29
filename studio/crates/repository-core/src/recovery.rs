@@ -1,29 +1,25 @@
 //! Host-private crash-recovery snapshots. This is not a manuscript revision ledger.
 pub mod history;
-#[cfg(unix)]
 use crate::{content_hash, MAX_FILE_BYTES};
 use crate::{Error, Repository, Result};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
-#[cfg(unix)]
 use std::path::PathBuf;
-#[cfg(unix)]
 use {
-    rustix::fs::{
-        flock, mkdirat, open, openat, renameat, unlinkat, AtFlags, FlockOperation, Mode, OFlags,
+    platform_fs::fs::{
+        flock, mkdirat, openat, renameat, unlinkat, AtFlags, FlockOperation, Mode, OFlags,
     },
+    platform_fs::{FileExt, MetadataExt},
     std::{
         collections::HashMap,
         fs::File,
         io::{Read, Write},
-        os::unix::fs::MetadataExt,
         sync::Mutex,
         time::{SystemTime, UNIX_EPOCH},
     },
 };
 
 // JSON can expand a byte to six escape bytes. The text itself remains bounded at 2 MiB.
-#[cfg(unix)]
 const MAX_RECORD_BYTES: u64 = MAX_FILE_BYTES * 6 + 64 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
@@ -38,7 +34,6 @@ pub struct RecoveryDraft {
     pub actor: String,
     pub client: String,
 }
-#[cfg(unix)]
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Record {
@@ -50,17 +45,12 @@ struct Record {
 /// Only the trusted native host supplies this directory. No path crosses renderer IPC.
 /// The directory must be private, outside the repository, and on a local Unix filesystem.
 pub struct RecoveryStore {
-    #[cfg(unix)]
     path: PathBuf,
-    #[cfg(unix)]
     directory: File,
-    #[cfg(unix)]
     gate: Mutex<()>,
-    #[cfg(unix)]
     ownership: Mutex<HashMap<String, SceneOwnership>>,
 }
 
-#[cfg(unix)]
 fn markdown(path: &str) -> bool {
     matches!(
         Path::new(path)
@@ -71,14 +61,12 @@ fn markdown(path: &str) -> bool {
         Some("md" | "markdown")
     )
 }
-#[cfg(unix)]
 fn valid_hash(hash: &str) -> bool {
     hash.len() == 64
         && hash
             .bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
-#[cfg(unix)]
 fn valid_text(text: &str) -> Result<()> {
     if text.len() as u64 > MAX_FILE_BYTES {
         return Err(Error::TooLarge);
@@ -92,16 +80,13 @@ fn valid_text(text: &str) -> Result<()> {
     Ok(())
 }
 
-#[cfg(unix)]
 struct SceneOwnership {
     // Retain the descriptor to keep the process-lifetime advisory lock held.
     _file: File,
     observed: bool,
 }
 
-#[cfg(unix)]
 struct StoreLock<'a>(&'a File);
-#[cfg(unix)]
 impl Drop for StoreLock<'_> {
     fn drop(&mut self) {
         let _ = flock(self.0, FlockOperation::Unlock);
@@ -109,12 +94,11 @@ impl Drop for StoreLock<'_> {
 }
 
 impl RecoveryStore {
-    #[cfg(unix)]
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let path: PathBuf = path.as_ref().components().collect();
         let directory = open_directory(&path, true)?;
         private_metadata(&directory, true)?;
-        let path = path.canonicalize().map_err(|_| Error::RecoveryIo)?;
+        let path = platform_fs::canonicalize(path).map_err(|_| Error::RecoveryIo)?;
         let store = Self {
             path,
             directory,
@@ -130,29 +114,22 @@ impl RecoveryStore {
         drop(_gate);
         Ok(store)
     }
-    #[cfg(not(unix))]
-    pub fn open(_path: impl AsRef<Path>) -> Result<Self> {
-        Err(Error::UnsupportedPlatform)
-    }
 
-    #[cfg(unix)]
     fn lock(&self) -> Result<StoreLock<'_>> {
         flock(&self.directory, FlockOperation::LockExclusive).map_err(|_| Error::RecoveryIo)?;
         Ok(StoreLock(&self.directory))
     }
-    #[cfg(unix)]
     fn check_directory(&self) -> Result<()> {
         private_metadata(&self.directory, true)?;
         let resolved = open_directory(&self.path, false)?;
         private_metadata(&resolved, true)?;
-        let held = self.directory.metadata().map_err(|_| Error::RecoveryIo)?;
-        let current = resolved.metadata().map_err(|_| Error::RecoveryIo)?;
+        let held = self.directory.stat().map_err(|_| Error::RecoveryIo)?;
+        let current = resolved.stat().map_err(|_| Error::RecoveryIo)?;
         if (held.dev(), held.ino()) != (current.dev(), current.ino()) {
             return Err(Error::RecoveryIo);
         }
         Ok(())
     }
-    #[cfg(unix)]
     fn key(&self, repo: &Repository, path: &str) -> Result<String> {
         repo.allowed(path, false)?;
         if !markdown(path) {
@@ -167,7 +144,6 @@ impl RecoveryStore {
             content_hash(&format!("{}\n{path}", repo.project_key()))
         ))
     }
-    #[cfg(unix)]
     fn own_scene(&self, key: &str) -> Result<bool> {
         let mut ownership = self.ownership.lock().map_err(|_| Error::RecoveryIo)?;
         if let Some(owner) = ownership.get(key) {
@@ -188,11 +164,11 @@ impl RecoveryStore {
         .map_err(|_| Error::RecoveryIo)?;
         let file = File::from(fd);
         private_metadata(&file, false)?;
-        if file.metadata().map_err(|_| Error::RecoveryIo)?.len() != 0 {
+        if file.stat().map_err(|_| Error::RecoveryIo)?.len() != 0 {
             return Err(Error::RecoveryIo);
         }
         flock(&file, FlockOperation::NonBlockingLockExclusive).map_err(|error| {
-            if error == rustix::io::Errno::WOULDBLOCK {
+            if error == platform_fs::io::Errno::WOULDBLOCK {
                 Error::RecoveryBusy
             } else {
                 Error::RecoveryIo
@@ -207,7 +183,6 @@ impl RecoveryStore {
         );
         Ok(false)
     }
-    #[cfg(unix)]
     fn mark_observed(&self, key: &str) -> Result<()> {
         self.ownership
             .lock()
@@ -217,7 +192,6 @@ impl RecoveryStore {
             .observed = true;
         Ok(())
     }
-    #[cfg(unix)]
     fn validate_source(repo: &Repository, path: &str) -> Result<()> {
         repo.require_clean_structure()?;
         repo.check_write_manifests(path)?;
@@ -230,7 +204,6 @@ impl RecoveryStore {
 
     // Native-private provenance for an exact structural transaction journal. The
     // repo-local journal alone never grants authority to restore arbitrary bytes.
-    #[cfg(unix)]
     pub(crate) fn write_structure_receipt_locked(
         &self,
         repo: &Repository,
@@ -239,12 +212,10 @@ impl RecoveryStore {
         let name = format!(".heinlein-structure-{}.json", repo.project_key());
         self.write_private_record(&name, hash.as_bytes())
     }
-    #[cfg(unix)]
     fn write_private_record(&self, name: &str, bytes: &[u8]) -> Result<()> {
         self.check_directory()?;
         Self::write_private_at(&self.directory, name, bytes)
     }
-    #[cfg(unix)]
     fn write_private_at(directory: &File, name: &str, bytes: &[u8]) -> Result<()> {
         let temporary = format!(".heinlein-recovery-{}.tmp", uuid::Uuid::new_v4());
         let fd = openat(
@@ -260,18 +231,18 @@ impl RecoveryStore {
             file.sync_all().map_err(|_| Error::RecoveryIo)?;
             renameat(directory, temporary.as_str(), directory, name)
                 .map_err(|_| Error::RecoveryIo)?;
-            directory.sync_all().map_err(|_| Error::RecoveryUncertain)
+            directory
+                .sync_directory()
+                .map_err(|_| Error::RecoveryUncertain)
         })();
         let _ = unlinkat(directory, temporary.as_str(), AtFlags::empty());
         result
     }
-    #[cfg(unix)]
     pub(crate) fn verify_structure_receipt(&self, repo: &Repository, hash: &str) -> Result<()> {
         let _gate = self.gate.lock().map_err(|_| Error::RecoveryIo)?;
         let _lock = self.lock()?;
         self.verify_structure_receipt_locked(repo, hash)
     }
-    #[cfg(unix)]
     pub(crate) fn verify_structure_receipt_locked(
         &self,
         repo: &Repository,
@@ -297,21 +268,15 @@ impl RecoveryStore {
         }
         Ok(())
     }
-    #[cfg(not(unix))]
-    pub(crate) fn verify_structure_receipt(&self, _repo: &Repository, _hash: &str) -> Result<()> {
-        Err(Error::UnsupportedPlatform)
-    }
-    #[cfg(unix)]
     pub(crate) fn clear_structure_receipt_locked(&self, repo: &Repository) -> Result<()> {
         let name = format!(".heinlein-structure-{}.json", repo.project_key());
         unlinkat(&self.directory, name.as_str(), AtFlags::empty())
             .map_err(|_| Error::RecoveryIo)?;
         self.directory
-            .sync_all()
+            .sync_directory()
             .map_err(|_| Error::RecoveryUncertain)
     }
 
-    #[cfg(unix)]
     pub(crate) fn with_owned_scene<T>(
         &self,
         repo: &Repository,
@@ -332,19 +297,9 @@ impl RecoveryStore {
         drop(_gate);
         operation()
     }
-    #[cfg(not(unix))]
-    pub(crate) fn with_owned_scene<T>(
-        &self,
-        _repo: &Repository,
-        _path: &str,
-        _operation: impl FnOnce() -> Result<T>,
-    ) -> Result<T> {
-        Err(Error::UnsupportedPlatform)
-    }
 
     /// Serialize structural changes with staging, claiming every old and new path.
     /// Pending snapshots are never silently moved, discarded, or orphaned.
-    #[cfg(unix)]
     pub fn with_clean_paths<T>(
         &self,
         repo: &Repository,
@@ -364,19 +319,9 @@ impl RecoveryStore {
         }
         operation()
     }
-    #[cfg(not(unix))]
-    pub fn with_clean_paths<T>(
-        &self,
-        _repo: &Repository,
-        _paths: &[String],
-        _operation: impl FnOnce() -> Result<T>,
-    ) -> Result<T> {
-        Err(Error::UnsupportedPlatform)
-    }
 
     /// Claim the scene before returning recovery or absence, so only one Studio
     /// instance may expose editable text. Reading never applies the snapshot.
-    #[cfg(unix)]
     pub fn read(&self, repo: &Repository, path: &str) -> Result<Option<RecoveryDraft>> {
         let _gate = self.gate.lock().map_err(|_| Error::RecoveryIo)?;
         let _lock = self.lock()?;
@@ -387,14 +332,9 @@ impl RecoveryStore {
         self.mark_observed(&key)?;
         Ok(draft)
     }
-    #[cfg(not(unix))]
-    pub fn read(&self, _repo: &Repository, _path: &str) -> Result<Option<RecoveryDraft>> {
-        Err(Error::UnsupportedPlatform)
-    }
 
     /// Preserve the exact buffer before save. A stale base hash is intentional: its
     /// mismatch must stop manuscript saving, not erase the author's recovery text.
-    #[cfg(unix)]
     pub fn stage(
         &self,
         repo: &Repository,
@@ -406,17 +346,6 @@ impl RecoveryStore {
         let _lock = self.lock()?;
         self.stage_inner(repo, path, expected_hash, text, || Ok(()))
     }
-    #[cfg(not(unix))]
-    pub fn stage(
-        &self,
-        _repo: &Repository,
-        _path: &str,
-        _expected_hash: &str,
-        _text: &str,
-    ) -> Result<RecoveryDraft> {
-        Err(Error::UnsupportedPlatform)
-    }
-    #[cfg(unix)]
     fn stage_inner(
         &self,
         repo: &Repository,
@@ -487,7 +416,7 @@ impl RecoveryStore {
             )
             .map_err(|_| Error::RecoveryIo)?;
             self.directory
-                .sync_all()
+                .sync_directory()
                 .map_err(|_| Error::RecoveryUncertain)?;
             Ok(draft)
         })();
@@ -499,7 +428,6 @@ impl RecoveryStore {
     }
 
     /// Compare-and-delete. An old save completion cannot remove a newer snapshot.
-    #[cfg(unix)]
     pub fn discard(&self, repo: &Repository, path: &str, recovery_id: &str) -> Result<()> {
         let _gate = self.gate.lock().map_err(|_| Error::RecoveryIo)?;
         let _lock = self.lock()?;
@@ -518,15 +446,10 @@ impl RecoveryStore {
         self.check_directory()?;
         unlinkat(&self.directory, key.as_str(), AtFlags::empty()).map_err(|_| Error::RecoveryIo)?;
         self.directory
-            .sync_all()
+            .sync_directory()
             .map_err(|_| Error::RecoveryUncertain)
     }
-    #[cfg(not(unix))]
-    pub fn discard(&self, _repo: &Repository, _path: &str, _recovery_id: &str) -> Result<()> {
-        Err(Error::UnsupportedPlatform)
-    }
 
-    #[cfg(unix)]
     fn read_record(
         &self,
         repo: &Repository,
@@ -540,12 +463,12 @@ impl RecoveryStore {
             Mode::empty(),
         ) {
             Ok(fd) => fd,
-            Err(rustix::io::Errno::NOENT) => return Ok(None),
+            Err(platform_fs::io::Errno::NOENT) => return Ok(None),
             Err(_) => return Err(Error::RecoveryIo),
         };
         let file = File::from(fd);
         private_metadata(&file, false)?;
-        if file.metadata().map_err(|_| Error::RecoveryIo)?.len() > MAX_RECORD_BYTES {
+        if file.stat().map_err(|_| Error::RecoveryIo)?.len() > MAX_RECORD_BYTES {
             return Err(Error::InvalidRecovery);
         }
         let mut bytes = Vec::new();
@@ -570,10 +493,10 @@ impl RecoveryStore {
         }
         Ok(Some(record.draft))
     }
-    #[cfg(unix)]
     fn remove_abandoned_temporaries(&self) -> Result<()> {
         self.check_directory()?;
-        let entries = rustix::fs::Dir::read_from(&self.directory).map_err(|_| Error::RecoveryIo)?;
+        let entries =
+            platform_fs::fs::Dir::read_from(&self.directory).map_err(|_| Error::RecoveryIo)?;
         let mut removed = false;
         for entry in entries {
             let entry = entry.map_err(|_| Error::RecoveryIo)?;
@@ -593,18 +516,17 @@ impl RecoveryStore {
         }
         if removed {
             self.directory
-                .sync_all()
+                .sync_directory()
                 .map_err(|_| Error::RecoveryUncertain)?;
         }
         Ok(())
     }
 }
 
-#[cfg(unix)]
 pub(crate) fn private_metadata(file: &File, directory: bool) -> Result<()> {
-    let metadata = file.metadata().map_err(|_| Error::RecoveryIo)?;
+    let metadata = file.stat().map_err(|_| Error::RecoveryIo)?;
     let expected_mode = if directory { 0o700 } else { 0o600 };
-    if metadata.uid() != rustix::process::geteuid().as_raw()
+    if metadata.uid() != platform_fs::process::geteuid().as_raw()
         || metadata.mode() & 0o777 != expected_mode
         || (directory && !metadata.is_dir())
         || (!directory && (!metadata.is_file() || metadata.nlink() != 1))
@@ -614,23 +536,23 @@ pub(crate) fn private_metadata(file: &File, directory: bool) -> Result<()> {
     Ok(())
 }
 
-#[cfg(unix)]
 pub(crate) fn open_directory(path: &Path, create: bool) -> Result<File> {
-    if !path.is_absolute() || path == Path::new("/") {
+    if !path.is_absolute() || path.parent().is_none() {
         return Err(Error::RecoveryIo);
     }
     let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-    let mut directory = File::from(open("/", flags, Mode::empty()).map_err(|_| Error::RecoveryIo)?);
+    let mut directory =
+        File::from(platform_fs::open_root(path, flags).map_err(|_| Error::RecoveryIo)?);
     for component in path.components() {
         match component {
-            std::path::Component::RootDir => {}
+            std::path::Component::Prefix(_) | std::path::Component::RootDir => {}
             std::path::Component::Normal(name) => {
                 let fd = match openat(&directory, name, flags, Mode::empty()) {
                     Ok(fd) => fd,
-                    Err(rustix::io::Errno::NOENT) if create => {
+                    Err(platform_fs::io::Errno::NOENT) if create => {
                         match mkdirat(&directory, name, Mode::from_bits_truncate(0o700)) {
-                            Ok(()) => directory.sync_all().map_err(|_| Error::RecoveryIo)?,
-                            Err(rustix::io::Errno::EXIST) => {}
+                            Ok(()) => directory.sync_directory().map_err(|_| Error::RecoveryIo)?,
+                            Err(platform_fs::io::Errno::EXIST) => {}
                             Err(_) => return Err(Error::RecoveryIo),
                         }
                         openat(&directory, name, flags, Mode::empty())
@@ -646,14 +568,17 @@ pub(crate) fn open_directory(path: &Path, create: bool) -> Result<File> {
     Ok(directory)
 }
 
-#[cfg(all(test, unix))]
+#[cfg(all(test, any(unix, windows)))]
 mod tests {
     use super::*;
-    use std::{fs, os::unix::fs::symlink};
+    use std::fs;
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
 
     #[test]
     fn failed_staging_preserves_previous_snapshot_and_removes_temporary() {
-        let temp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let temp =
+            tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         let root = temp.path().join("repository");
         fs::create_dir(&root).unwrap();
         fs::write(root.join("scene.md"), "Original").unwrap();
@@ -679,9 +604,11 @@ mod tests {
         assert_eq!(repo.read("scene.md").unwrap().text, "Original");
     }
 
+    #[cfg(unix)]
     #[test]
     fn recovery_directory_swapped_during_stage_never_writes_to_replacement() {
-        let temp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let temp =
+            tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         let root = temp.path().join("repository");
         fs::create_dir(&root).unwrap();
         fs::write(root.join("scene.md"), "Original").unwrap();

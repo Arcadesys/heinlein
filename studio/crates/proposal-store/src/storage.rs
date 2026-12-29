@@ -1,11 +1,11 @@
 use super::*;
-use rustix::fs::{
-    flock, mkdirat, open, openat, renameat, unlinkat, AtFlags, FlockOperation, Mode, OFlags,
+use platform_fs::fs::{
+    flock, mkdirat, openat, renameat, unlinkat, AtFlags, FlockOperation, Mode, OFlags,
 };
+use platform_fs::{FileExt, MetadataExt};
 use std::{
     fs::File,
     io::{Read, Write},
-    os::unix::fs::MetadataExt,
     path::PathBuf,
     sync::Mutex,
     time::{SystemTime, UNIX_EPOCH},
@@ -29,7 +29,7 @@ impl ProposalStore {
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let directory = open_directory(path.as_ref(), true)?;
         private_metadata(&directory, true)?;
-        let path = path.as_ref().canonicalize().map_err(|_| Error::StorageIo)?;
+        let path = platform_fs::canonicalize(path.as_ref()).map_err(|_| Error::StorageIo)?;
         let store = Self {
             path,
             directory,
@@ -155,7 +155,7 @@ impl ProposalStore {
                 OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
                 Mode::empty(),
             ) {
-                Err(rustix::io::Errno::NOENT) => {}
+                Err(platform_fs::io::Errno::NOENT) => {}
                 _ => return Err(Error::InvalidStorage),
             }
             renameat(
@@ -166,7 +166,7 @@ impl ProposalStore {
             )
             .map_err(|_| Error::StorageIo)?;
             self.directory
-                .sync_all()
+                .sync_directory()
                 .map_err(|_| Error::StorageUncertain)?;
             Ok(proposal)
         })();
@@ -202,7 +202,7 @@ impl ProposalStore {
             Mode::empty(),
         )
         .map_err(|e| {
-            if e == rustix::io::Errno::NOENT {
+            if e == platform_fs::io::Errno::NOENT {
                 Error::NotFound
             } else {
                 Error::InvalidStorage
@@ -210,7 +210,7 @@ impl ProposalStore {
         })?;
         let file = File::from(fd);
         private_metadata(&file, false)?;
-        if file.metadata().map_err(|_| Error::StorageIo)?.len() > MAX_RECORD_BYTES {
+        if file.stat().map_err(|_| Error::StorageIo)?.len() > MAX_RECORD_BYTES {
             return Err(Error::InvalidProposal);
         }
         let mut bytes = Vec::new();
@@ -247,8 +247,8 @@ impl ProposalStore {
         private_metadata(&self.directory, true)?;
         let resolved = open_directory(&self.path, false)?;
         private_metadata(&resolved, true)?;
-        let held = self.directory.metadata().map_err(|_| Error::StorageIo)?;
-        let current = resolved.metadata().map_err(|_| Error::StorageIo)?;
+        let held = self.directory.stat().map_err(|_| Error::StorageIo)?;
+        let current = resolved.stat().map_err(|_| Error::StorageIo)?;
         if (held.dev(), held.ino()) != (current.dev(), current.ino()) {
             return Err(Error::InvalidStorage);
         }
@@ -257,7 +257,7 @@ impl ProposalStore {
     fn inventory(&self) -> Result<(Vec<String>, u64)> {
         let mut names = Vec::new();
         let mut total = 0;
-        for (index, entry) in rustix::fs::Dir::read_from(&self.directory)
+        for (index, entry) in platform_fs::fs::Dir::read_from(&self.directory)
             .map_err(|_| Error::StorageIo)?
             .enumerate()
         {
@@ -285,7 +285,7 @@ impl ProposalStore {
                 .map_err(|_| Error::InvalidStorage)?,
             );
             private_metadata(&file, false)?;
-            let size = file.metadata().map_err(|_| Error::StorageIo)?.len();
+            let size = file.stat().map_err(|_| Error::StorageIo)?.len();
             if size > MAX_RECORD_BYTES {
                 return Err(Error::InvalidProposal);
             }
@@ -299,7 +299,7 @@ impl ProposalStore {
     }
     fn remove_abandoned_temporaries(&self) -> Result<()> {
         let mut removed = false;
-        for (index, entry) in rustix::fs::Dir::read_from(&self.directory)
+        for (index, entry) in platform_fs::fs::Dir::read_from(&self.directory)
             .map_err(|_| Error::StorageIo)?
             .enumerate()
         {
@@ -334,7 +334,7 @@ impl ProposalStore {
         }
         if removed {
             self.directory
-                .sync_all()
+                .sync_directory()
                 .map_err(|_| Error::StorageUncertain)?;
         }
         Ok(())
@@ -352,8 +352,8 @@ fn valid_record_key(name: &str) -> bool {
         .is_some_and(|(project, id)| valid_hash(project) && valid_id(id))
 }
 fn private_metadata(file: &File, directory: bool) -> Result<()> {
-    let metadata = file.metadata().map_err(|_| Error::StorageIo)?;
-    if metadata.uid() != rustix::process::geteuid().as_raw()
+    let metadata = file.stat().map_err(|_| Error::StorageIo)?;
+    if metadata.uid() != platform_fs::process::geteuid().as_raw()
         || metadata.mode() & 0o777 != if directory { 0o700 } else { 0o600 }
         || if directory {
             !metadata.is_dir()
@@ -366,21 +366,21 @@ fn private_metadata(file: &File, directory: bool) -> Result<()> {
     Ok(())
 }
 fn open_directory(path: &Path, create: bool) -> Result<File> {
-    if !path.is_absolute() || path == Path::new("/") {
+    if !path.is_absolute() || path.parent().is_none() {
         return Err(Error::InvalidStorage);
     }
     let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-    let mut directory = File::from(open("/", flags, Mode::empty()).map_err(|_| Error::StorageIo)?);
+    let mut directory = File::from(platform_fs::open_root(path, flags).map_err(|_| Error::StorageIo)?);
     for component in path.components() {
         match component {
-            std::path::Component::RootDir => {}
+            std::path::Component::Prefix(_) | std::path::Component::RootDir => {}
             std::path::Component::Normal(name) => {
                 let fd = match openat(&directory, name, flags, Mode::empty()) {
                     Ok(fd) => fd,
-                    Err(rustix::io::Errno::NOENT) if create => {
+                    Err(platform_fs::io::Errno::NOENT) if create => {
                         match mkdirat(&directory, name, Mode::from_bits_truncate(0o700)) {
-                            Ok(()) => directory.sync_all().map_err(|_| Error::StorageIo)?,
-                            Err(rustix::io::Errno::EXIST) => {}
+                            Ok(()) => directory.sync_directory().map_err(|_| Error::StorageIo)?,
+                            Err(platform_fs::io::Errno::EXIST) => {}
                             Err(_) => return Err(Error::StorageIo),
                         }
                         openat(&directory, name, flags, Mode::empty())
@@ -410,7 +410,7 @@ impl ReviewStore {
             Mode::empty(),
         )
         .map_err(|e| {
-            if e == rustix::io::Errno::NOENT {
+            if e == platform_fs::io::Errno::NOENT {
                 Error::NotFound
             } else {
                 Error::InvalidStorage
@@ -418,7 +418,7 @@ impl ReviewStore {
         })?;
         let file = File::from(fd);
         private_metadata(&file, false)?;
-        if file.metadata().map_err(|_| Error::StorageIo)?.len() > MAX_RECORD_BYTES {
+        if file.stat().map_err(|_| Error::StorageIo)?.len() > MAX_RECORD_BYTES {
             return Err(Error::LimitExceeded);
         }
         let mut bytes = Vec::new();
@@ -487,7 +487,7 @@ impl ReviewStore {
         }
         self.0.check_directory()?;
         unlinkat(&self.0.directory, key.as_str(), AtFlags::empty()).map_err(|_| Error::StorageIo)?;
-        self.0.directory.sync_all().map_err(|_| Error::StorageIo)
+        self.0.directory.sync_directory().map_err(|_| Error::StorageIo)
     }
     /// Revision CAS prevents another host from restoring a dismissed finding.
     pub fn save<T: Serialize>(
@@ -546,7 +546,7 @@ impl ReviewStore {
             .map_err(|_| Error::StorageIo)?;
             self.0
                 .directory
-                .sync_all()
+                .sync_directory()
                 .map_err(|_| Error::StorageUncertain)
         })();
         let _ = unlinkat(&self.0.directory, temporary.as_str(), AtFlags::empty());
@@ -557,10 +557,12 @@ impl ReviewStore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, os::unix::fs::symlink};
+    use std::fs;
+    #[cfg(unix)]
+    use std::os::unix::fs::symlink;
     #[test]
     fn failed_stage_and_external_edit_preserve_existing_records_and_source() {
-        let t = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let t = tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         let root = t.path().join("repo");
         fs::create_dir(&root).unwrap();
         fs::write(root.join("scene.md"), "Before").unwrap();
@@ -593,9 +595,10 @@ mod tests {
         assert_eq!(repo.read("scene.md").unwrap().text, "External");
         assert_eq!(store.list(&repo).unwrap(), vec![p.summary()]);
     }
+    #[cfg(unix)]
     #[test]
     fn store_swap_during_staging_cannot_write_new_directory() {
-        let t = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let t = tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         let root = t.path().join("repo");
         fs::create_dir(&root).unwrap();
         fs::write(root.join("scene.md"), "Before").unwrap();

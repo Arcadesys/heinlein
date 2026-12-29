@@ -285,7 +285,6 @@ pub(crate) fn prepare(
     version: &str,
     assets: &[Asset],
 ) -> Result<Staged, String> {
-    use std::os::unix::fs::PermissionsExt;
     let plan = plan(tag, version, assets)?;
     let parent = target.parent().ok_or("App location unavailable")?;
     clear_stale(parent);
@@ -293,7 +292,11 @@ pub(crate) fn prepare(
     std::fs::create_dir(&work).map_err(|_| {
         "Heinlein cannot write to the folder that holds the app. Use the download page instead."
     })?;
-    let _ = std::fs::set_permissions(&work, std::fs::Permissions::from_mode(0o700));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&work, std::fs::Permissions::from_mode(0o700));
+    }
     let result = (|| {
         let sums_path = work.join("SHA256SUMS");
         fetch(&plan.sums, &sums_path, None)?;
@@ -394,7 +397,6 @@ fi
 
 /// Starts the detached helper. The caller then quits Heinlein normally.
 pub(crate) fn start_installer(staged: &Staged) -> Result<(), String> {
-    use std::os::unix::process::CommandExt;
     if !staged.app.is_dir() || !staged.target.is_dir() {
         return Err(
             "The downloaded update is no longer available. Check for updates again.".into(),
@@ -402,7 +404,10 @@ pub(crate) fn start_installer(staged: &Staged) -> Result<(), String> {
     }
     let script = staged.work.join("install.sh");
     std::fs::write(&script, INSTALLER_SCRIPT).map_err(|_| "The installer could not start")?;
-    std::process::Command::new("/bin/sh")
+    let mut installer = std::process::Command::new("/bin/sh");
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut installer, 0);
+    installer
         .arg(&script)
         .arg(std::process::id().to_string())
         .arg(&staged.app)
@@ -411,7 +416,6 @@ pub(crate) fn start_installer(staged: &Staged) -> Result<(), String> {
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
-        .process_group(0)
         .spawn()
         .map_err(|_| "The installer could not start")?;
     Ok(())

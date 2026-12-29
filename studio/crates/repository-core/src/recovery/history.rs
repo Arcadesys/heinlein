@@ -1,5 +1,6 @@
 use super::*;
 use crate::Document;
+use platform_fs::FileExt;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -12,7 +13,6 @@ pub struct SceneVersion {
 // An untouched path uses the installed format's directory key. A Studio move
 // rebinds that immutable ledger to its destination and gives the vacated path
 // a fresh identity. Snapshots and their timestamp/hash handles stay in place.
-#[cfg(unix)]
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct HistoryBindings {
@@ -20,7 +20,6 @@ struct HistoryBindings {
     rollback: Option<HistoryRollback>,
 }
 
-#[cfg(unix)]
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct HistoryRollback {
@@ -28,7 +27,6 @@ struct HistoryRollback {
     previous: HashMap<String, Option<String>>,
 }
 
-#[cfg(unix)]
 impl RecoveryStore {
     fn bindings_name(repo: &Repository) -> String {
         format!(".heinlein-history-bindings-v1-{}.json", repo.project_key())
@@ -43,7 +41,7 @@ impl RecoveryStore {
             Mode::empty(),
         ) {
             Ok(fd) => fd,
-            Err(rustix::io::Errno::NOENT) => return Ok(HistoryBindings::default()),
+            Err(platform_fs::io::Errno::NOENT) => return Ok(HistoryBindings::default()),
             Err(_) => return Err(Error::RecoveryIo),
         };
         let file = File::from(fd);
@@ -160,7 +158,6 @@ impl RecoveryStore {
     }
 }
 
-#[cfg(unix)]
 impl RecoveryStore {
     fn history_dir(&self, repo: &Repository, path: &str, create: bool) -> Result<Option<File>> {
         let key = self.path_history_key(repo, path)?;
@@ -176,8 +173,11 @@ impl RecoveryStore {
                 name.as_str(),
                 Mode::from_bits_truncate(0o700),
             ) {
-                Ok(()) => self.directory.sync_all().map_err(|_| Error::RecoveryIo)?,
-                Err(rustix::io::Errno::EXIST) => (),
+                Ok(()) => self
+                    .directory
+                    .sync_directory()
+                    .map_err(|_| Error::RecoveryIo)?,
+                Err(platform_fs::io::Errno::EXIST) => (),
                 Err(_) => return Err(Error::RecoveryIo),
             }
         }
@@ -192,14 +192,14 @@ impl RecoveryStore {
                 private_metadata(&file, true)?;
                 Ok(Some(file))
             }
-            Err(rustix::io::Errno::NOENT) if !create => Ok(None),
+            Err(platform_fs::io::Errno::NOENT) if !create => Ok(None),
             Err(_) => Err(Error::RecoveryIo),
         }
     }
 
     fn versions(dir: &File) -> Result<Vec<SceneVersion>> {
         let mut versions = Vec::new();
-        for entry in rustix::fs::Dir::read_from(dir).map_err(|_| Error::RecoveryIo)? {
+        for entry in platform_fs::fs::Dir::read_from(dir).map_err(|_| Error::RecoveryIo)? {
             let entry = entry.map_err(|_| Error::RecoveryIo)?;
             let Some((time, hash)) = entry
                 .file_name()
@@ -228,7 +228,7 @@ impl RecoveryStore {
                             crate::parts(&path)?;
                             Some(path)
                         }
-                        Err(rustix::io::Errno::NOENT) => None,
+                        Err(platform_fs::io::Errno::NOENT) => None,
                         Err(_) => return Err(Error::RecoveryIo),
                     };
                     versions.push(SceneVersion {
@@ -341,29 +341,17 @@ impl RecoveryStore {
                 .map_err(|_| Error::RecoveryIo)?;
             }
         }
-        dir.sync_all().map_err(|_| Error::RecoveryUncertain)
+        dir.sync_directory().map_err(|_| Error::RecoveryUncertain)
     }
 }
 
-#[cfg(not(unix))]
-impl RecoveryStore {
-    pub fn scene_versions(&self, _: &Repository, _: &str) -> Result<Vec<SceneVersion>> {
-        Err(Error::UnsupportedPlatform)
-    }
-    pub fn scene_version(&self, _: &Repository, _: &str, _: u64, _: &str) -> Result<String> {
-        Err(Error::UnsupportedPlatform)
-    }
-    pub(crate) fn remember_scene(&self, _: &Repository, _: &Document) -> Result<()> {
-        Err(Error::UnsupportedPlatform)
-    }
-}
-
-#[cfg(all(test, unix))]
+#[cfg(all(test, any(unix, windows)))]
 mod tests {
     use super::*;
     #[test]
     fn earlier_versions_survive_reopening_and_are_scoped_to_the_scene() {
-        let temp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let temp =
+            tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         let root = temp.path().join("novel");
         std::fs::create_dir(&root).unwrap();
         let path = "scene.md";

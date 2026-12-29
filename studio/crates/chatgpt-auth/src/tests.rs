@@ -78,7 +78,8 @@ fn token(nonce: &str, scopes: &str) -> Value {
 fn fixture() -> (tempfile::TempDir, Arc<AuthService>, Arc<FakeHttp>) {
     // macOS may expose the temporary base through /var -> /private/var. Resolve
     // only this test-owned base; production credential paths still reject links.
-    let temp = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+    let temp =
+        tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
     let fake = Arc::new(FakeHttp::default());
     let path = temp.path().join("auth");
     *fake.registration_path.lock().unwrap() = Some(path.clone());

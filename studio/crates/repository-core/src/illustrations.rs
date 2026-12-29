@@ -1,6 +1,7 @@
 //! Project-local raster illustrations. Resolve author links relative to their owning scene.
 use super::*;
 use image::{GenericImageView, ImageFormat, ImageReader};
+use platform_fs::FileExt;
 use pulldown_cmark::{Event, LinkType, Parser, Tag};
 use sha2::{Digest, Sha256};
 use std::io::{Cursor, Read};
@@ -15,7 +16,7 @@ pub struct Illustration {
 
 impl Illustration {
     pub fn read(file: std::fs::File) -> Result<Self> {
-        let meta = file.metadata().map_err(|_| Error::Io)?;
+        let meta = file.stat().map_err(|_| Error::Io)?;
         if !meta.is_file() || meta.len() > IMAGE_LIMIT {
             return Err(Error::InvalidImage);
         }
@@ -144,9 +145,8 @@ impl Repository {
         Illustration::read(self.handle(&path, false)?)
     }
 
-    #[cfg(unix)]
     pub fn import_image(&self, scene: &str, image: &Illustration) -> Result<String> {
-        use rustix::fs::{linkat, openat, unlinkat, AtFlags, Mode, OFlags};
+        use platform_fs::fs::{linkat, openat, unlinkat, AtFlags, Mode, OFlags};
         use std::io::Write;
         self.require_clean_structure()?;
         let doc = self.read(scene)?;
@@ -173,8 +173,8 @@ impl Repository {
                 .and_then(|_| stage.sync_all())
                 .map_err(|_| Error::Io)?;
             match linkat(&dir, temp.as_str(), &dir, name.as_str(), AtFlags::empty()) {
-                Ok(()) => dir.sync_all().map_err(|_| Error::Io)?,
-                Err(rustix::io::Errno::EXIST) => {}
+                Ok(()) => dir.sync_directory().map_err(|_| Error::Io)?,
+                Err(platform_fs::io::Errno::EXIST) => {}
                 Err(e) => return Err(errno(e)),
             }
             let link = relative_image(scene, &dest)?;
@@ -185,10 +185,6 @@ impl Repository {
         })();
         let _ = unlinkat(&dir, temp.as_str(), AtFlags::empty());
         result
-    }
-    #[cfg(not(unix))]
-    pub fn import_image(&self, _: &str, _: &Illustration) -> Result<String> {
-        Err(Error::UnsupportedPlatform)
     }
 
     pub(crate) fn move_images(
@@ -284,7 +280,8 @@ mod tests {
     use image::{DynamicImage, RgbImage};
     #[test]
     fn project_references_and_metadata_free_description() {
-        let t = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
+        let t =
+            tempfile::tempdir_in(platform_fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
         let repo = Repository::open(t.path()).unwrap();
         let inner = t.path().join("ms");
         std::fs::create_dir(&inner).unwrap();
